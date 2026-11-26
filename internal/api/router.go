@@ -30,6 +30,7 @@ type Options struct {
 	Leader     LeaderResolver
 	Cluster    ClusterInfo
 	HTTPClient *http.Client
+	UI         http.Handler
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -112,6 +113,9 @@ func New(opts Options) (*Server, error) {
 			r.Delete("/identities/{id}", s.deleteIdentity)
 		})
 	})
+	if opts.UI != nil {
+		r.NotFound(opts.UI.ServeHTTP)
+	}
 	s.handler = r
 	return s, nil
 }
