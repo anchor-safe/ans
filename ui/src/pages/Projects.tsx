@@ -1,20 +1,85 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
-import { ApiError, api, describeError } from '../api'
-import { EmptyState, ErrorState, Loading } from '../components/States'
+import { ApiError, api, describeError, type ProjectSummary } from '../api'
+import { ErrorState } from '../components/States'
+import { ArrowRightIcon, GridIcon, PlusIcon } from '../components/icons'
+import { Badge, Button, Dialog, Field, Input, Panel } from '../components/ui'
+import { plural } from '../format'
 import { useApi } from '../hooks/useApi'
 import { canCreateProject, type MeOutlet } from '../permissions'
+
+function ProjectCard({ project }: { project: ProjectSummary }) {
+  return (
+    <Link
+      to={`/projects/${encodeURIComponent(project.name)}`}
+      className="group flex flex-col rounded-card border border-line bg-surface p-4 shadow-card transition duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-deep">
+          <GridIcon className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-sm font-semibold text-ink">{project.name}</span>
+          <span className="mt-1 block text-2xs text-muted">{plural(project.secret_count, 'secret', 'secrets')}</span>
+        </span>
+        <ArrowRightIcon className="h-4 w-4 text-muted-2 transition-colors group-hover:text-accent" />
+      </span>
+      <span className="mt-4 flex items-center justify-between border-t border-line pt-3 text-2xs text-muted">
+        <span>revision {project.revision}</span>
+        <span className="font-medium text-accent-deep opacity-0 transition-opacity group-hover:opacity-100">Open project</span>
+      </span>
+    </Link>
+  )
+}
+
+function ProjectSkeletons() {
+  return (
+    <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+      {[0, 1, 2].map((index) => (
+        <div key={index} className="h-[126px] animate-pulse rounded-card border border-line bg-surface p-4">
+          <div className="flex items-start gap-3">
+            <span className="h-9 w-9 rounded-[10px] bg-surface-muted" />
+            <span className="mt-1 grid flex-1 gap-2">
+              <span className="h-3 w-24 rounded bg-surface-muted" />
+              <span className="h-2.5 w-16 rounded bg-surface-muted" />
+            </span>
+          </div>
+          <div className="mt-5 h-px bg-line" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export default function Projects() {
   const navigate = useNavigate()
   const outlet = useOutletContext<MeOutlet | undefined>()
   const admin = canCreateProject(outlet?.me ?? null)
   const { data, error, loading, reload } = useApi(() => api.projects(), [])
+
+  const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [createError, setCreateError] = useState<{ code: string; message: string } | null>(null)
 
-  async function create(event: FormEvent) {
+  const totalSecrets = data === null ? 0 : data.reduce((sum, project) => sum + project.secret_count, 0)
+
+  function openCreate() {
+    setName('')
+    setCreateError(null)
+    setCreating(true)
+  }
+
+  function closeCreate() {
+    if (busy) {
+      return
+    }
+    setCreating(false)
+    setName('')
+    setCreateError(null)
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const project = name.trim()
     if (project === '') {
@@ -25,6 +90,7 @@ export default function Projects() {
     setCreateError(null)
     try {
       await api.createProject(project)
+      setCreating(false)
       navigate(`/projects/${encodeURIComponent(project)}`)
     } catch (reason) {
       const described = describeError(reason)
@@ -39,90 +105,104 @@ export default function Projects() {
 
   return (
     <section>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Projects</h1>
-          <p className="mt-1 text-sm text-slate-600">Only projects your token can access are listed.</p>
-        </div>
-        <button
-          type="button"
-          onClick={reload}
-          disabled={loading}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-60"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {admin && (
-        <form onSubmit={create} className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
-          <h2 className="text-sm font-medium text-slate-900">New project</h2>
-          <div className="mt-2 flex flex-wrap items-end gap-2">
-            <div>
-              <label htmlFor="new-project" className="block text-sm font-medium text-slate-700">
-                Name
-              </label>
-              <input
-                id="new-project"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="payments"
-                className="mt-1 w-64 rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-slate-500"
-              />
+          <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Workspace</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Projects</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+            Only projects your token can access are listed. Open one to reveal or edit its secrets.
+          </p>
+          {data !== null && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Badge tone="neutral">{plural(data.length, 'project', 'projects')}</Badge>
+              <Badge tone="neutral">{plural(totalSecrets, 'secret', 'secrets')}</Badge>
             </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-md bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-            >
-              {busy ? 'Creating…' : 'Create project'}
-            </button>
-          </div>
-          {createError !== null && (
-            <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-              <span className="font-mono text-xs">{createError.code}</span> {createError.message}
-            </p>
           )}
-        </form>
-      )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={reload} disabled={loading}>
+            Refresh
+          </Button>
+          {admin && (
+            <Button variant="primary" onClick={openCreate}>
+              <PlusIcon className="h-4 w-4" />
+              New project
+            </Button>
+          )}
+        </div>
+      </div>
 
       {error !== null && <ErrorState error={error} onRetry={reload} />}
 
-      {loading && data === null && <Loading />}
+      {loading && data === null && <ProjectSkeletons />}
 
       {data !== null && data.length === 0 && !loading && (
-        <EmptyState>
-          {admin ? 'No projects yet. Create one above to add its first secret.' : 'No projects are visible to this token.'}
-        </EmptyState>
+        <Panel className="mt-6">
+          <div className="px-6 py-12 text-center">
+            <span className="mx-auto grid h-11 w-11 place-items-center rounded-[12px] bg-accent-soft text-accent-deep">
+              <GridIcon className="h-5 w-5" />
+            </span>
+            <h2 className="mt-3 text-base font-semibold text-ink">No projects yet</h2>
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-muted">
+              {admin
+                ? 'Create the first project, then add its secrets and bindings.'
+                : 'No projects are visible to this token. Ask an administrator for a binding.'}
+            </p>
+            {admin && (
+              <Button variant="primary" className="mt-4" onClick={openCreate}>
+                <PlusIcon className="h-4 w-4" />
+                New project
+              </Button>
+            )}
+          </div>
+        </Panel>
       )}
 
       {data !== null && data.length > 0 && (
-        <table className="mt-4 w-full overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
-          <thead className="bg-slate-100 text-left text-slate-600">
-            <tr>
-              <th className="px-4 py-2 font-medium">Name</th>
-              <th className="px-4 py-2 font-medium">Revision</th>
-              <th className="px-4 py-2 font-medium">Secrets</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((project) => (
-              <tr key={project.name} className="border-t border-slate-100">
-                <td className="px-4 py-2">
-                  <Link
-                    to={`/projects/${encodeURIComponent(project.name)}`}
-                    className="text-slate-900 underline-offset-2 hover:underline"
-                  >
-                    {project.name}
-                  </Link>
-                </td>
-                <td className="px-4 py-2 text-slate-600">{project.revision}</td>
-                <td className="px-4 py-2 text-slate-600">{project.secret_count}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {data.map((project) => (
+            <ProjectCard key={project.name} project={project} />
+          ))}
+        </div>
       )}
+
+      <Dialog
+        open={creating}
+        title="New project"
+        description="Create a named project inside this workspace. You can add secrets next."
+        onClose={closeCreate}
+        busy={busy}
+        footer={
+          <>
+            <Button onClick={closeCreate} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="accent" type="submit" form="create-project" disabled={busy}>
+              {busy ? 'Creating…' : 'Create project'}
+            </Button>
+          </>
+        }
+      >
+        <form id="create-project" onSubmit={create} className="space-y-3">
+          <Field label="Project name" htmlFor="new-project" hint="Use lowercase names with dots, dashes or underscores.">
+            <Input
+              id="new-project"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="payments"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+              className="font-mono"
+            />
+          </Field>
+          {createError !== null && (
+            <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-2.5 py-2 text-xs text-danger">
+              <span className="font-mono">{createError.code}</span> {createError.message}
+            </p>
+          )}
+        </form>
+      </Dialog>
     </section>
   )
 }

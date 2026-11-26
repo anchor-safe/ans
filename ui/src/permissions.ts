@@ -1,10 +1,11 @@
-import type { Me } from './api'
+import type { ErrorDescription, Me } from './api'
 
 export type Role = 'viewer' | 'editor'
 
 export interface MeOutlet {
   me: Me | null
   loading: boolean
+  error?: ErrorDescription | null
 }
 
 export function isAdmin(me: Me | null): boolean {

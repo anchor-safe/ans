@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, api, describeError } from '../api'
 import { fieldsToJSON, fieldsToRows, parseFieldsJSON, rowsToFields, type FieldRow } from '../json'
+import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, PlusIcon, XIcon } from './icons'
 import JsonEditor from './JsonEditor'
+import { Button, IconButton, Input, cx } from './ui'
 
 export interface SecretFormProps {
   project: string
@@ -13,6 +15,23 @@ export interface SecretFormProps {
 }
 
 type Mode = 'fields' | 'json'
+
+function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cx(
+        'rounded-[7px] px-2.5 py-1 text-xs font-medium transition-colors',
+        active ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
 
 export default function SecretForm({
   project,
@@ -29,6 +48,7 @@ export default function SecretForm({
   const [busy, setBusy] = useState(false)
   const [pendingRemoved, setPendingRemoved] = useState<string[] | null>(null)
   const [copied, setCopied] = useState(false)
+  const [showValues, setShowValues] = useState(true)
 
   function switchMode(next: Mode) {
     if (next === mode) {
@@ -97,151 +117,134 @@ export default function SecretForm({
   const visibleRemoved = pendingRemoved !== null
 
   return (
-    <form onSubmit={(event) => save(event, false)} className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+    <form onSubmit={(event) => save(event, false)} className="mt-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-slate-900">
-          Editing {secret} <span className="font-normal text-slate-500">(revision {revision})</span>
-        </h2>
-        <div className="flex gap-1" role="tablist" aria-label="Secret editor mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'fields'}
-            onClick={() => switchMode('fields')}
-            className={`rounded-md px-3 py-1 text-sm ${mode === 'fields' ? 'bg-slate-900 text-white' : 'border border-slate-300 hover:bg-slate-100'}`}
-          >
+        <div role="tablist" aria-label="Secret editor mode" className="inline-flex rounded-control bg-surface-muted p-0.5">
+          <Tab active={mode === 'fields'} onClick={() => switchMode('fields')}>
             Fields
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'json'}
-            onClick={() => switchMode('json')}
-            className={`rounded-md px-3 py-1 text-sm ${mode === 'json' ? 'bg-slate-900 text-white' : 'border border-slate-300 hover:bg-slate-100'}`}
-          >
+          </Tab>
+          <Tab active={mode === 'json'} onClick={() => switchMode('json')}>
             JSON
-          </button>
+          </Tab>
         </div>
+        <span className="font-mono text-2xs text-muted-2">editing revision {revision}</span>
       </div>
 
       {mode === 'fields' ? (
         <div className="mt-3 space-y-2">
-          {rows.length === 0 && <p className="text-sm text-slate-500">This secret has no fields.</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-2xs text-muted">Values are visible while editing; saving masks them again.</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={showValues}
+              onClick={() => setShowValues((value) => !value)}
+            >
+              {showValues ? <EyeOffIcon className="h-3.5 w-3.5" /> : <EyeIcon className="h-3.5 w-3.5" />}
+              {showValues ? 'Hide values' : 'Show values'}
+            </Button>
+          </div>
+          {rows.length === 0 && <p className="py-2 text-xs text-muted">This secret has no fields.</p>}
           {rows.map((row, index) => (
-            <div key={index} className="flex flex-wrap items-center gap-2">
+            <div key={index} className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_auto] items-center gap-2">
               <label htmlFor={`field-key-${index}`} className="sr-only">
                 Field name
               </label>
-              <input
+              <Input
                 id={`field-key-${index}`}
                 value={row.key}
                 onChange={(event) =>
                   setRows((current) => current.map((item, i) => (i === index ? { ...item, key: event.target.value } : item)))
                 }
                 placeholder="password"
-                className="w-56 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm focus:border-slate-500"
+                className="font-mono text-xs"
               />
               <label htmlFor={`field-value-${index}`} className="sr-only">
                 Field value
               </label>
-              <input
+              <Input
                 id={`field-value-${index}`}
-                type="password"
+                type={showValues ? 'text' : 'password'}
                 autoComplete="off"
                 value={row.value}
                 onChange={(event) =>
                   setRows((current) => current.map((item, i) => (i === index ? { ...item, value: event.target.value } : item)))
                 }
                 placeholder="value"
-                className="min-w-48 flex-1 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm focus:border-slate-500"
+                className="font-mono text-xs"
               />
-              <button
-                type="button"
+              <IconButton
+                label={`Remove ${row.key === '' ? 'field' : row.key}`}
+                size="sm"
+                className="text-danger hover:bg-danger-soft"
                 onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-                className="text-sm text-red-700 underline"
               >
-                Remove
-              </button>
+                <XIcon className="h-3.5 w-3.5" />
+              </IconButton>
             </div>
           ))}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setRows((current) => [...current, { key: '', value: '' }])}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >
+            <PlusIcon className="h-3.5 w-3.5" />
             Add field
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="mt-3">
           <JsonEditor value={jsonText} onChange={setJsonText} />
           <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => switchMode('fields')}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-            >
+            <Button type="button" size="sm" onClick={() => switchMode('fields')}>
               Apply to fields
-            </button>
-            <button
-              type="button"
-              onClick={copyJSON}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-            >
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={copyJSON}>
+              {copied ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy JSON'}
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {error !== null && (
-        <div role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-800">
+        <div role="alert" className="mt-3 rounded-control border border-danger/30 bg-danger-soft px-2.5 py-2 text-xs text-danger">
           <p>
-            <span className="font-mono text-xs">{error.code}</span> {error.message}
+            <span className="font-mono">{error.code}</span> {error.message}
           </p>
         </div>
       )}
 
       {visibleRemoved && pendingRemoved !== null && (
-        <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div role="alert" className="mt-3 rounded-control border border-warn/30 bg-warn-soft p-3 text-xs text-warn">
           <p className="font-medium">Saving removes these fields: {pendingRemoved.join(', ')}.</p>
           <div className="mt-2 flex gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="dangerSolid"
               disabled={busy}
               onClick={(event) => save(event, true)}
-              className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
             >
               Save and remove
-            </button>
-            <button
-              type="button"
-              onClick={() => setPendingRemoved(null)}
-              className="rounded-md border border-amber-400 px-3 py-1.5 text-sm hover:bg-amber-100"
-            >
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setPendingRemoved(null)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="submit"
-          disabled={busy || visibleRemoved}
-          className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-        >
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <Button type="submit" variant="accent" disabled={busy || visibleRemoved}>
           {busy ? 'Saving…' : 'Save secret'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-60"
-        >
+        </Button>
+        <Button type="button" onClick={onCancel} disabled={busy}>
           Cancel
-        </button>
-        <span className="text-xs text-slate-500">Changes replace all fields in one revision.</span>
+        </Button>
+        <span className="ml-auto text-2xs text-muted">Replaces all fields in one revision.</span>
       </div>
     </form>
   )

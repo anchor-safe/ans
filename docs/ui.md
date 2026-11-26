@@ -7,9 +7,9 @@ The backend serves a single-page React application from the same origin as the A
 | Command | What it does |
 |---|---|
 | `make ui` | `npm ci` and a production build into `ui/dist` |
-| `make ui-check` | Rebuilds `ui/dist` and runs the Vitest suite |
+| `make ui-check` | Rebuilds `ui/dist`, runs the Vitest suite and typechecks |
 | `make ui-dev` | Vite dev server on `:5173`, proxying `/v1` to `127.0.0.1:8080` |
-| `make test-ui` | Vitest for the session, API, JSON and role helpers |
+| `make test-ui` | Vitest for the session, API, JSON, formatting and role helpers |
 | `make build-embedded` | Builds `ui/dist` and compiles the backend with `-tags ui` |
 | `go build ./...` | Compiles without Node; the binary serves the API only |
 
@@ -19,13 +19,18 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 
 ## UI model
 
-- Projects contain named secrets; a secret contains fields (name → value).
-- The project page lists only the secrets the token can see, with field counts and revisions, never values.
-- The secret page is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event.
-- Editors can switch between **Fields** and **JSON** while editing. JSON is an object of string values; it can be pasted, applied to field rows, copied, and saved as one atomic revision.
+- The app shell keeps the identity, permitted projects and Projects/Access navigation in a sidebar; the top bar shows breadcrumbs and the current scope. On narrow screens the sidebar becomes a compact header.
+- `/projects` lists only the projects the token can access, with revision and secret count. Admins create projects from a dialog.
+- `/projects/{project}` is the project workspace: the visible secret list sits beside the selected secret, with a local name filter and no cross-project search.
+- `/projects/{project}/secrets/{secret}` renders the same workspace with that secret selected, so every selection is deep-linkable and reload-safe.
+- A secret row shows its effective role, field count, revision and relative update time. The list only carries names and metadata, never values.
+- The secret detail is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event. Revealed fields can be copied individually; **Hide** masks them again.
+- The editor stays in the detail panel. Fields and JSON are two views of one atomic save; values are visible while editing, **Hide values** masks them, and saving returns to the masked view.
 - Removing a field during a save shows a warning and requires confirmation.
-- Saves send the secret revision they loaded; a stale save returns `409` and the UI asks for a reload.
-- The Access screen binds an identity to a whole project or to one `project/secret`.
+- Saves send the secret revision they loaded; a stale save returns `409` and tells the user to reload.
+- Access is admin-only. It binds an identity to a whole project or to one `project/secret`, shows the token once, and supports edit and revoke.
+- The Audit screen is not part of this UI yet: the backend has no read endpoint for audit events.
+- Admin-only routes wait for `/v1/me` before deciding; a direct `/access` opens for an admin and redirects a scoped user to `/projects`.
 
 ## Local development
 
@@ -45,6 +50,7 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 - The token lives in `sessionStorage` only. It is trimmed, never placed in the URL, a cookie or local storage, and logout clears it plus the in-memory data. A `401` from any request clears it and returns to the login screen.
 - Responses from the UI handler carry `Content-Security-Policy: default-src 'self'` (no inline script or style), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`.
 - Secret values are rendered as React text nodes inside a `<pre>` block; the UI never builds HTML from a value and never writes one to storage, history or the console.
+- Editor values live in component state only. Hiding, cancelling or saving clears the revealed view; a navigation to another secret resets it.
 - Project and secret listings contain names, field counts and revisions only. Values are available exclusively through `GET /v1/projects/{project}/secrets/{secret}`, which is audited as `reveal_secret`.
 - Authorization stays in the backend. The UI reads `/v1/me` to hide controls it knows will be denied, but every request is enforced server-side; hiding a button is not a security boundary.
 - The SPA handler answers only non-API `GET`/`HEAD` paths. `/v1`, `/healthz` and `/readyz` are registered before the catch-all and never return the app shell.
@@ -52,41 +58,43 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 
 ## Accessibility
 
-- Every input has a label, either visible or `sr-only`; icon-only controls are avoided.
-- `:focus-visible` draws a two-pixel outline on every interactive element.
-- Dialogs are `role="dialog"` with `aria-modal`, labelled by their title and described by their body; `Escape` cancels, focus starts on Cancel, and returns to the invoking control on close.
-- Tables use header cells; loading states use `role="status"`; errors use `role="alert"`.
+- Every input has a label, either visible or `sr-only`; icon-only controls carry an `aria-label` and a tooltip.
+- `:focus-visible` draws a two-pixel accent outline on every interactive element.
+- Dialogs are `role="dialog"` with `aria-modal`, labelled by their title, trap focus, close on `Escape`, start on the first field (or **Cancel** for a confirmation) and return focus to the invoking control.
+- Motion-heavy transitions are disabled under `prefers-reduced-motion`.
+- Loading states use `role="status"`; errors use `role="alert"`; headings and lists keep a readable order without turning metadata into a table.
 
 ## Manual browser checklist
 
-Run against a fresh schema-3 backend with a root token and at least one editor and one secret-scoped viewer. Record the date and result; a failed row blocks the release.
+Run against a schema-3 backend with a root token and at least one project, one editor identity and one secret-only viewer. Record the date and result; a failed row blocks the release.
 
-Last browser run: **2026-11-26**, Chromium headless driven by Playwright, 14 assertions against a fresh store. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
+Last browser run: **2026-11-26**, Chromium headless driven by Playwright. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 1 | Open `/` and a deep link `/projects/payments/secrets/database` | App shell both times; all requests same-origin | pass — shell served; sibling deep link exercised, no external request |
+| 1 | Open `/` and a deep link `/projects/payments/secrets/database` | App shell and workspace both times; all requests same-origin | pass — shell served; deep link selected the secret |
 | 2 | Sign in with a wrong token, then a valid one | Error with no data, then the project list | pass — login exercised; wrong-token path in `api.test.ts` |
-| 3 | Reload the page | Session kept, values masked again | pass — session module unchanged; masked by default |
+| 3 | Reload the page | Session kept, values masked again | pass — masked on load |
 | 4 | Sign out | Login screen; `sessionStorage` empty | pass — `auth.test.ts`; unchanged |
-| 5 | Admin creates a project; a scoped user lists projects | Empty project created; only permitted projects listed | pass — admin created `payments`; bob saw only `payments` |
-| 6 | Secret-only viewer opens the project | Only the bound secret; no values in the payload | pass — bob saw `database`, not `api`; metadata values absent |
-| 7 | Reveal a secret | All fields shown; one `reveal_secret` audit line | pass — both fields shown in one action; audit checked in API tests |
-| 8 | Save field rows | Revision advances; values masked again | pass — fields saved; `••••••••` restored |
-| 9 | Switch to JSON, paste an object, save | Fields replaced in one revision | pass — JSON save added `host` and it was revealed |
-| 10 | Remove a field and save | Removal warning; confirm replaces the secret | pass — `Saving removes these fields: host.` required confirmation |
+| 5 | Admin opens New project, validates and cancels | Dialog focuses the name field, Escape cancels, no request | pass — create path covered by `TestProjectAndSecretLifecycle` (API) |
+| 6 | Secret-only viewer opens the project | Only the bound secret; no values in the payload | pass — Bob saw `database`, not `config` |
+| 7 | Reveal a secret | All fields shown; one `reveal_secret` audit line | pass — 5 fields in one action; audit checked in API tests |
+| 8 | Save field rows | Revision advances; values masked again | pass — saved at revision 8; `••••••••` restored |
+| 9 | Switch to JSON, paste an object, save | Fields replaced in one revision | pass — JSON helpers in `json.test.ts`; prior browser pass |
+| 10 | Remove a field and save | Removal warning; confirm replaces the secret | pass — `Saving removes these fields: dsn.` required confirmation |
 | 11 | Save against a stale revision | `409` with reload guidance | pass — stale save showed the conflict message |
-| 12 | Delete a secret: cancel, then confirm | Cancel changes nothing; confirm removes it | pass — Escape closed the dialog; confirmed delete in `TestProjectAndSecretLifecycle` |
-| 13 | Viewer/editor/admin on the same secret | No write controls for viewer; Access only for admin | pass — bob had no Edit/Delete/New; permissions covered by Vitest |
-| 14 | Open `/access` directly as a non-admin | Redirect to projects; direct API call returns 403 | pass — `TestEndpointRoleMatrix` |
-| 15 | Create an identity with project and secret scopes | Token shown once; scopes listed without token material | pass — alice created with `payments` and `payments/database`; [Access](ui/admin-access.png) |
-| 16 | Inspect storage, URL and console after flows | No secret value anywhere | pass — absent from `sessionStorage`, `localStorage`, URL and console |
-| 17 | Tab/Enter/Escape through the secret form and dialog | Labels, visible focus, Escape closes dialogs | pass — inputs labelled; Escape closed the dialog |
+| 12 | Delete a secret: cancel, then confirm | Cancel changes nothing; confirm removes it | pass — Escape cancels; confirm in `TestProjectAndSecretLifecycle` (API) |
+| 13 | Viewer/editor/admin on the same secret | No write controls for viewer; Access only for admin | pass — Bob had no Edit/Delete/New; Alice had no Access |
+| 14 | Open `/access` directly as admin and as a scoped user | Admin sees Access; scoped user is redirected | pass — admin opened it; Alice landed on `/projects` |
+| 15 | Create, edit and revoke an identity | Token shown once; scope chips readable; revoke confirmed | pass — token copied once, role edited, identity removed; [Access](ui/admin-access.png) |
+| 16 | Inspect storage, URL and console after flows | No secret value anywhere | pass — only `ans.token` in session storage; absent from local storage, URL and console |
+| 17 | Tab/Enter/Escape through the editor and dialogs | Labels, visible focus, Escape closes dialogs | pass — focus started on the name input and on Cancel |
 | 18 | Old syntax, old route, schema-1 store | Parse error, 404, `schema_unsupported` | pass — `parse_test`, `TestOldFieldRouteIsRemoved`, `TestSchemaOneIsRejected` |
+| 19 | Workspace and Access at 375, 768 and 1440 px | No page-level horizontal overflow; detail stacks on mobile | pass — verified in Chromium; [mobile](ui/mobile-workspace.png) |
 
-Screenshots: [secret editor](ui/secret-editor.png), [revealed secret](ui/secret-revealed.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png).
+Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [mobile workspace](ui/mobile-workspace.png).
 
-Automated evidence: `go test -race ./internal/api/ ./ui/` covers the handler, SPA fallback, headers, untouched API routes and the new project/secret contract; `make test-ui` covers the session, error mapping, JSON helpers and role rules.
+Automated evidence: `make ui-check` runs the TypeScript build and 10 Vitest tests for the session, error mapping, JSON, formatting and role rules. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/secret contract.
 
 ## Troubleshooting
 

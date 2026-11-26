@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { CheckIcon, CopyIcon, XIcon } from './icons'
+import { Button, IconButton } from './ui'
 
 export interface TokenPanelProps {
   token: string
@@ -21,30 +23,34 @@ export default function TokenPanel({ token, name, onDismiss }: TokenPanelProps) 
   }
 
   return (
-    <section className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
-      <h2 className="text-sm font-semibold text-amber-900">Token for {name}</h2>
-      <p className="mt-1 text-sm text-amber-900">
-        This token is shown once and is not stored. Put it in a secret manager now; anyone with it has this identity's access.
-      </p>
-      <pre className="mt-3 overflow-auto rounded-md border border-amber-200 bg-white p-3 font-mono text-sm text-slate-900">
-        {token}
-      </pre>
+    <section className="mt-5 rounded-card border border-warn/30 bg-warn-soft p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-warn">Token for {name}</h2>
+          <p className="mt-1 max-w-prose text-xs leading-relaxed text-warn/80">
+            Shown once and never stored. Put it in a secret manager now; anyone with it has this identity's access.
+          </p>
+        </div>
+        <IconButton label="Dismiss token" size="sm" onClick={onDismiss} className="text-warn hover:bg-warn/10">
+          <XIcon className="h-4 w-4" />
+        </IconButton>
+      </div>
+      <div className="mt-3 flex items-center gap-2 rounded-control border border-warn/20 bg-white px-2 py-1.5">
+        <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-ink">{token}</code>
+        <Button size="sm" onClick={copy}>
+          {copied ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+      </div>
       {error !== null && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-xs text-danger">
           {error}
         </p>
       )}
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={copy}
-          className="rounded-md bg-amber-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800"
-        >
-          {copied ? 'Copied' : 'Copy token'}
-        </button>
-        <button type="button" onClick={onDismiss} className="rounded-md border border-amber-400 px-3 py-1.5 text-sm hover:bg-amber-100">
+      <div className="mt-3">
+        <Button size="sm" variant="primary" onClick={onDismiss}>
           I stored it
-        </button>
+        </Button>
       </div>
     </section>
   )

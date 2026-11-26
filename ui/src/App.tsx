@@ -7,7 +7,6 @@ import RequireAdmin from './components/RequireAdmin'
 import Access from './pages/Access'
 import Login from './pages/Login'
 import Project from './pages/Project'
-import SecretPage from './pages/Secret'
 import Projects from './pages/Projects'
 
 function UnauthorizedBridge() {
@@ -39,7 +38,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:project" element={<Project />} />
-          <Route path="/projects/:project/secrets/:secret" element={<SecretPage />} />
+          <Route path="/projects/:project/secrets/:secret" element={<Project />} />
           <Route
             path="/access"
             element={
