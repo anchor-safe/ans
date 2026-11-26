@@ -1,0 +1,433 @@
+{
+  "version": 1,
+  "slug": "per-secret-storage",
+  "base_sha": "92029e364e8e3f3612c3f3d5547de644b2183dcf",
+  "head_sha": "2e62d9686016f499e759bb37b37b6464838ff97f",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T14:40:01Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "2e62d9686016f499e759bb37b37b6464838ff97f",
+      "subject": "feat(per-secret-storage): schema 3 index and per-secret records"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/constitution.summary.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "CONSTITUTION.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T1.1",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/ui/admin-access.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/CONTEXT.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/api_test.go",
+      "status": "M",
+      "additions": 45,
+      "deletions": 3,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ],
+      "anchors": [
+        "TestMissingSecretRecordFailsClosed",
+        "TestProjectAndSecretLifecycle",
+        "TestSecretAtomicReplace"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 199,
+      "deletions": 81,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 24,
+      "deletions": 28,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 61,
+      "deletions": 47,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/crypto/crypto.go",
+      "status": "M",
+      "additions": 51,
+      "deletions": 14,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/crypto/crypto_test.go",
+      "status": "M",
+      "additions": 126,
+      "deletions": 69,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestIndexAndSecretAreNotInterchangeable"
+      ]
+    },
+    {
+      "path": "internal/model/model.go",
+      "status": "M",
+      "additions": 167,
+      "deletions": 72,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/model/model_test.go",
+      "status": "M",
+      "additions": 170,
+      "deletions": 114,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestIndexRoundTripAndValidate"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/bbolt.go",
+      "status": "M",
+      "additions": 103,
+      "deletions": 43,
+      "tasks": [
+        "T1.4",
+        "T1.5",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/bbolt_test.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 3,
+      "tasks": [
+        "T1.4",
+        "T1.5",
+        "T2.5"
+      ],
+      "anchors": [
+        "TestPersistenceAcrossReopen"
+      ]
+    },
+    {
+      "path": "internal/store/raft/CONTEXT.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/cluster_test.go",
+      "status": "M",
+      "additions": 30,
+      "deletions": 10,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ],
+      "anchors": [
+        "TestThreeNodeReplicationAndFailover"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 89,
+      "deletions": 12,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm_test.go",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_test.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 7,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/node.go",
+      "status": "M",
+      "additions": 9,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 40,
+      "deletions": 3,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 17,
+      "deletions": 8,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ],
+      "anchors": [
+        "TestSnapshotRoundTrip"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 39,
+      "deletions": 12,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store_test.go",
+      "status": "M",
+      "additions": 51,
+      "deletions": 6,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ],
+      "anchors": [
+        "TestReadProjectUsesOneLeaderCheck"
+      ]
+    },
+    {
+      "path": "internal/store/raft/verify_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T1.6",
+        "T2.5",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 31,
+      "deletions": 22,
+      "tasks": [
+        "T1.4",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 196,
+      "deletions": 91,
+      "tasks": [
+        "T1.4",
+        "T2.5"
+      ]
+    },
+    {
+      "path": "test/raft/restore_test.go",
+      "status": "M",
+      "additions": 28,
+      "deletions": 9,
+      "tasks": [
+        "T1.6",
+        "T3.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestRestoreNodeDataDirectory"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    "Makefile",
+    "cmd/ans",
+    "cmd/ans/cli_test.go",
+    "docs/ui/secret-viewer.png",
+    "internal/api/matrix_test.go",
+    "internal/audit",
+    "internal/client",
+    "internal/client/client_test.go",
+    "test/filter",
+    "test/filter/golden_test.go",
+    "test/leak",
+    "test/leak/leak_test.go",
+    "test/restore",
+    "test/restore/restore_test.go",
+    "ui/src"
+  ],
+  "artifacts": [
+    ".specs/active/per-secret-storage/contracts/store.md",
+    ".specs/active/per-secret-storage/data-model.md",
+    ".specs/active/per-secret-storage/plan.md",
+    ".specs/active/per-secret-storage/spec.md",
+    ".specs/active/per-secret-storage/tasks.md",
+    ".specs/active/per-secret-storage/trace-meta.json"
+  ]
+}

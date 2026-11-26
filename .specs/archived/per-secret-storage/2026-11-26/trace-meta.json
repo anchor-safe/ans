@@ -4,5 +4,7 @@
   "base_sha": "92029e364e8e3f3612c3f3d5547de644b2183dcf",
   "base_branch": "master",
   "base_source": "inferred",
-  "created_at": "2026-11-26T14:13:41Z"
+  "created_at": "2026-11-26T14:13:41Z",
+  "head_sha": "2e62d9686016f499e759bb37b37b6464838ff97f",
+  "branch": "feature/per-secret-storage"
 }
