@@ -7,6 +7,7 @@ import (
 
 	hraft "github.com/hashicorp/raft"
 
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -86,3 +87,53 @@ func mapLeadershipError(err error) error {
 		return err
 	}
 }
+
+// ListIdentities reads local replicated identity state. It is intentionally not
+// leader-verified: followers must authenticate a request before forwarding it.
+func (s *Store) ListIdentities(context.Context) ([]authz.Identity, error) {
+	return s.node.FSM().ListIdentities()
+}
+
+// GetIdentity reads local replicated identity state.
+func (s *Store) GetIdentity(_ context.Context, id string) (authz.Identity, error) {
+	return s.node.FSM().GetIdentity(id)
+}
+
+// GetIdentityByHash reads local replicated identity state by token hash.
+func (s *Store) GetIdentityByHash(_ context.Context, hash string) (authz.Identity, error) {
+	return s.node.FSM().GetIdentityByHash(hash)
+}
+
+// PutIdentity applies an identity command through Raft.
+func (s *Store) PutIdentity(_ context.Context, identity authz.Identity) error {
+	result, err := s.node.ApplyCommand(command{Op: opPutIdentity, Identity: &identity})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	switch result.Code {
+	case "":
+		return nil
+	case codeConflict:
+		return authz.ErrConflict
+	default:
+		return fmt.Errorf("fsm rejected identity: %s", result.Message)
+	}
+}
+
+// DeleteIdentity applies a delete command through Raft.
+func (s *Store) DeleteIdentity(_ context.Context, id string) error {
+	result, err := s.node.ApplyCommand(command{Op: opDeleteIdentity, IdentityID: id})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	switch result.Code {
+	case "":
+		return nil
+	case codeNotFound:
+		return authz.ErrNotFound
+	default:
+		return fmt.Errorf("fsm rejected identity delete: %s", result.Message)
+	}
+}
+
+var _ authz.Store = (*Store)(nil)

@@ -23,6 +23,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/config"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/store"
@@ -74,9 +75,10 @@ func run() error {
 	}
 
 	var (
-		backendStore store.Store
-		leader       api.LeaderResolver
-		cluster      api.ClusterInfo
+		backendStore  store.Store
+		identityStore authz.Store
+		leader        api.LeaderResolver
+		cluster       api.ClusterInfo
 	)
 
 	if cfg.RaftEnabled {
@@ -84,7 +86,9 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		backendStore = raftstore.NewStore(node)
+		replicated := raftstore.NewStore(node)
+		backendStore = replicated
+		identityStore = replicated
 		leader = leaderAdapter{node: node, apiPort: listenPort(cfg.Listen)}
 		cluster = clusterAdapter{node: node}
 	} else {
@@ -93,17 +97,19 @@ func run() error {
 			return err
 		}
 		backendStore = local
+		identityStore = local
 	}
 	defer backendStore.Close()
 
 	server, err := api.New(api.Options{
-		Store:   backendStore,
-		Keys:    keyRing,
-		Audit:   audit.New(os.Stdout),
-		Token:   cfg.Token,
-		Logger:  logger,
-		Leader:  leader,
-		Cluster: cluster,
+		Store:      backendStore,
+		Keys:       keyRing,
+		Identities: identityStore,
+		Audit:      audit.New(os.Stdout),
+		Token:      cfg.Token,
+		Logger:     logger,
+		Leader:     leader,
+		Cluster:    cluster,
 	})
 	if err != nil {
 		return err

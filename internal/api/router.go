@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -21,6 +22,7 @@ import (
 type Options struct {
 	Store      store.Store
 	Keys       *crypto.KeyRing
+	Identities authz.Store
 	Audit      *audit.Logger
 	Token      string
 	Logger     *slog.Logger
@@ -32,13 +34,14 @@ type Options struct {
 
 // Server implements http.Handler for the Anchor Safe API.
 type Server struct {
-	store  store.Store
-	keys   *crypto.KeyRing
-	audit  *audit.Logger
-	token  []byte
-	caller string
-	logger *slog.Logger
-	now    func() time.Time
+	store      store.Store
+	keys       *crypto.KeyRing
+	identities authz.Store
+	authorizer authz.Authorizer
+	rootToken  string
+	audit      *audit.Logger
+	logger     *slog.Logger
+	now        func() time.Time
 
 	mu          sync.Mutex
 	degraded    atomic.Value
@@ -60,9 +63,9 @@ func New(opts Options) (*Server, error) {
 	s := &Server{
 		store:       opts.Store,
 		keys:        opts.Keys,
+		identities:  opts.Identities,
+		rootToken:   opts.Token,
 		audit:       opts.Audit,
-		token:       []byte(opts.Token),
-		caller:      audit.Fingerprint(opts.Token),
 		logger:      opts.Logger,
 		now:         opts.Now,
 		leader:      opts.Leader,
@@ -94,6 +97,7 @@ func New(opts Options) (*Server, error) {
 		r.Use(s.authenticate)
 		r.Use(s.requireKey)
 		r.Get("/cluster", s.cluster)
+		r.Get("/me", s.me)
 		r.Group(func(r chi.Router) {
 			r.Use(s.forward)
 			r.Put("/projects/{project}/fields/{field}", s.putField)
@@ -102,6 +106,10 @@ func New(opts Options) (*Server, error) {
 			r.Get("/projects", s.listProjects)
 			r.Get("/projects/{project}", s.getProject)
 			r.Post("/resolve", s.resolve)
+			r.Get("/identities", s.listIdentities)
+			r.Post("/identities", s.createIdentity)
+			r.Put("/identities/{id}", s.updateIdentity)
+			r.Delete("/identities/{id}", s.deleteIdentity)
 		})
 	})
 	s.handler = r

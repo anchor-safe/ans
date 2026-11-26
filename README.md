@@ -11,7 +11,7 @@ Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret val
 - The Helm chart runs a three-node Raft cluster: one leader, automatic failover, shared key, ciphertext-only log. Compose stays single-node.
 - `ans set`, `ans get`, `ans delete`, `ans projects` and `ans fields` over HTTP; raw bytes on stdout for scripting.
 - `POST /v1/resolve` returns many values in one all-or-nothing call for future renderers.
-- Every value operation requires a bearer token.
+- Every value operation requires a bearer token that maps to an identity with per-project roles.
 - One JSON audit event per operation on stdout; values never appear in logs or audit.
 - The data file contains ciphertext only.
 
@@ -74,6 +74,18 @@ Configuration precedence: flags > environment > file > defaults. Environment var
 | `--config` | - | - | YAML configuration file |
 
 CLI: `--backend` (`ANS_BACKEND`, default `http://127.0.0.1:8080`), `--token` (`ANS_TOKEN`), `--token-file` (`ANS_TOKEN_FILE`).
+
+## Access control
+
+The root token from configuration is the break-glass admin. Issue one scoped token per person or service:
+
+```bash
+ans --token "$ROOT" token create --name alice --project payments:editor
+ans --token "$ROOT" token list
+ans --token "$ROOT" token revoke <id>
+```
+
+`viewer` can list, reveal and resolve bound projects; `editor` can also write and delete; admins manage identities. A project without a binding is invisible. See [docs/auth.md](docs/auth.md).
 
 ## Security notes
 

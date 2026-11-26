@@ -14,6 +14,7 @@ type contextKey int
 const (
 	contextRequestID contextKey = iota
 	contextCaller
+	contextPrincipal
 )
 
 func requestID(next http.Handler) http.Handler {

@@ -11,6 +11,7 @@ import (
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -20,12 +21,16 @@ const (
 	projectsBucket = "projects"
 	identityKey    = "identity"
 	schemaVersion  = 1
+	snapshotSchema = 2
 
-	opInitMeta   = "init_meta"
-	opPutProject = "put_project"
+	opInitMeta       = "init_meta"
+	opPutProject     = "put_project"
+	opPutIdentity    = "put_identity"
+	opDeleteIdentity = "delete_identity"
 
 	codeConflict = "revision_conflict"
 	codeInvalid  = "invalid"
+	codeNotFound = "not_found"
 )
 
 var (
@@ -47,13 +52,15 @@ type ApplyResult struct {
 }
 
 type command struct {
-	Op            string        `json:"op"`
-	StoreID       string        `json:"store_id,omitempty"`
-	ClusterID     string        `json:"cluster_id,omitempty"`
-	SchemaVersion int           `json:"schema_version,omitempty"`
-	Project       string        `json:"project,omitempty"`
-	Record        *model.Record `json:"record,omitempty"`
-	IfRevision    uint64        `json:"if_revision,omitempty"`
+	Op            string          `json:"op"`
+	StoreID       string          `json:"store_id,omitempty"`
+	ClusterID     string          `json:"cluster_id,omitempty"`
+	SchemaVersion int             `json:"schema_version,omitempty"`
+	Project       string          `json:"project,omitempty"`
+	Record        *model.Record   `json:"record,omitempty"`
+	IfRevision    uint64          `json:"if_revision,omitempty"`
+	Identity      *authz.Identity `json:"identity,omitempty"`
+	IdentityID    string          `json:"identity_id,omitempty"`
 }
 
 // FSM applies replicated commands into a bbolt database.
@@ -70,7 +77,13 @@ func NewFSM(db *bolt.DB) (*FSM, error) {
 		if _, err := tx.CreateBucketIfNotExists([]byte(metaBucket)); err != nil {
 			return err
 		}
-		_, err := tx.CreateBucketIfNotExists([]byte(projectsBucket))
+		if _, err := tx.CreateBucketIfNotExists([]byte(projectsBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(identitiesBucket)); err != nil {
+			return err
+		}
+		_, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket))
 		return err
 	}); err != nil {
 		return nil, fmt.Errorf("init fsm buckets: %w", err)
@@ -89,6 +102,10 @@ func (f *FSM) Apply(log *hraft.Log) any {
 		return f.applyInitMeta(cmd)
 	case opPutProject:
 		return f.applyPutProject(cmd)
+	case opPutIdentity:
+		return f.applyPutIdentity(cmd)
+	case opDeleteIdentity:
+		return f.applyDeleteIdentity(cmd)
 	default:
 		return ApplyResult{Code: codeInvalid, Message: "unknown command " + cmd.Op}
 	}

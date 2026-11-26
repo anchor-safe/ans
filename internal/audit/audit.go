@@ -17,6 +17,7 @@ type Event struct {
 	RequestID        string   `json:"request_id,omitempty"`
 	Op               string   `json:"op"`
 	Caller           string   `json:"caller,omitempty"`
+	CallerID         string   `json:"caller_id,omitempty"`
 	Project          string   `json:"project,omitempty"`
 	Field            string   `json:"field,omitempty"`
 	Fields           []string `json:"fields,omitempty"`

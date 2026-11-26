@@ -16,6 +16,8 @@ const (
 	codeCorrupt         = "corrupt"
 	codeInternal        = "internal"
 	codeNotReady        = "not_ready"
+	codeForbidden       = "forbidden"
+	codeConflict        = "conflict"
 )
 
 type errorEnvelope struct {

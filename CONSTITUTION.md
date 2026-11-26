@@ -30,8 +30,9 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 ### IV. Minimum Viable Surface (Scope Discipline)
 
 - MVP is single-tenant.
+- Multiple scoped identities with per-project roles are in scope; the configured root token stays the operator's break-glass admin.
 - Replication is in scope and is delivered by Raft; it is not an optional add-on.
-- Multi-tenancy, per-project authorization, KMS, CRD storage, value versioning, pinning, and dynamic secrets are out of scope until an explicit constitution amendment.
+- Multi-tenancy across installations, per-field authorization, KMS, CRD storage, value versioning, pinning, and dynamic secrets are out of scope until an explicit constitution amendment.
 - A new external component or dependency requires an amendment, not a drive-by addition.
 - Prefer the smallest mechanism that satisfies the active spec.
 
@@ -58,7 +59,8 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - If implementation conflicts with this constitution, amend constitution first.
 - Secret plaintext `MUST NOT` be persisted by any component; it exists only in the memory of `ans-backend` for the duration of a request and in the caller's memory for the duration of a render.
 - The placeholder grammar `ans:<name>#<field>[|<op>...]` is a public contract; changing it requires a spec and a constitution amendment.
-- Every backend endpoint except `/healthz` and `/readyz` `MUST` authenticate the caller.
+- Every backend endpoint except `/healthz` and `/readyz` `MUST` authenticate the caller and authorize the operation; authorization is deny by default.
+- Token secrets `MUST` be stored only as hashes; no endpoint may return a token after creation.
 - `ans-backend` `MUST` run as non-root with a read-only root filesystem and satisfy PSA `restricted`.
 - All writes `MUST` be applied through the Raft leader; a follower `MUST` forward the request or reject it, and `MUST NOT` write to its local store.
 - Raft log entries and snapshots `MUST` contain ciphertext only. Plaintext and key material `MUST NOT` be replicated through Raft.
@@ -80,6 +82,7 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - CLI commands `MUST` be built with `spf13/cobra`.
 - Value-bearing responses `MUST` send `Cache-Control: no-store`.
 - Supported placeholder operations are exactly: `b64`, `url`, `json`, `int`, `float`, `bool`.
+- Identity tokens `MUST` be opaque random secrets; only a SHA-256 hash is persisted. The root credential comes from configuration and is never persisted.
 - No CRDs in MVP.
 
 ## Tech Stack
@@ -137,12 +140,13 @@ In scope:
 - Install via one Helm command; auto-generated key; no unseal.
 - 3-node Raft cluster with automatic leader election, write forwarding, and failover; tolerates one node loss.
 - Create, read, update, and delete fields through CLI and minimal UI.
+- Scoped identities with per-project `viewer`/`editor` roles, a root admin, and identity management through the API and CLI.
 - Resolve placeholders in Helm values and plain manifests through the Argo CMP.
 - Operations: `b64`, `url`, `json`, `int`, `float`, `bool`.
 - Audit events (caller, project, field, decision) as JSON on stdout.
 - Backup and restore of the Raft snapshot, PVCs, and key volume.
 
-Out of scope: multi-tenancy and per-project authorization, KMS, CRD storage, value versioning and `@N` pinning, opaque field identifiers, reveal approval workflow, dynamic secrets, PKI, CSI projection, runtime secretless access.
+Out of scope: multi-tenancy across installations, per-field authorization, KMS, CRD storage, value versioning and `@N` pinning, opaque field identifiers, reveal approval workflow, dynamic secrets, PKI, CSI projection, runtime secretless access.
 
 ## Threat Model (MVP)
 
@@ -157,7 +161,8 @@ Not protected against:
 
 - An attacker holding both the data volumes and the key `Secret`.
 - A compromised `ans-backend` pod or its service account; every replica holds the key and can decrypt.
-- A caller that legitimately holds the shared API token.
+- A caller holding the root credential can read every project.
+- A caller holding a scoped token can read and reveal only the projects bound to it.
 - Loss of two nodes: quorum is lost and the cluster fails closed.
 
 ## Language Policy
@@ -204,7 +209,7 @@ Not protected against:
 
 ## Constitution Metadata
 
-- Version: 1.2.0
+- Version: 1.3.0
 - Ratified: 2026-11-26
 - Last Amended: 2026-11-26
 

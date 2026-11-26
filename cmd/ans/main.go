@@ -70,6 +70,7 @@ func newRootCommand() *cobra.Command {
 		newFieldsCommand(g),
 		newResolveCommand(g),
 		newGenerateCommand(g),
+		newTokenCommand(g),
 	)
 	return root
 }
