@@ -7,10 +7,11 @@ import (
 )
 
 type meResponse struct {
-	Name     string                `json:"name"`
-	Root     bool                  `json:"root"`
-	Admin    bool                  `json:"admin"`
-	Bindings map[string]authz.Role `json:"bindings"`
+	Name          string                `json:"name"`
+	Root          bool                  `json:"root"`
+	Admin         bool                  `json:"admin"`
+	DefaultViewer bool                  `json:"default_viewer"`
+	Bindings      map[string]authz.Role `json:"bindings"`
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
@@ -20,9 +21,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		bindings = map[string]authz.Role{}
 	}
 	writeJSON(w, http.StatusOK, meResponse{
-		Name:     principal.Name,
-		Root:     principal.Root,
-		Admin:    principal.Admin,
-		Bindings: bindings,
+		Name:          principal.Name,
+		Root:          principal.Root,
+		Admin:         principal.Admin,
+		DefaultViewer: principal.DefaultViewer,
+		Bindings:      bindings,
 	})
 }

@@ -72,6 +72,7 @@ export default function Access() {
   const { data, error, loading, reload } = useApi(() => api.identities(), [])
   const [name, setName] = useState('')
   const [admin, setAdmin] = useState(false)
+  const [defaultViewer, setDefaultViewer] = useState(false)
   const [rows, setRows] = useState<BindingRow[]>([])
   const [editing, setEditing] = useState<Identity | null>(null)
   const [formOpen, setFormOpen] = useState(false)
@@ -99,6 +100,7 @@ export default function Access() {
   function resetForm() {
     setName('')
     setAdmin(false)
+    setDefaultViewer(false)
     setRows([])
     setEditing(null)
     setFormError(null)
@@ -120,6 +122,7 @@ export default function Access() {
   function startEdit(identity: Identity) {
     setName(identity.name)
     setAdmin(identity.admin)
+    setDefaultViewer(identity.default_viewer === true)
     setRows(rowsFromBindings(identity.bindings))
     setEditing(identity)
     setFormError(null)
@@ -170,9 +173,9 @@ export default function Access() {
     setFormError(null)
     try {
       if (editing !== null) {
-        await api.updateIdentity(editing.id, name.trim(), admin, bindings)
+        await api.updateIdentity(editing.id, name.trim(), admin, defaultViewer, bindings)
       } else {
-        const identity = await api.createIdentity(name.trim(), admin, bindings)
+        const identity = await api.createIdentity(name.trim(), admin, defaultViewer, bindings)
         setCreated(identity)
       }
       setFormOpen(false)
@@ -294,12 +297,15 @@ export default function Access() {
                     </div>
                     <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
                       {identity.admin && <Badge tone="accent">global admin</Badge>}
+                      {identity.default_viewer === true && !identity.admin && (
+                        <Badge tone="info">viewer by default</Badge>
+                      )}
                       {Object.entries(identity.bindings)
                         .sort(([a], [b]) => a.localeCompare(b))
                         .map(([scope, role]) => (
                           <BindingChip key={scope} scope={scope} role={role} />
                         ))}
-                      {!identity.admin && Object.keys(identity.bindings).length === 0 && (
+                      {!identity.admin && identity.default_viewer !== true && Object.keys(identity.bindings).length === 0 && (
                         <span className="text-2xs text-muted-2">no bindings</span>
                       )}
                     </div>
@@ -328,6 +334,10 @@ export default function Access() {
               <p>
                 A project grant covers every secret in that project. A secret grant exposes only that secret. Grants are
                 additive and the stronger role wins.
+              </p>
+              <p className="rounded-control bg-info-soft px-2.5 py-2 text-2xs text-info">
+                <span className="font-semibold">Viewer by default</span> reads and reveals every project; an editor binding
+                is the only write override.
               </p>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 rounded-control bg-surface-muted px-2.5 py-1.5">
@@ -384,17 +394,66 @@ export default function Access() {
                 disabled={busy}
               />
             </div>
-            <label className="flex items-center gap-2 self-end rounded-control border border-line bg-surface-muted px-3 py-2.5 text-xs text-ink">
-              <input
-                type="checkbox"
-                checked={admin}
-                onChange={(event) => setAdmin(event.target.checked)}
-                disabled={busy}
-                className="h-4 w-4 accent-accent"
-              />
-              Global admin — manages identities and every project
-            </label>
+            <div className="space-y-2">
+              <label
+                className={cx(
+                  'flex cursor-pointer items-start gap-2 rounded-control border px-3 py-2.5 text-xs text-ink transition-colors',
+                  admin ? 'border-accent/40 bg-accent-soft/50' : 'border-line bg-surface-muted',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={admin}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                    setAdmin(next)
+                    if (next) {
+                      setDefaultViewer(false)
+                    }
+                  }}
+                  disabled={busy}
+                  className="mt-0.5 h-4 w-4 accent-accent"
+                />
+                <span>Global admin — manages identities and every project</span>
+              </label>
+              <label
+                className={cx(
+                  'flex items-start gap-2 rounded-control border px-3 py-2.5 text-xs text-ink transition-colors',
+                  admin
+                    ? 'cursor-not-allowed border-line bg-surface-muted opacity-60'
+                    : defaultViewer
+                      ? 'cursor-pointer border-accent/40 bg-accent-soft/50'
+                      : 'cursor-pointer border-line bg-surface-muted',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={defaultViewer}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                    setDefaultViewer(next)
+                    if (next) {
+                      setAdmin(false)
+                    }
+                  }}
+                  disabled={busy || admin}
+                  className="mt-0.5 h-4 w-4 accent-accent"
+                />
+                <span>
+                  <span className="block font-medium">Viewer on all projects</span>
+                  <span className="mt-0.5 block text-muted">
+                    Reads and reveals every secret; editor bindings are the only write access.
+                  </span>
+                </span>
+              </label>
+            </div>
           </div>
+
+          {defaultViewer && (
+            <p role="note" className="rounded-control border border-warn/30 bg-warn-soft px-2.5 py-2 text-xs leading-snug text-warn">
+              This identity can reveal every secret in the workspace. Add editor bindings only where it may change values.
+            </p>
+          )}
 
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -405,7 +464,9 @@ export default function Access() {
               </Button>
             </div>
             <p className="mt-0.5 text-2xs leading-snug text-muted">
-              Leave empty for an identity that can sign in but cannot read any secret.
+              {defaultViewer
+                ? 'Add editor bindings for the projects or secrets this identity may change.'
+                : 'Leave empty for an identity that can sign in but cannot read any secret.'}
             </p>
             {rows.length === 0 && <p className="mt-2 text-xs text-muted">No bindings.</p>}
             <div className="mt-2 space-y-2">

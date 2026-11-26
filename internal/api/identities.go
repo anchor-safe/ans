@@ -13,11 +13,12 @@ import (
 )
 
 type identityView struct {
-	ID        string                `json:"id"`
-	Name      string                `json:"name"`
-	Admin     bool                  `json:"admin"`
-	Bindings  map[string]authz.Role `json:"bindings"`
-	CreatedAt time.Time             `json:"created_at"`
+	ID            string                `json:"id"`
+	Name          string                `json:"name"`
+	Admin         bool                  `json:"admin"`
+	DefaultViewer bool                  `json:"default_viewer"`
+	Bindings      map[string]authz.Role `json:"bindings"`
+	CreatedAt     time.Time             `json:"created_at"`
 }
 
 func viewOfIdentity(identity authz.Identity) identityView {
@@ -26,18 +27,20 @@ func viewOfIdentity(identity authz.Identity) identityView {
 		bindings = map[string]authz.Role{}
 	}
 	return identityView{
-		ID:        identity.ID,
-		Name:      identity.Name,
-		Admin:     identity.Admin,
-		Bindings:  bindings,
-		CreatedAt: identity.CreatedAt,
+		ID:            identity.ID,
+		Name:          identity.Name,
+		Admin:         identity.Admin,
+		DefaultViewer: identity.DefaultViewer,
+		Bindings:      bindings,
+		CreatedAt:     identity.CreatedAt,
 	}
 }
 
 type identityRequest struct {
-	Name     string                `json:"name"`
-	Admin    bool                  `json:"admin"`
-	Bindings map[string]authz.Role `json:"bindings"`
+	Name          string                `json:"name"`
+	Admin         bool                  `json:"admin"`
+	DefaultViewer bool                  `json:"default_viewer"`
+	Bindings      map[string]authz.Role `json:"bindings"`
 }
 
 func (s *Server) identityStore(w http.ResponseWriter) bool {
@@ -99,12 +102,13 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity := authz.Identity{
-		ID:        id,
-		Name:      strings.TrimSpace(req.Name),
-		Admin:     req.Admin,
-		Bindings:  req.Bindings,
-		TokenHash: hash,
-		CreatedAt: s.now().UTC(),
+		ID:            id,
+		Name:          strings.TrimSpace(req.Name),
+		Admin:         req.Admin,
+		DefaultViewer: req.DefaultViewer && !req.Admin,
+		Bindings:      req.Bindings,
+		TokenHash:     hash,
+		CreatedAt:     s.now().UTC(),
 	}
 	if err := s.identities.PutIdentity(r.Context(), identity); err != nil {
 		if errors.Is(err, authz.ErrConflict) {
@@ -153,6 +157,7 @@ func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	existing.Name = strings.TrimSpace(req.Name)
 	existing.Admin = req.Admin
+	existing.DefaultViewer = req.DefaultViewer && !req.Admin
 	existing.Bindings = req.Bindings
 	if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
 		s.fail(w, err)

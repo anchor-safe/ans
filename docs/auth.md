@@ -1,17 +1,20 @@
 # Authentication and Authorization
 
-Every `/v1` call carries a bearer token. The token resolves to a principal: the root credential from configuration or a replicated identity with project or `project/secret` bindings. The backend authorizes each operation; the UI and CLI only reflect the result.
+Every `/v1` call carries a bearer token. The token resolves to a principal: the root credential from configuration or a replicated identity with project, `project/secret`, or default-viewer access. The backend authorizes each operation; the UI and CLI only reflect the result.
 
 ## Roles
 
 | Role | Scope | Allows |
 |---|---|---|
 | `viewer` | one project or one `project/secret` | list, read, reveal, resolve |
+| `viewer` (default) | every project and secret, including future ones | list, read, reveal, resolve; editor bindings add write |
 | `editor` | one project or one `project/secret` | viewer, plus create/replace/delete secrets and fields |
 | `admin` | global | everything, including identity management |
 | root | global | everything; comes from config, cannot be revoked through the API |
 
 A project without a binding is invisible to a non-admin: it is absent from `GET /v1/projects` and direct access returns `403 forbidden`. A secret binding makes the project visible but returns only that secret. Project and secret grants are additive: the stronger role wins, so a secret viewer never downgrades a project editor. Access stops at the secret; there is no per-field role.
+
+An identity can opt into a **viewer-by-default** baseline (`default_viewer: true`). It reads and reveals every project without per-project bindings, including projects created later. A project or secret `editor` binding is the only write override: the identity edits that scope and stays read-only everywhere else. There are no per-project exclusions in this version, and the flag is opt-in: an identity without it keeps exact-binding, deny-by-default behavior. Admin and root ignore the baseline and remain editors everywhere.
 
 ## Tokens
 
@@ -39,6 +42,8 @@ ans token list
 ans token revoke <id>
 ```
 
+Enable **Viewer on all projects** when creating an identity in the web UI (or send `default_viewer: true` to `POST /v1/identities`). Add editor bindings only for the projects or secrets the identity may change. The CLI creates exact scoped bindings; it does not expose the default-viewer flag in this version.
+
 Give each person their own token. Do not hand out the root token: it can read every project and manage identities.
 
 ## The Argo CD plugin
@@ -58,8 +63,9 @@ This release changes the storage schema to 3 (index + per-secret records) and th
 
 ## Residual risks
 
-- A scoped token that leaks exposes only its bound projects or secrets; a leaked root token exposes everything.
+- A scoped token that leaks exposes only its bound projects or secrets; a **default viewer** token exposes every secret in the workspace (read and reveal), and a leaked root token exposes everything.
 - Roles are per project or per secret, not per field; a viewer sees every field of a bound secret.
+- A default viewer is not a metadata-only role: it can reveal values. Use it for read-only observers and auditors, not as a way to hide values.
 - There is no expiry or automatic rotation in this version; revoke and recreate.
 - The plugin's values pass through Argo's renderer and cache; authorization limits which projects or secrets it can read, not what Argo does with them.
 
@@ -70,5 +76,4 @@ This release changes the storage schema to 3 (index + per-secret records) and th
 | `unauthenticated` | missing, unknown or revoked token | reissue the token |
 | `forbidden` | authenticated, wrong role or project | ask an admin for a binding |
 | `not_ready` | identity state unavailable (no quorum) | retry |
-| `schema_unsupported` | a schema-1 project is present | start with a fresh store; old data is not migrated |
 | `schema_unsupported` | a schema-1 project is present | start with a fresh store; old data is not migrated |

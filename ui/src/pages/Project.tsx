@@ -7,7 +7,7 @@ import { ArrowRightIcon, LockIcon, PlusIcon, SearchIcon } from '../components/ic
 import { Badge, Button, Dialog, Field, Input, Panel, PanelHeader, RoleBadge, cx, type RoleName } from '../components/ui'
 import { plural, relativeTime } from '../format'
 import { useApi } from '../hooks/useApi'
-import { canCreateSecret, canEdit, isAdmin, projectRole, roleFor, type MeOutlet } from '../permissions'
+import { canCreateSecret, canEdit, isAdmin, isDefaultViewer, projectRole, roleFor, type MeOutlet } from '../permissions'
 
 function SecretRow({
   project,
@@ -77,9 +77,10 @@ export default function Project() {
   const outlet = useOutletContext<MeOutlet | undefined>()
   const me = outlet?.me ?? null
   const admin = isAdmin(me)
+  const defaultViewer = isDefaultViewer(me)
   const projectEditor = canEdit(me, project)
   const creator = canCreateSecret(me, project)
-  const headerRole: RoleName | null = admin ? 'admin' : projectRole(me, project)
+  const headerRole: RoleName | null = admin ? 'admin' : (projectRole(me, project) ?? (defaultViewer ? 'viewer' : null))
   const { data, error, loading, reload } = useApi(() => api.project(project), [project])
 
   const [filter, setFilter] = useState('')
@@ -158,7 +159,9 @@ export default function Project() {
               ? 'Create secrets and edit their fields.'
               : creator
                 ? 'You can create secrets here; editing is limited to the secrets bound to you.'
-                : 'You can reveal the secrets bound to you.'}
+                : defaultViewer
+                  ? 'You can reveal every secret in this project; editing is limited to your editor scopes.'
+                  : 'You can reveal the secrets bound to you.'}
           </p>
           {data !== null && (
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -217,7 +220,9 @@ export default function Project() {
                   <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-muted">
                     {creator
                       ? 'Create the first secret, then add its fields.'
-                      : 'No secrets in this project are visible to you.'}
+                      : defaultViewer
+                        ? 'This project has no secrets yet.'
+                        : 'No secrets in this project are visible to you.'}
                   </p>
                   {creator && (
                     <Button variant="primary" size="sm" className="mt-3" onClick={openCreate}>

@@ -15,7 +15,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `src/App.tsx` sets up `BrowserRouter`, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
 - `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `Secret.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
-- `src/permissions.ts` derives project and secret roles from `/v1/me` (additive `max`); controls are hidden for denied actions, but the backend remains the boundary.
+- `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
 - Tests: Vitest for session, API and role helpers; Go handler tests for embed, fallback, headers and route isolation; the manual checklist lives in `docs/ui.md`.
 
 ## Key files
@@ -26,7 +26,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/pages/Project.tsx` — secret list and creation, role gating.
 - `ui/src/pages/Secret.tsx` — masked fields, one whole-secret reveal, delete.
 - `ui/src/components/SecretForm.tsx` — atomic save, Fields/JSON, removal warning; `ui/src/json.ts` holds the pure helpers.
-- `ui/src/pages/Access.tsx` — identity list, creation with bindings, one-time token, revoke.
+- `ui/src/pages/Access.tsx` — identity list, creation with bindings, the default-viewer flag and warning, one-time token, revoke.
 - `ui/vite.config.ts` — build to `dist`, `/v1` dev proxy, Vitest jsdom setup.
 
 ## Public contracts
@@ -51,4 +51,4 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - CSP forbids inline scripts and styles and any external origin. No service worker, no CDN, no external fonts.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
 - `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
-- Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. Hiding a control is UX, not security.
+- Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.

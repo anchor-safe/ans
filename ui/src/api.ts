@@ -109,6 +109,7 @@ export interface Me {
   name: string
   root: boolean
   admin: boolean
+  default_viewer?: boolean
   bindings: Record<string, string>
 }
 
@@ -142,6 +143,7 @@ export interface Identity {
   id: string
   name: string
   admin: boolean
+  default_viewer?: boolean
   bindings: Record<string, string>
   created_at: string
 }
@@ -182,13 +184,16 @@ export const api = {
 
   identities: () => request<{ identities: Identity[] }>('/v1/identities').then((r) => r.identities ?? []),
 
-  createIdentity: (name: string, admin: boolean, bindings: Record<string, string>) =>
-    request<CreatedIdentity>('/v1/identities', { method: 'POST', body: { name, admin, bindings } }),
+  createIdentity: (name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>) =>
+    request<CreatedIdentity>('/v1/identities', {
+      method: 'POST',
+      body: { name, admin, default_viewer: defaultViewer, bindings },
+    }),
 
-  updateIdentity: (id: string, name: string, admin: boolean, bindings: Record<string, string>) =>
+  updateIdentity: (id: string, name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>) =>
     request<Identity>(`/v1/identities/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: { name, admin, bindings },
+      body: { name, admin, default_viewer: defaultViewer, bindings },
     }),
 
   deleteIdentity: (id: string) =>

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -15,6 +16,18 @@ func TestEndpointRoleMatrix(t *testing.T) {
 	env.putField(t, "payments", testSecret, "a", "one", testToken)
 	env.putField(t, "payments", testSecret, "del", "two", testToken)
 	env.putField(t, "billing", testSecret, "a", "three", testToken)
+
+	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"other"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create sibling secret: %d %s", resp.StatusCode, body)
+	}
+	env.putField(t, "payments", "other", "a", "four", testToken)
+
+	defaultViewerToken := createIdentityToken(t, env, `{"name":"default-viewer","default_viewer":true}`)
+	defaultEditorToken := createIdentityToken(t, env,
+		`{"name":"default-editor","default_viewer":true,"bindings":{"payments":"editor"}}`)
+	defaultSecretEditorToken := createIdentityToken(t, env,
+		`{"name":"default-secret-editor","default_viewer":true,"bindings":{"payments/main":"editor"}}`)
 
 	const viewerToken = "viewer-token-0123456789"
 	const editorToken = "editor-token-0123456789"
@@ -52,6 +65,19 @@ func TestEndpointRoleMatrix(t *testing.T) {
 		{"secret viewer sibling", http.MethodGet, secretPath("payments", "other"), "", secretViewerToken, http.StatusForbidden},
 		{"secret viewer project", http.MethodGet, "/v1/projects/payments", "", secretViewerToken, http.StatusOK},
 		{"secret viewer write", http.MethodPut, fieldPath("payments", testSecret, "x"), `{"value":"x"}`, secretViewerToken, http.StatusForbidden},
+		{"default viewer list", http.MethodGet, "/v1/projects", "", defaultViewerToken, http.StatusOK},
+		{"default viewer foreign project", http.MethodGet, "/v1/projects/billing", "", defaultViewerToken, http.StatusOK},
+		{"default viewer reveal foreign", http.MethodGet, secretPath("billing", testSecret), "", defaultViewerToken, http.StatusOK},
+		{"default viewer write foreign", http.MethodPut, fieldPath("billing", testSecret, "dv"), `{"value":"x"}`, defaultViewerToken, http.StatusForbidden},
+		{"default viewer create secret", http.MethodPost, "/v1/projects/payments/secrets", `{"name":"dv-blocked"}`, defaultViewerToken, http.StatusForbidden},
+		{"default viewer identities", http.MethodGet, "/v1/identities", "", defaultViewerToken, http.StatusForbidden},
+		{"default viewer resolve foreign", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"billing","secret":"main","field":"a"}]}`, defaultViewerToken, http.StatusOK},
+		{"default editor write own", http.MethodPut, fieldPath("payments", testSecret, "dvedit"), `{"value":"x"}`, defaultEditorToken, http.StatusOK},
+		{"default editor write foreign", http.MethodPut, fieldPath("billing", testSecret, "dvedit"), `{"value":"x"}`, defaultEditorToken, http.StatusForbidden},
+		{"default editor create secret", http.MethodPost, "/v1/projects/payments/secrets", `{"name":"dv-settings"}`, defaultEditorToken, http.StatusCreated},
+		{"default secret editor write own", http.MethodPut, fieldPath("payments", testSecret, "dvsecret"), `{"value":"x"}`, defaultSecretEditorToken, http.StatusOK},
+		{"default secret editor write sibling", http.MethodPut, fieldPath("payments", "other", "a"), `{"value":"x"}`, defaultSecretEditorToken, http.StatusForbidden},
+		{"default secret editor reveal sibling", http.MethodGet, secretPath("payments", "other"), "", defaultSecretEditorToken, http.StatusOK},
 		{"viewer create project", http.MethodPost, "/v1/projects", `{"name":"viewer-project"}`, viewerToken, http.StatusForbidden},
 		{"editor create project", http.MethodPost, "/v1/projects", `{"name":"editor-project"}`, editorToken, http.StatusForbidden},
 		{"admin create project", http.MethodPost, "/v1/projects", `{"name":"admin-project"}`, adminToken, http.StatusCreated},
@@ -85,4 +111,20 @@ func TestEndpointRoleMatrix(t *testing.T) {
 			}
 		})
 	}
+}
+
+func createIdentityToken(t *testing.T, env *authEnv, body string) string {
+	t.Helper()
+	resp, raw := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities", body, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create identity: %d %s", resp.StatusCode, raw)
+	}
+	var created identityResponse
+	if err := json.Unmarshal(raw, &created); err != nil {
+		t.Fatalf("decode identity: %v", err)
+	}
+	if created.Token == "" {
+		t.Fatal("created identity has no token")
+	}
+	return created.Token
 }

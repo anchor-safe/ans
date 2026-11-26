@@ -68,6 +68,48 @@ func TestSecretScopes(t *testing.T) {
 	}
 }
 
+func TestDefaultViewer(t *testing.T) {
+	viewer := Identity{DefaultViewer: true}
+	if viewer.RoleFor("anything") != RoleViewer || !viewer.CanView("anything") {
+		t.Fatal("a default viewer must read every project")
+	}
+	if !viewer.CanViewSecret("payments", "database") {
+		t.Fatal("a default viewer must read every secret")
+	}
+	if viewer.CanEdit("payments") || viewer.CanEditSecret("payments", "database") {
+		t.Fatal("a default viewer must not write")
+	}
+
+	projectEditor := Identity{DefaultViewer: true, Bindings: map[string]Role{"payments": RoleEditor}}
+	if projectEditor.RoleFor("payments") != RoleEditor || !projectEditor.CanEdit("payments") {
+		t.Fatal("a project editor binding must override the viewer baseline")
+	}
+	if projectEditor.RoleFor("billing") != RoleViewer || projectEditor.CanEdit("billing") {
+		t.Fatal("the viewer baseline must remain on other projects")
+	}
+
+	secretEditor := Identity{DefaultViewer: true, Bindings: map[string]Role{"payments/database": RoleEditor}}
+	if secretEditor.CanEdit("payments") {
+		t.Fatal("a secret editor must not grant project edit")
+	}
+	if !secretEditor.CanEditSecret("payments", "database") {
+		t.Fatal("a secret editor must write its secret")
+	}
+	if secretEditor.CanEditSecret("payments", "api") {
+		t.Fatal("the viewer baseline must not write sibling secrets")
+	}
+
+	admin := Principal{Identity: Identity{Admin: true, DefaultViewer: true}}
+	if !admin.CanEdit("anything") || !admin.IsAdmin() {
+		t.Fatal("admin must stay editor everywhere")
+	}
+
+	denied := Identity{}
+	if denied.CanView("payments") || denied.CanViewSecret("payments", "database") {
+		t.Fatal("an identity without the flag stays deny-by-default")
+	}
+}
+
 func TestParseScope(t *testing.T) {
 	tests := []struct {
 		scope   string
