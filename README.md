@@ -2,11 +2,11 @@
 
 Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, and resolves `<ans:<project>/<secret>#<field>>` placeholders at render time for Argo CD.
 
-> Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 2 changed the model to projects → secrets → fields; this is a hard break with no migration path.
+> Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 3 splits a project into an encrypted index and one encrypted record per secret; schema 1/2 data is a hard break with no migration path.
 
 ## What works today
 
-- Projects hold named secrets; each secret holds named fields. A project is one encrypted schema-2 document.
+- Projects hold named secrets; each secret holds named fields. Schema 3 stores an encrypted project index plus one encrypted record per secret.
 - A Tink AES-256-GCM keyset is generated on first start and reused afterwards.
 - The Helm chart runs a three-node Raft cluster: one leader, automatic failover, shared key, ciphertext-only log. Compose stays single-node.
 - `ans project create`, `ans secret create`, `ans set`, `ans get`, `ans delete`, `ans projects`, `ans secrets` and `ans fields` over HTTP.
@@ -109,7 +109,7 @@ make ui-check        # rebuild ui/dist and run the UI tests
 
 ## Upgrading from the field model
 
-Schema 1 (`project → fields`) is not readable by this build and there is no migration command. Back up `data/` and `devkeys/`, stop the old stack, start with a fresh data directory, and recreate projects and secrets. Update every manifest from `ans:<project>#<field>` to `<ans:<project>/<secret>#<field>>`; the resolver rejects the old form.
+Schema 1 (`project → fields`) and schema 2 (one project document) are not readable by this build and there is no migration command. Back up `data/` and `devkeys/`, stop the old stack, start with a fresh data directory, and recreate projects and secrets. Update every manifest from `ans:<project>#<field>` to `<ans:<project>/<secret>#<field>>`; the resolver rejects the old form.
 
 ## Security notes
 

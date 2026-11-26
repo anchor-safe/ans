@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	hraft "github.com/hashicorp/raft"
@@ -108,6 +109,7 @@ type Node struct {
 	owned         owned
 	applyTimeout  time.Duration
 	shutdownOnce  sync.Once
+	verifyCalls   atomic.Uint64
 }
 
 // New opens the stores and starts a Raft node.
@@ -214,7 +216,13 @@ func (n *Node) Leader() (hraft.ServerAddress, hraft.ServerID) { return n.raft.Le
 func (n *Node) State() hraft.RaftState { return n.raft.State() }
 
 // VerifyLeader confirms leadership with quorum.
-func (n *Node) VerifyLeader() error { return n.raft.VerifyLeader().Error() }
+func (n *Node) VerifyLeader() error {
+	n.verifyCalls.Add(1)
+	return n.raft.VerifyLeader().Error()
+}
+
+// VerifyCalls reports how many leadership checks this process performed.
+func (n *Node) VerifyCalls() uint64 { return n.verifyCalls.Load() }
 
 // Bootstrap initializes the cluster configuration. It must be called at most once.
 func (n *Node) Bootstrap(servers []hraft.Server) error {

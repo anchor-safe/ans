@@ -80,20 +80,20 @@ func TestPutProjectCAS(t *testing.T) {
 	fsm := newTestFSM(t)
 	applyRaw(t, fsm, command{Op: opInitMeta, StoreID: "store-1", ClusterID: "cluster-1"})
 
-	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Record: ptr(testRecord(1, "one")), IfRevision: 0}); r.Code != "" {
+	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(1, "one")), IfRevision: 0}); r.Code != "" {
 		t.Fatalf("create: %+v", r)
 	}
-	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Record: ptr(testRecord(1, "dup")), IfRevision: 0}); r.Code != codeConflict {
+	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(1, "dup")), IfRevision: 0}); r.Code != codeConflict {
 		t.Fatalf("duplicate create: %+v", r)
 	}
-	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Record: ptr(testRecord(2, "two")), IfRevision: 1}); r.Code != "" {
+	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(2, "two")), IfRevision: 1}); r.Code != "" {
 		t.Fatalf("update: %+v", r)
 	}
-	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Record: ptr(testRecord(3, "three")), IfRevision: 1}); r.Code != codeConflict {
+	if r := applyRaw(t, fsm, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(3, "three")), IfRevision: 1}); r.Code != codeConflict {
 		t.Fatalf("stale update: %+v", r)
 	}
 
-	rec, err := fsm.GetProject("payments")
+	rec, err := fsm.GetProjectIndex("payments")
 	if err != nil {
 		t.Fatalf("GetProject: %v", err)
 	}
@@ -105,14 +105,14 @@ func TestPutProjectCAS(t *testing.T) {
 func TestDeleteProject(t *testing.T) {
 	fsm := newTestFSM(t)
 	for _, name := range []string{"alpha", "beta"} {
-		if r := applyRaw(t, fsm, command{Op: opPutProject, Project: name, Record: ptr(testRecord(1, name))}); r.Code != "" {
+		if r := applyRaw(t, fsm, command{Op: opPutProject, Project: name, Index: ptr(testRecord(1, name))}); r.Code != "" {
 			t.Fatalf("create %s: %+v", name, r)
 		}
 	}
 	if r := applyRaw(t, fsm, command{Op: opDeleteProject, Project: "alpha"}); r.Code != "" {
 		t.Fatalf("delete: %+v", r)
 	}
-	if _, err := fsm.GetProject("alpha"); !errors.Is(err, store.ErrNotFound) {
+	if _, err := fsm.GetProjectIndex("alpha"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("deleted project still readable: %v", err)
 	}
 	if r := applyRaw(t, fsm, command{Op: opDeleteProject, Project: "alpha"}); r.Code != codeNotFound {
@@ -141,7 +141,7 @@ func TestUnknownCommandIsRejected(t *testing.T) {
 func TestListProjectsSorted(t *testing.T) {
 	fsm := newTestFSM(t)
 	for _, name := range []string{"beta", "alpha"} {
-		applyRaw(t, fsm, command{Op: opPutProject, Project: name, Record: ptr(testRecord(1, name))})
+		applyRaw(t, fsm, command{Op: opPutProject, Project: name, Index: ptr(testRecord(1, name))})
 	}
 	list, err := fsm.ListProjects()
 	if err != nil {

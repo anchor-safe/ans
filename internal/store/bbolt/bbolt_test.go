@@ -34,7 +34,7 @@ func TestPersistenceAcrossReopen(t *testing.T) {
 		Revision:   2,
 		Ciphertext: []byte("ciphertext"),
 	}
-	if err := first.PutProject(t.Context(), "payments", rec, 0); err != nil {
+	if err := first.PutProject(t.Context(), "payments", rec, 0, nil, nil); err != nil {
 		t.Fatalf("PutProject: %v", err)
 	}
 	id, err := first.StoreID(t.Context())
@@ -57,9 +57,13 @@ func TestPersistenceAcrossReopen(t *testing.T) {
 	if gotID != id {
 		t.Fatalf("store id changed across reopen: %q then %q", id, gotID)
 	}
-	got, err := second.GetProject(t.Context(), "payments")
+	var got model.Record
+	err = second.ReadProject(t.Context(), "payments", func(reader store.ProjectReader) error {
+		got, err = reader.Index()
+		return err
+	})
 	if err != nil {
-		t.Fatalf("GetProject after reopen: %v", err)
+		t.Fatalf("ReadProject after reopen: %v", err)
 	}
 	if got.Revision != 2 || string(got.Ciphertext) != "ciphertext" {
 		t.Fatalf("record mismatch: %+v", got)

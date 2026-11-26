@@ -8,14 +8,14 @@ import (
 	"time"
 )
 
-func TestValidNames(t *testing.T) {
+func TestValidNamesAndIDs(t *testing.T) {
 	projectTests := []struct {
 		name  string
 		value string
 		valid bool
 	}{
 		{"simple", "payments", true},
-		{"with dot and dash", "pay-ments.v2", true},
+		{"dot and dash", "pay-ments.v2", true},
 		{"leading dash", "-payments", false},
 		{"uppercase", "Payments", false},
 		{"too long", strings.Repeat("a", 64), false},
@@ -36,7 +36,7 @@ func TestValidNames(t *testing.T) {
 		valid bool
 	}{
 		{"simple", "db-password", true},
-		{"with dot and underscore", "db.pass_word", true},
+		{"dot and underscore", "db.pass_word", true},
 		{"empty", "", false},
 		{"uppercase", "DB_PASSWORD", false},
 		{"hash", "db#password", false},
@@ -55,60 +55,69 @@ func TestValidNames(t *testing.T) {
 			}
 		})
 	}
+
+	if !ValidSecretID("0123456789abcdef0123456789abcdef") {
+		t.Fatal("valid 32-hex secret id rejected")
+	}
+	for _, id := range []string{"", "abc", strings.ToUpper("0123456789abcdef0123456789abcdef"), "0123456789abcdef0123456789abcde/"} {
+		if ValidSecretID(id) {
+			t.Fatalf("invalid secret id %q accepted", id)
+		}
+	}
 }
 
-func TestAADIsStable(t *testing.T) {
-	got := string(AAD("store-1", "payments", 3))
-	want := "ans:v1|store-1|payments|3"
-	if got != want {
-		t.Fatalf("AAD = %q, want %q", got, want)
+func TestAADIsTypedAndStable(t *testing.T) {
+	index := string(AADIndex("store-1", "payments", 3))
+	if index != "ans:v1|store-1|project|payments|index|3" {
+		t.Fatalf("index AAD = %q", index)
 	}
-	if string(AAD("store-2", "payments", 3)) == got {
-		t.Fatal("AAD must change with the store id")
+	secret := string(AADSecret("store-1", "payments", "abc", 2))
+	if secret != "ans:v1|store-1|project|payments|secret|abc|2" {
+		t.Fatalf("secret AAD = %q", secret)
 	}
-	if string(AAD("store-1", "other", 3)) == got {
+	if index == secret {
+		t.Fatal("index and secret AAD must differ")
+	}
+	if string(AADSecret("store-1", "payments", "def", 2)) == secret {
+		t.Fatal("AAD must change with the secret id")
+	}
+	if string(AADSecret("store-2", "payments", "abc", 2)) == secret {
+		t.Fatal("AAD must change with the store")
+	}
+	if string(AADSecret("store-1", "other", "abc", 2)) == secret {
 		t.Fatal("AAD must change with the project")
 	}
-	if string(AAD("store-1", "payments", 4)) == got {
+	if string(AADSecret("store-1", "payments", "abc", 3)) == secret {
 		t.Fatal("AAD must change with the revision")
 	}
 }
 
-func TestValidateValue(t *testing.T) {
-	if err := ValidateValue(""); !errors.Is(err, ErrEmptyValue) {
-		t.Fatalf("empty value: got %v", err)
+func TestNewSecretID(t *testing.T) {
+	first, err := NewSecretID()
+	if err != nil {
+		t.Fatalf("NewSecretID: %v", err)
 	}
-	if err := ValidateValue(strings.Repeat("x", MaxValueBytes+1)); !errors.Is(err, ErrValueTooLarge) {
-		t.Fatalf("oversized value: got %v", err)
+	second, err := NewSecretID()
+	if err != nil {
+		t.Fatalf("NewSecretID: %v", err)
 	}
-	if err := ValidateValue("ok"); err != nil {
-		t.Fatalf("valid value: %v", err)
-	}
-}
-
-func TestNewDocumentAndSecret(t *testing.T) {
-	doc := NewDocument("payments")
-	if doc.Schema != 2 {
-		t.Fatalf("schema = %d, want 2", doc.Schema)
-	}
-	if doc.Revision != 1 || doc.Secrets == nil {
-		t.Fatalf("unexpected empty document: %+v", doc)
-	}
-	secret := NewSecret(time.Unix(1, 0))
-	if secret.Revision != 1 || secret.Fields == nil || secret.UpdatedAt.IsZero() {
-		t.Fatalf("unexpected empty secret: %+v", secret)
+	if len(first) != 32 || !ValidSecretID(first) || first == second {
+		t.Fatalf("ids = %q %q", first, second)
 	}
 }
 
-func TestDocumentRoundTripAndValidate(t *testing.T) {
-	doc := NewDocument("payments")
-	doc.Revision = 4
-	secret := NewSecret(time.Unix(0, 0))
-	secret.Revision = 2
-	secret.Fields["db-password"] = FieldEntry{Value: "s3cr3t", UpdatedAt: time.Unix(0, 0).UTC()}
-	doc.Secrets["database"] = secret
+func TestIndexRoundTripAndValidate(t *testing.T) {
+	id, _ := NewSecretID()
+	index := NewIndex("payments")
+	index.Revision = 4
+	index.Secrets["database"] = SecretMeta{
+		ID:        id,
+		Revision:  3,
+		UpdatedAt: time.Unix(1, 0).UTC(),
+		Fields:    []string{"host", "password"},
+	}
 
-	b, err := doc.Marshal()
+	b, err := index.Marshal()
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -116,119 +125,166 @@ func TestDocumentRoundTripAndValidate(t *testing.T) {
 	if err := json.Unmarshal(b, &raw); err != nil {
 		t.Fatalf("decode raw: %v", err)
 	}
-	if _, ok := raw["secrets"]; !ok {
-		t.Fatalf("marshaled document has no secrets: %s", b)
-	}
 	if _, ok := raw["fields"]; ok {
-		t.Fatalf("marshaled document still has a top-level fields map: %s", b)
+		t.Fatalf("index contains a top-level fields value: %s", b)
+	}
+	secrets := raw["secrets"].(map[string]any)
+	database := secrets["database"].(map[string]any)
+	if database["id"] != id {
+		t.Fatalf("id lost: %v", database)
+	}
+	if _, ok := database["value"]; ok {
+		t.Fatalf("index contains a value: %v", database)
 	}
 
-	parsed, err := ParseDocument(b)
+	parsed, err := ParseIndex(b)
 	if err != nil {
-		t.Fatalf("ParseDocument: %v", err)
+		t.Fatalf("ParseIndex: %v", err)
 	}
 	if err := parsed.Validate("payments", 4); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if parsed.Secrets["database"].Fields["db-password"].Value != "s3cr3t" {
-		t.Fatalf("value lost in round-trip: %+v", parsed.Secrets)
+	if parsed.Secrets["database"].Fields[1] != "password" {
+		t.Fatalf("fields lost: %+v", parsed.Secrets["database"].Fields)
 	}
 }
 
-func TestDocumentValidateRejectsMismatch(t *testing.T) {
-	doc := NewDocument("payments")
+func TestIndexValidateRejectsMismatch(t *testing.T) {
+	id, _ := NewSecretID()
+	base := NewIndex("payments")
+	base.Revision = 2
+	base.Secrets["database"] = SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+
+	if err := base.Validate("other", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong project: %v", err)
+	}
+	if err := base.Validate("payments", 3); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong revision: %v", err)
+	}
+	old := base
+	old.Schema = 2
+	if err := old.Validate("payments", 2); !errors.Is(err, ErrSchemaUnsupported) {
+		t.Fatalf("schema 2: %v", err)
+	}
+
+	badName := base
+	badName.Secrets = map[string]SecretMeta{"bad/name": {ID: id, Revision: 1}}
+	if err := badName.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("bad secret name: %v", err)
+	}
+	badID := base
+	badID.Secrets = map[string]SecretMeta{"database": {ID: "short", Revision: 1}}
+	if err := badID.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("bad id: %v", err)
+	}
+	duplicateID := base
+	duplicateID.Secrets = map[string]SecretMeta{
+		"one": {ID: id, Revision: 1},
+		"two": {ID: id, Revision: 1},
+	}
+	if err := duplicateID.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("duplicate id: %v", err)
+	}
+	badRevision := base
+	badRevision.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 3}}
+	if err := badRevision.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("secret revision: %v", err)
+	}
+	unsorted := base
+	unsorted.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"z", "a"}}}
+	if err := unsorted.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("unsorted fields: %v", err)
+	}
+	duplicateField := base
+	duplicateField.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"a", "a"}}}
+	if err := duplicateField.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("duplicate field: %v", err)
+	}
+}
+
+func TestSecretDocumentRoundTripAndValidate(t *testing.T) {
+	id, _ := NewSecretID()
+	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
 	doc.Revision = 2
-	secret := NewSecret(time.Unix(0, 0))
-	doc.Secrets["database"] = secret
+	doc.Fields["password"] = FieldEntry{Value: "s3cr3t", UpdatedAt: time.Unix(0, 0).UTC()}
+	doc.Fields["user"] = FieldEntry{Value: "app", UpdatedAt: time.Unix(0, 0).UTC()}
 
-	tests := []struct {
-		name     string
-		project  string
-		revision uint64
-	}{
-		{"wrong project", "other", 2},
-		{"wrong revision", "payments", 3},
+	b, err := doc.Marshal()
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if err := doc.Validate(tt.project, tt.revision); !errors.Is(err, ErrCorrupt) {
-				t.Fatalf("got %v, want ErrCorrupt", err)
-			}
-		})
+	parsed, err := ParseSecretDocument(b)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
 	}
-
-	emptyField := NewDocument("payments")
-	emptySecret := NewSecret(time.Unix(0, 0))
-	emptySecret.Fields["empty"] = FieldEntry{}
-	emptyField.Secrets["database"] = emptySecret
-	if err := emptyField.Validate("payments", 1); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("empty field value: got %v, want ErrCorrupt", err)
+	if err := parsed.Validate("payments", id, 2); err != nil {
+		t.Fatalf("Validate: %v", err)
 	}
-
-	badSecret := NewDocument("payments")
-	badSecret.Secrets["bad/name"] = NewSecret(time.Unix(0, 0))
-	if err := badSecret.Validate("payments", 1); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("invalid secret name: got %v, want ErrCorrupt", err)
-	}
-
-	badField := NewDocument("payments")
-	badFieldSecret := NewSecret(time.Unix(0, 0))
-	badFieldSecret.Fields["bad/name"] = FieldEntry{Value: "x"}
-	badField.Secrets["database"] = badFieldSecret
-	if err := badField.Validate("payments", 1); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("invalid field name: got %v, want ErrCorrupt", err)
-	}
-
-	badRevision := NewDocument("payments")
-	badRevision.Revision = 1
-	badRevisionSecret := NewSecret(time.Unix(0, 0))
-	badRevisionSecret.Revision = 2
-	badRevision.Secrets["database"] = badRevisionSecret
-	if err := badRevision.Validate("payments", 1); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("secret revision above document: got %v, want ErrCorrupt", err)
+	if parsed.Fields["password"].Value != "s3cr3t" {
+		t.Fatalf("value lost: %+v", parsed.Fields)
 	}
 }
 
-func TestDocumentRejectsSchemaOne(t *testing.T) {
-	doc := NewDocument("payments")
-	doc.Schema = 1
-	if err := doc.Validate("payments", 1); !errors.Is(err, ErrSchemaUnsupported) {
-		t.Fatalf("got %v, want ErrSchemaUnsupported", err)
+func TestSecretDocumentValidateRejectsMismatch(t *testing.T) {
+	id, _ := NewSecretID()
+	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
+	if err := doc.Validate("other", id, 1); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong project: %v", err)
+	}
+	if err := doc.Validate("payments", "other", 1); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong id: %v", err)
+	}
+	if err := doc.Validate("payments", id, 2); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong revision: %v", err)
+	}
+	old := doc
+	old.Schema = 2
+	if err := old.Validate("payments", id, 1); !errors.Is(err, ErrSchemaUnsupported) {
+		t.Fatalf("schema 2: %v", err)
+	}
+	doc.Fields["empty"] = FieldEntry{}
+	if err := doc.Validate("payments", id, 1); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("empty value: %v", err)
 	}
 }
 
-func TestDocumentSizeLimit(t *testing.T) {
-	doc := NewDocument("payments")
-	secret := NewSecret(time.Unix(0, 0))
-	secret.Fields["big"] = FieldEntry{Value: strings.Repeat("x", MaxDocumentBytes+1)}
-	doc.Secrets["database"] = secret
+func TestDocumentSizeLimits(t *testing.T) {
+	index := NewIndex("payments")
+	index.Secrets["huge"] = SecretMeta{ID: strings.Repeat("b", 32), Revision: 1, Fields: []string{strings.Repeat("f", MaxDocumentBytes)}}
+	if _, err := index.Marshal(); !errors.Is(err, ErrDocumentTooLarge) {
+		t.Fatalf("index size: got %v", err)
+	}
+
+	doc := NewSecretDocument("payments", strings.Repeat("a", 32), time.Unix(0, 0))
+	doc.Fields["big"] = FieldEntry{Value: strings.Repeat("x", MaxDocumentBytes+1)}
 	if _, err := doc.Marshal(); !errors.Is(err, ErrDocumentTooLarge) {
-		t.Fatalf("got %v, want ErrDocumentTooLarge", err)
+		t.Fatalf("secret size: got %v", err)
 	}
 }
 
-func TestParseDocumentCorrupt(t *testing.T) {
-	if _, err := ParseDocument([]byte("{not json")); !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("got %v, want ErrCorrupt", err)
+func TestParseCorrupt(t *testing.T) {
+	if _, err := ParseIndex([]byte("{not json")); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("index: got %v", err)
+	}
+	if _, err := ParseSecretDocument([]byte("{not json")); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("secret: got %v", err)
 	}
 }
 
-func TestDocumentPreservesArbitraryText(t *testing.T) {
+func TestSecretDocumentPreservesArbitraryText(t *testing.T) {
 	value := "line1\nline2|quote\"end é🔐"
-	doc := NewDocument("payments")
-	secret := NewSecret(time.Unix(0, 0))
-	secret.Fields["note"] = FieldEntry{Value: value}
-	doc.Secrets["database"] = secret
-
+	id, _ := NewSecretID()
+	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
+	doc.Fields["note"] = FieldEntry{Value: value}
 	raw, err := doc.Marshal()
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	parsed, err := ParseDocument(raw)
+	parsed, err := ParseSecretDocument(raw)
 	if err != nil {
-		t.Fatalf("ParseDocument: %v", err)
+		t.Fatalf("Parse: %v", err)
 	}
-	if got := parsed.Secrets["database"].Fields["note"].Value; got != value {
+	if got := parsed.Fields["note"].Value; got != value {
 		t.Fatalf("round-trip mismatch: got %q, want %q", got, value)
 	}
 }

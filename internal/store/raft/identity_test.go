@@ -113,18 +113,14 @@ func TestSnapshotCarriesIdentities(t *testing.T) {
 	}
 }
 
-func TestRestoreSchemaOneHasNoIdentities(t *testing.T) {
+func TestRestoreRejectsSchemaOne(t *testing.T) {
 	doc := snapshotDoc{Schema: 1, Meta: Meta{StoreID: "s", ClusterID: "c", SchemaVersion: 1}, Projects: nil}
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
 	target := newTestFSM(t)
-	if err := target.Restore(io.NopCloser(bytes.NewReader(raw))); err != nil {
-		t.Fatalf("Restore: %v", err)
-	}
-	list, err := target.ListIdentities()
-	if err != nil || len(list) != 0 {
-		t.Fatalf("identities after schema-1 restore: %+v %v", list, err)
+	if err := target.Restore(io.NopCloser(bytes.NewReader(raw))); err == nil {
+		t.Fatal("schema-1 snapshot must be rejected by the schema-3 build")
 	}
 }

@@ -7,7 +7,7 @@
 
 ## Top-Level Code
 
-- `internal/model` — persisted record, schema-2 project document with secrets and fields, validation, AAD
+- `internal/model` — schema-3 index and per-secret documents, typed AAD, validation
 - `internal/store` — `Store` contract and sentinel errors
 - `internal/store/storetest` — reusable `Store` contract suite and an in-memory reference store
 - `internal/store/bbolt` — bbolt adapter with the file lock and store metadata
@@ -33,11 +33,11 @@
 
 ## Key Paths
 
-- `internal/model/model.go` — `Record`, `Document`, `Secret`, `FieldEntry`, name regexes, size limits, `AAD`
-- `internal/store/bbolt/bbolt.go` — `Open`, lock handling, `meta`/`projects` buckets
+- `internal/model/model.go` — `Record`, `Index`, `SecretMeta`, `SecretDocument`, name/ID regexes, size limits, typed AAD
+- `internal/store/bbolt/bbolt.go` — `Open`, lock handling, `meta`/`projects`/`secrets` buckets, transactional index+secret writes
 - `internal/store/raft/fsm.go` — replicated commands, meta and CAS apply
 - `internal/store/raft/node.go` — Raft node, TLS stream layer, snapshots
-- `internal/store/raft/store.go` — `Store` adapter with quorum-verified reads
+- `internal/store/raft/store.go` — `Store` adapter with one-leader batch reads and transactional writes
 - `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
 - `internal/api/router.go` — `Options`, `New`, route table
 - `internal/api/projects.go`, `internal/api/secrets.go` — project and secret lifecycle, filtered reads, atomic secret save

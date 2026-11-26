@@ -44,7 +44,7 @@ type Server struct {
 	logger     *slog.Logger
 	now        func() time.Time
 
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	degraded    atomic.Value
 	leader      LeaderResolver
 	clusterInfo ClusterInfo

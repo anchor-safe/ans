@@ -22,7 +22,7 @@ func (s *bufferSink) Close() error { return nil }
 func TestSnapshotRoundTrip(t *testing.T) {
 	source := newTestFSM(t)
 	applyRaw(t, source, command{Op: opInitMeta, StoreID: "store-1", ClusterID: "cluster-1"})
-	applyRaw(t, source, command{Op: opPutProject, Project: "payments", Record: ptr(testRecord(2, "ciphertext-two"))})
+	applyRaw(t, source, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(2, "index-two")), IfRevision: 0, PutSecrets: []secretPut{{ID: "id-1", Record: testRecord(1, "secret-one")}, {ID: "id-2", Record: testRecord(1, "secret-two")}}})
 
 	snapshot, err := source.Snapshot()
 	if err != nil {
@@ -55,12 +55,21 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if meta.StoreID != "store-1" || meta.ClusterID != "cluster-1" {
 		t.Fatalf("meta = %+v", meta)
 	}
-	record, err := target.GetProject("payments")
+	record, err := target.GetProjectIndex("payments")
 	if err != nil {
 		t.Fatalf("GetProject after restore: %v", err)
 	}
-	if string(record.Ciphertext) != "ciphertext-two" || record.Revision != 2 {
-		t.Fatalf("record = %+v", record)
+	if string(record.Ciphertext) != "index-two" || record.Revision != 2 {
+		t.Fatalf("index = %+v", record)
+	}
+	for id, want := range map[string]string{"id-1": "secret-one", "id-2": "secret-two"} {
+		secret, err := target.GetSecret("payments", id)
+		if err != nil {
+			t.Fatalf("GetSecret(%s) after restore: %v", id, err)
+		}
+		if string(secret.Ciphertext) != want {
+			t.Fatalf("secret %s = %+v", id, secret)
+		}
 	}
 }
 
@@ -78,7 +87,7 @@ func TestRestoreRejectsUnknownSchema(t *testing.T) {
 func TestRestoreReplacesExistingState(t *testing.T) {
 	source := newTestFSM(t)
 	applyRaw(t, source, command{Op: opInitMeta, StoreID: "store-1", ClusterID: "cluster-1"})
-	applyRaw(t, source, command{Op: opPutProject, Project: "alpha", Record: ptr(testRecord(1, "a"))})
+	applyRaw(t, source, command{Op: opPutProject, Project: "alpha", Index: ptr(testRecord(1, "index-a"))})
 	snapshot, _ := source.Snapshot()
 	sink := &bufferSink{}
 	if err := snapshot.Persist(sink); err != nil {
@@ -86,14 +95,14 @@ func TestRestoreReplacesExistingState(t *testing.T) {
 	}
 
 	target := newTestFSM(t)
-	applyRaw(t, target, command{Op: opPutProject, Project: "stale", Record: ptr(testRecord(1, "s"))})
+	applyRaw(t, target, command{Op: opPutProject, Project: "stale", Index: ptr(testRecord(1, "index-s"))})
 	if err := target.Restore(io.NopCloser(bytes.NewReader(sink.Bytes()))); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if _, err := target.GetProject("stale"); err == nil {
+	if _, err := target.GetProjectIndex("stale"); err == nil {
 		t.Fatal("stale project survived restore")
 	}
-	if _, err := target.GetProject("alpha"); err != nil {
+	if _, err := target.GetProjectIndex("alpha"); err != nil {
 		t.Fatalf("alpha missing after restore: %v", err)
 	}
 }

@@ -5,7 +5,9 @@ package storetest
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -25,115 +27,177 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		if err != nil {
 			t.Fatalf("StoreID: %v", err)
 		}
-		if first == "" {
-			t.Fatal("StoreID returned an empty identifier")
-		}
 		second, err := s.StoreID(ctx)
-		if err != nil {
-			t.Fatalf("StoreID: %v", err)
-		}
-		if first != second {
-			t.Fatalf("StoreID changed: %q then %q", first, second)
+		if err != nil || first == "" || first != second {
+			t.Fatalf("StoreID = %q then %q, err %v", first, second, err)
 		}
 	})
 
 	t.Run("empty list", func(t *testing.T) {
 		s := open(t)
 		list, err := s.ListProjects(ctx)
-		if err != nil {
-			t.Fatalf("ListProjects: %v", err)
-		}
-		if len(list) != 0 {
-			t.Fatalf("expected no projects, got %d", len(list))
+		if err != nil || len(list) != 0 {
+			t.Fatalf("ListProjects = %+v, %v", list, err)
 		}
 	})
 
-	t.Run("create and get", func(t *testing.T) {
+	t.Run("create and read index", func(t *testing.T) {
 		s := open(t)
-		rec := record(1, "one")
-		if err := s.PutProject(ctx, "alpha", rec, 0); err != nil {
-			t.Fatalf("PutProject create: %v", err)
+		index := record(1, "index-one")
+		if err := s.PutProject(ctx, "alpha", index, 0, nil, nil); err != nil {
+			t.Fatalf("PutProject: %v", err)
 		}
-		got, err := s.GetProject(ctx, "alpha")
+		err := s.ReadProject(ctx, "alpha", func(reader store.ProjectReader) error {
+			got, err := reader.Index()
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(got.Ciphertext, index.Ciphertext) || got.Revision != 1 {
+				return fmt.Errorf("index = %+v", got)
+			}
+			if _, err := reader.Secret("missing"); err == nil {
+				return fmt.Errorf("missing secret did not fail")
+			}
+			return nil
+		})
 		if err != nil {
-			t.Fatalf("GetProject: %v", err)
+			t.Fatalf("ReadProject: %v", err)
 		}
-		assertRecord(t, got, rec)
 	})
 
 	t.Run("create conflict", func(t *testing.T) {
 		s := open(t)
-		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0); err != nil {
+		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0, nil, nil); err != nil {
 			t.Fatalf("first create: %v", err)
 		}
-		if err := s.PutProject(ctx, "alpha", record(1, "two"), 0); err != store.ErrRevisionConflict {
+		if err := s.PutProject(ctx, "alpha", record(1, "two"), 0, nil, nil); err != store.ErrRevisionConflict {
 			t.Fatalf("expected ErrRevisionConflict, got %v", err)
 		}
 	})
 
 	t.Run("revision conflict", func(t *testing.T) {
 		s := open(t)
-		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0); err != nil {
+		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0, nil, nil); err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if err := s.PutProject(ctx, "alpha", record(2, "two"), 7); err != store.ErrRevisionConflict {
+		if err := s.PutProject(ctx, "alpha", record(2, "two"), 7, nil, nil); err != store.ErrRevisionConflict {
 			t.Fatalf("expected ErrRevisionConflict, got %v", err)
 		}
 	})
 
-	t.Run("update", func(t *testing.T) {
+	t.Run("put and batch read secrets", func(t *testing.T) {
 		s := open(t)
-		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0); err != nil {
-			t.Fatalf("create: %v", err)
+		if err := s.PutProject(ctx, "alpha", record(1, "index-one"), 0, nil, nil); err != nil {
+			t.Fatalf("create index: %v", err)
 		}
-		if err := s.PutProject(ctx, "alpha", record(2, "two"), 1); err != nil {
-			t.Fatalf("update: %v", err)
+		first := record(1, "secret-one")
+		second := record(1, "secret-two")
+		index := record(2, "index-two")
+		if err := s.PutProject(ctx, "alpha", index, 1, []store.SecretRecord{
+			{ID: idOne, Record: first},
+			{ID: idTwo, Record: second},
+		}, nil); err != nil {
+			t.Fatalf("PutProject: %v", err)
 		}
-		got, err := s.GetProject(ctx, "alpha")
+		err := s.ReadProject(ctx, "alpha", func(reader store.ProjectReader) error {
+			got, err := reader.Secrets([]string{idOne, idTwo})
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(got[idOne].Ciphertext, first.Ciphertext) || !bytes.Equal(got[idTwo].Ciphertext, second.Ciphertext) {
+				return fmt.Errorf("secrets = %+v", got)
+			}
+			return nil
+		})
 		if err != nil {
-			t.Fatalf("GetProject: %v", err)
+			t.Fatalf("ReadProject: %v", err)
 		}
-		assertRecord(t, got, record(2, "two"))
 	})
 
-	t.Run("not found", func(t *testing.T) {
+	t.Run("write isolation", func(t *testing.T) {
 		s := open(t)
-		if _, err := s.GetProject(ctx, "missing"); err != store.ErrNotFound {
-			t.Fatalf("expected ErrNotFound, got %v", err)
+		if err := s.PutProject(ctx, "alpha", record(1, "index-one"), 0, nil, nil); err != nil {
+			t.Fatalf("create index: %v", err)
+		}
+		first := record(1, "secret-one")
+		second := record(1, "secret-two")
+		if err := s.PutProject(ctx, "alpha", record(2, "index-two"), 1, []store.SecretRecord{
+			{ID: idOne, Record: first},
+			{ID: idTwo, Record: second},
+		}, nil); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+		updated := record(2, "secret-one-updated")
+		if err := s.PutProject(ctx, "alpha", record(3, "index-three"), 2, []store.SecretRecord{{ID: idOne, Record: updated}}, nil); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		err := s.ReadProject(ctx, "alpha", func(reader store.ProjectReader) error {
+			one, err := reader.Secret(idOne)
+			if err != nil {
+				return err
+			}
+			two, err := reader.Secret(idTwo)
+			if err != nil {
+				return err
+			}
+			if !bytes.Equal(one.Ciphertext, updated.Ciphertext) {
+				return fmt.Errorf("updated secret = %+v", one)
+			}
+			if !bytes.Equal(two.Ciphertext, second.Ciphertext) {
+				return fmt.Errorf("other secret changed: %+v", two)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("ReadProject: %v", err)
+		}
+	})
+
+	t.Run("delete secret", func(t *testing.T) {
+		s := open(t)
+		if err := s.PutProject(ctx, "alpha", record(1, "index-one"), 0, nil, nil); err != nil {
+			t.Fatalf("create index: %v", err)
+		}
+		if err := s.PutProject(ctx, "alpha", record(2, "index"), 1, []store.SecretRecord{{ID: idOne, Record: record(1, "one")}}, nil); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+		if err := s.PutProject(ctx, "alpha", record(3, "index"), 2, nil, []string{idOne}); err != nil {
+			t.Fatalf("delete: %v", err)
+		}
+		err := s.ReadProject(ctx, "alpha", func(reader store.ProjectReader) error {
+			if _, err := reader.Secret(idOne); err == nil {
+				return fmt.Errorf("deleted secret still readable")
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("ReadProject: %v", err)
 		}
 	})
 
 	t.Run("delete project", func(t *testing.T) {
 		s := open(t)
-		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0); err != nil {
-			t.Fatalf("create: %v", err)
+		if err := s.PutProject(ctx, "alpha", record(1, "index-one"), 0, nil, nil); err != nil {
+			t.Fatalf("create index: %v", err)
+		}
+		if err := s.PutProject(ctx, "alpha", record(2, "index"), 1, []store.SecretRecord{{ID: idOne, Record: record(1, "one")}}, nil); err != nil {
+			t.Fatalf("seed: %v", err)
 		}
 		if err := s.DeleteProject(ctx, "alpha"); err != nil {
 			t.Fatalf("DeleteProject: %v", err)
 		}
-		if _, err := s.GetProject(ctx, "alpha"); err != store.ErrNotFound {
-			t.Fatalf("expected ErrNotFound after delete, got %v", err)
-		}
-		list, err := s.ListProjects(ctx)
-		if err != nil {
-			t.Fatalf("ListProjects: %v", err)
-		}
-		if len(list) != 0 {
-			t.Fatalf("project still listed: %+v", list)
-		}
-	})
-
-	t.Run("delete missing project", func(t *testing.T) {
-		s := open(t)
-		if err := s.DeleteProject(ctx, "missing"); err != store.ErrNotFound {
+		if err := s.ReadProject(ctx, "alpha", func(store.ProjectReader) error { return nil }); err != store.ErrNotFound {
 			t.Fatalf("expected ErrNotFound, got %v", err)
+		}
+		if err := s.DeleteProject(ctx, "alpha"); err != store.ErrNotFound {
+			t.Fatalf("second delete = %v", err)
 		}
 	})
 
 	t.Run("list is sorted", func(t *testing.T) {
 		s := open(t)
 		for _, name := range []string{"beta", "alpha", "gamma"} {
-			if err := s.PutProject(ctx, name, record(1, name), 0); err != nil {
+			if err := s.PutProject(ctx, name, record(1, name), 0, nil, nil); err != nil {
 				t.Fatalf("create %s: %v", name, err)
 			}
 		}
@@ -141,21 +205,20 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		if err != nil {
 			t.Fatalf("ListProjects: %v", err)
 		}
-		var names []string
-		for _, meta := range list {
-			names = append(names, meta.Name)
+		names := make([]string, 0, len(list))
+		for _, item := range list {
+			names = append(names, item.Name)
 		}
-		want := []string{"alpha", "beta", "gamma"}
-		if len(names) != len(want) {
-			t.Fatalf("got %v, want %v", names, want)
-		}
-		for i := range want {
-			if names[i] != want[i] {
-				t.Fatalf("got %v, want %v", names, want)
-			}
+		if strings.Join(names, ",") != "alpha,beta,gamma" {
+			t.Fatalf("names = %v", names)
 		}
 	})
 }
+
+const (
+	idOne = "11111111111111111111111111111111"
+	idTwo = "22222222222222222222222222222222"
+)
 
 func record(revision uint64, ciphertext string) model.Record {
 	return model.Record{
@@ -166,61 +229,54 @@ func record(revision uint64, ciphertext string) model.Record {
 	}
 }
 
-func assertRecord(t *testing.T, got, want model.Record) {
-	t.Helper()
-	if got.V != want.V || got.Alg != want.Alg || got.Revision != want.Revision {
-		t.Fatalf("record metadata mismatch: got %+v, want %+v", got, want)
-	}
-	if !bytes.Equal(got.Ciphertext, want.Ciphertext) {
-		t.Fatalf("ciphertext mismatch: got %q, want %q", got.Ciphertext, want.Ciphertext)
-	}
-}
-
 // NewMemory returns an in-memory Store suitable for tests.
 func NewMemory() store.Store {
-	return &memory{id: "mem-store", projects: map[string]model.Record{}}
+	return &memory{
+		id:       "mem-store",
+		projects: map[string]model.Record{},
+		secrets:  map[string]model.Record{},
+	}
 }
 
 type memory struct {
 	mu       sync.RWMutex
 	id       string
 	projects map[string]model.Record
+	secrets  map[string]model.Record
 }
 
 func (m *memory) StoreID(context.Context) (string, error) { return m.id, nil }
 
-func (m *memory) ListProjects(context.Context) ([]store.ProjectMeta, error) {
+func (m *memory) ListProjects(context.Context) ([]store.ProjectIndex, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	out := make([]store.ProjectMeta, 0, len(m.projects))
+	out := make([]store.ProjectIndex, 0, len(m.projects))
 	for name, rec := range m.projects {
-		out = append(out, store.ProjectMeta{Name: name, Revision: rec.Revision})
+		out = append(out, store.ProjectIndex{Name: name, Record: rec})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 
-func (m *memory) GetProject(_ context.Context, project string) (model.Record, error) {
+func (m *memory) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
 	m.mu.RLock()
-	defer m.mu.RUnlock()
-	rec, ok := m.projects[project]
+	index, ok := m.projects[project]
 	if !ok {
-		return model.Record{}, store.ErrNotFound
-	}
-	return rec, nil
-}
-
-func (m *memory) DeleteProject(_ context.Context, project string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, ok := m.projects[project]; !ok {
+		m.mu.RUnlock()
 		return store.ErrNotFound
 	}
-	delete(m.projects, project)
-	return nil
+	secrets := map[string]model.Record{}
+	prefix := project + "/"
+	for key, rec := range m.secrets {
+		if strings.HasPrefix(key, prefix) {
+			secrets[strings.TrimPrefix(key, prefix)] = rec
+		}
+	}
+	m.mu.RUnlock()
+	return fn(memoryReader{index: index, secrets: secrets})
 }
 
-func (m *memory) PutProject(_ context.Context, project string, rec model.Record, ifRevision uint64) error {
+func (m *memory) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current, exists := m.projects[project]
@@ -231,8 +287,57 @@ func (m *memory) PutProject(_ context.Context, project string, rec model.Record,
 	} else if !exists || current.Revision != ifRevision {
 		return store.ErrRevisionConflict
 	}
-	m.projects[project] = rec
+	for _, id := range deletes {
+		delete(m.secrets, project+"/"+id)
+	}
+	for _, put := range puts {
+		m.secrets[project+"/"+put.ID] = put.Record
+	}
+	m.projects[project] = index
+	return nil
+}
+
+func (m *memory) DeleteProject(_ context.Context, project string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.projects[project]; !ok {
+		return store.ErrNotFound
+	}
+	delete(m.projects, project)
+	prefix := project + "/"
+	for key := range m.secrets {
+		if strings.HasPrefix(key, prefix) {
+			delete(m.secrets, key)
+		}
+	}
 	return nil
 }
 
 func (m *memory) Close() error { return nil }
+
+type memoryReader struct {
+	index   model.Record
+	secrets map[string]model.Record
+}
+
+func (r memoryReader) Index() (model.Record, error) { return r.index, nil }
+
+func (r memoryReader) Secret(id string) (model.Record, error) {
+	rec, ok := r.secrets[id]
+	if !ok {
+		return model.Record{}, fmt.Errorf("%w: secret %q is missing", model.ErrCorrupt, id)
+	}
+	return rec, nil
+}
+
+func (r memoryReader) Secrets(ids []string) (map[string]model.Record, error) {
+	out := make(map[string]model.Record, len(ids))
+	for _, id := range ids {
+		rec, err := r.Secret(id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = rec
+	}
+	return out, nil
+}

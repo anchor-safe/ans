@@ -3,6 +3,7 @@ package raft
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -26,10 +28,14 @@ func TestStoreCRUD(t *testing.T) {
 		t.Fatalf("StoreID = %q", id)
 	}
 
-	if err := st.PutProject(ctx, "payments", testRecord(1, "one"), 0); err != nil {
+	if err := st.PutProject(ctx, "payments", testRecord(1, "one"), 0, nil, nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	record, err := st.GetProject(ctx, "payments")
+	var record model.Record
+	err = st.ReadProject(ctx, "payments", func(reader store.ProjectReader) error {
+		record, err = reader.Index()
+		return err
+	})
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -37,20 +43,20 @@ func TestStoreCRUD(t *testing.T) {
 		t.Fatalf("record = %+v", record)
 	}
 
-	if err := st.PutProject(ctx, "payments", testRecord(2, "two"), 1); err != nil {
+	if err := st.PutProject(ctx, "payments", testRecord(2, "two"), 1, nil, nil); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	if err := st.PutProject(ctx, "payments", testRecord(3, "three"), 1); !errors.Is(err, store.ErrRevisionConflict) {
+	if err := st.PutProject(ctx, "payments", testRecord(3, "three"), 1, nil, nil); !errors.Is(err, store.ErrRevisionConflict) {
 		t.Fatalf("stale update: %v", err)
 	}
 	list, err := st.ListProjects(ctx)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(list) != 1 || list[0].Revision != 2 {
+	if len(list) != 1 || list[0].Record.Revision != 2 {
 		t.Fatalf("list = %+v", list)
 	}
-	if _, err := st.GetProject(ctx, "missing"); !errors.Is(err, store.ErrNotFound) {
+	if err := st.ReadProject(ctx, "missing", func(store.ProjectReader) error { return nil }); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing project: %v", err)
 	}
 }
@@ -87,5 +93,44 @@ func TestStoreIDBeforeInit(t *testing.T) {
 
 	if _, err := NewStore(node).StoreID(context.Background()); !errors.Is(err, store.ErrNotInitialized) {
 		t.Fatalf("got %v, want store.ErrNotInitialized", err)
+	}
+}
+
+func TestReadProjectUsesOneLeaderCheck(t *testing.T) {
+	ctx := context.Background()
+	cluster := newCluster(t, 1)
+	leader := cluster.leader(t)
+	st := NewStore(leader)
+
+	firstID := "11111111111111111111111111111111"
+	secondID := "22222222222222222222222222222222"
+	if err := st.PutProject(ctx, "payments", testRecord(2, "index"), 0, []store.SecretRecord{
+		{ID: firstID, Record: testRecord(1, "first")},
+		{ID: secondID, Record: testRecord(1, "second")},
+	}, nil); err != nil {
+		t.Fatalf("PutProject: %v", err)
+	}
+
+	before := leader.VerifyCalls()
+	if err := st.ReadProject(ctx, "payments", func(reader store.ProjectReader) error {
+		if _, err := reader.Index(); err != nil {
+			return err
+		}
+		secrets, err := reader.Secrets([]string{firstID, secondID})
+		if err != nil {
+			return err
+		}
+		if len(secrets) != 2 {
+			return fmt.Errorf("secrets = %d", len(secrets))
+		}
+		if _, err := reader.Secret(firstID); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("ReadProject: %v", err)
+	}
+	if calls := leader.VerifyCalls() - before; calls != 1 {
+		t.Fatalf("VerifyLeader calls = %d, want 1", calls)
 	}
 }

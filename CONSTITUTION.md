@@ -59,7 +59,7 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - If implementation conflicts with this constitution, amend constitution first.
 - Secret plaintext `MUST NOT` be persisted by any component; it exists only in the memory of `ans-backend` for the duration of a request and in the caller's memory for the duration of a render.
 - The placeholder grammar `<ans:<project>/<secret>#<field>[|<op>...]>` is a public contract; the bare `ans:` form is an inline alias, and changing either requires a spec and a constitution amendment.
-- Project documents `MUST` use schema 2 with named secrets and their fields; a schema-1 document `MUST` be rejected with an actionable error and no compatibility layer.
+- Storage `MUST` use schema 3: an encrypted project index plus one encrypted record per secret; schema-1 and schema-2 records `MUST` be rejected with an actionable error and no compatibility layer.
 - Every backend endpoint except `/healthz` and `/readyz` `MUST` authenticate the caller and authorize the operation; authorization is deny by default.
 - Token secrets `MUST` be stored only as hashes; no endpoint may return a token after creation.
 - `ans-backend` `MUST` run as non-root with a read-only root filesystem and satisfy PSA `restricted`.
@@ -76,7 +76,7 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - Raft transport `MUST` use TLS between peers; peer discovery `MUST` use the headless Service DNS names.
 - The cluster identifier and store identifier `MUST` be replicated state, generated once at bootstrap, and included in the encryption `AAD`.
 - Cryptography: Tink (`github.com/tink-crypto/tink-go/v2`) keyset with AES-256-GCM. Hand-rolled primitives and custom envelope wire formats are forbidden.
-- Authenticated data (`AAD`) `MUST` bind the store identifier, project name, and revision; secret and field names stay inside the ciphertext of the project document.
+- Authenticated data (`AAD`) `MUST` bind the store identifier, project name, record kind, secret ID for a secret record, and revision; secret and field names stay inside the ciphertext of the index or secret document.
 - Key material at rest: a Tink keyset file on a dedicated volume (PVC) mounted into the backend, mode `0600`, read at startup. A Kubernetes `Secret` may replace the volume later. Key material `MUST NOT` be supplied through environment variables and `MUST NOT` be written to the Raft log.
 - HTTP routes `MUST` be registered through `go-chi/chi`; the process `MUST NOT` use `http.DefaultServeMux` for application routes.
 - Configuration `MUST` be resolved by `spf13/viper` with the precedence: flags > environment > config file > defaults. A configuration key `MUST NOT` be read directly from `os.Getenv` in feature code.
@@ -113,7 +113,7 @@ Write path:
 
 1. Caller (UI/CLI) submits a secret field value to any pod.
 2. A follower forwards the request to the leader; it never writes locally.
-3. Leader decrypts the current project document, applies the secret/field change, encrypts the new envelope with `AAD = clusterID | project | revision`.
+3. Leader decrypts the project index and the affected secret, applies the change, encrypts the index and secret envelopes with typed AAD, and submits them as one transaction.
 4. Leader calls `raft.Apply` with the ciphertext envelope; the FSM writes the blob to bbolt on every node.
 5. The request returns success only after quorum acknowledgement.
 
@@ -121,7 +121,7 @@ Read path: a follower forwards to the leader; the leader serves from its FSM aft
 
 Resolve path: the CMP batches all placeholders from one render into a single `POST /v1/resolve`; the leader decrypts and returns values plus the revision.
 
-Storage layout (bbolt FSM): `projects` (project -> envelope; the envelope contains schema-2 secrets and fields), `identities`, `meta` (cluster ID, format version). Raft log and stable store live in `raft-boltdb` files; snapshots use the Raft file snapshot store. Every node stores ciphertext only.
+Storage layout (bbolt FSM): `projects` (project -> encrypted index), `secrets` (`project/<opaque-id>` -> encrypted secret record), `identities`, `meta` (cluster ID, format version). Raft log and stable store live in `raft-boltdb` files; snapshots use the Raft file snapshot store. Every node stores ciphertext only.
 
 API surface (MVP):
 
@@ -213,7 +213,7 @@ Not protected against:
 
 ## Constitution Metadata
 
-- Version: 1.4.0
+- Version: 1.5.0
 - Ratified: 2026-11-26
 - Last Amended: 2026-11-26
 

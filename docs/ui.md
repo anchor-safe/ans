@@ -59,7 +59,7 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 
 ## Manual browser checklist
 
-Run against a fresh schema-2 backend with a root token and at least one editor and one secret-scoped viewer. Record the date and result; a failed row blocks the release.
+Run against a fresh schema-3 backend with a root token and at least one editor and one secret-scoped viewer. Record the date and result; a failed row blocks the release.
 
 Last browser run: **2026-11-26**, Chromium headless driven by Playwright, 14 assertions against a fresh store. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
 

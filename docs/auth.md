@@ -49,7 +49,7 @@ Give each person their own token. Do not hand out the root token: it can read ev
 
 ## Upgrade order
 
-This release changes the document schema and the placeholder grammar. It has no migration path:
+This release changes the storage schema to 3 (index + per-secret records) and the placeholder grammar. It has no migration path:
 
 1. Back up `data/` and `devkeys/`.
 2. Stop the old stack, start the new version with a fresh data directory, and recreate projects/secrets.

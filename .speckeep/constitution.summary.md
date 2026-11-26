@@ -5,13 +5,13 @@ Non-negotiables:
 - Every value operation authorizes the caller; deny by default; tokens are hash-only; the root token is config-only.
 - Unresolved or unauthorized placeholders fail the render, never empty.
 - Plaintext never appears in Git, logs, audit, Raft logs, or Kubernetes Secrets.
-- Scoped identities have viewer/editor roles on a project or project/secret; per-field ACL needs an amendment.
-- Projects contain named secrets with fields; schema 2 only, no schema-1 reader.
+- Scoped identities have viewer/editor roles on a project or project/secret; per-field ACL needs amendment.
+- Projects contain secrets with fields; schema 3 index + per-secret records only, no legacy reader.
 - The placeholder grammar is a public contract; this version replaces `ans:<name>#<field>`.
 
 Architecture:
-- Go single binary; 3-node Raft StatefulSet with TLS peers and a bbolt FSM; one encrypted document per project.
-- Writes go through the leader; encrypt before apply; the log is ciphertext-only.
+- Go single binary; 3-node Raft StatefulSet with TLS peers and a bbolt FSM; encrypted index + per-secret records.
+- Writes go through the leader; encrypt before apply; ciphertext-only log.
 - ans-backend = API + crypto + storage + UI; ans CLI = client + CMP resolver.
 
 Workflow:

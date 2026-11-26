@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -23,9 +24,10 @@ import (
 const (
 	metaBucket     = "meta"
 	projectsBucket = "projects"
+	secretsBucket  = "secrets"
 	storeIDKey     = "store_id"
 	schemaKey      = "schema_version"
-	schemaVersion  = "1"
+	schemaVersion  = "3"
 	fileName       = "store.db"
 )
 
@@ -71,10 +73,14 @@ func (s *Store) initialize() error {
 		if _, err := tx.CreateBucketIfNotExists([]byte(projectsBucket)); err != nil {
 			return fmt.Errorf("create projects bucket: %w", err)
 		}
-		if meta.Get([]byte(schemaKey)) == nil {
-			if err := meta.Put([]byte(schemaKey), []byte(schemaVersion)); err != nil {
-				return err
-			}
+		if _, err := tx.CreateBucketIfNotExists([]byte(secretsBucket)); err != nil {
+			return fmt.Errorf("create secrets bucket: %w", err)
+		}
+		if raw := meta.Get([]byte(schemaKey)); raw != nil && string(raw) != schemaVersion {
+			return fmt.Errorf("store schema %q is unsupported; use a fresh schema-3 store", raw)
+		}
+		if err := meta.Put([]byte(schemaKey), []byte(schemaVersion)); err != nil {
+			return err
 		}
 		if meta.Get([]byte(storeIDKey)) == nil {
 			id, err := newStoreID()
@@ -117,16 +123,16 @@ func (s *Store) StoreID(context.Context) (string, error) {
 	return id, nil
 }
 
-// ListProjects returns project summaries sorted by name.
-func (s *Store) ListProjects(context.Context) ([]store.ProjectMeta, error) {
-	var out []store.ProjectMeta
+// ListProjects returns encrypted indexes sorted by name.
+func (s *Store) ListProjects(context.Context) ([]store.ProjectIndex, error) {
+	var out []store.ProjectIndex
 	err := s.db.View(func(tx *bolt.Tx) error {
 		return tx.Bucket([]byte(projectsBucket)).ForEach(func(k, v []byte) error {
 			var rec model.Record
 			if err := json.Unmarshal(v, &rec); err != nil {
-				return fmt.Errorf("decode project %q: %w", k, err)
+				return fmt.Errorf("decode index %q: %w", k, err)
 			}
-			out = append(out, store.ProjectMeta{Name: string(k), Revision: rec.Revision})
+			out = append(out, store.ProjectIndex{Name: string(k), Record: rec})
 			return nil
 		})
 	})
@@ -137,48 +143,31 @@ func (s *Store) ListProjects(context.Context) ([]store.ProjectMeta, error) {
 	return out, nil
 }
 
-// GetProject returns the stored record.
-func (s *Store) GetProject(_ context.Context, project string) (model.Record, error) {
-	var rec model.Record
-	err := s.db.View(func(tx *bolt.Tx) error {
+// ReadProject returns the index and requested secrets under one bbolt read
+// transaction.
+func (s *Store) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
+	return s.db.View(func(tx *bolt.Tx) error {
 		raw := tx.Bucket([]byte(projectsBucket)).Get([]byte(project))
 		if raw == nil {
 			return store.ErrNotFound
 		}
-		if err := json.Unmarshal(raw, &rec); err != nil {
-			return fmt.Errorf("decode project %q: %w", project, err)
+		var index model.Record
+		if err := json.Unmarshal(raw, &index); err != nil {
+			return fmt.Errorf("decode index %q: %w", project, err)
 		}
-		return nil
-	})
-	if errors.Is(err, store.ErrNotFound) {
-		return model.Record{}, store.ErrNotFound
-	}
-	if err != nil {
-		return model.Record{}, err
-	}
-	return rec, nil
-}
-
-// DeleteProject removes a project record.
-func (s *Store) DeleteProject(_ context.Context, project string) error {
-	return s.db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket([]byte(projectsBucket))
-		if b.Get([]byte(project)) == nil {
-			return store.ErrNotFound
-		}
-		return b.Delete([]byte(project))
+		return fn(boltReader{tx: tx, project: project, index: index})
 	})
 }
 
-// PutProject stores rec when the stored revision matches ifRevision.
-func (s *Store) PutProject(_ context.Context, project string, rec model.Record, ifRevision uint64) error {
-	raw, err := json.Marshal(rec)
+// PutProject applies an index CAS plus secret puts/deletes in one transaction.
+func (s *Store) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
+	rawIndex, err := json.Marshal(index)
 	if err != nil {
-		return fmt.Errorf("encode project %q: %w", project, err)
+		return fmt.Errorf("encode index %q: %w", project, err)
 	}
 	return s.db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket([]byte(projectsBucket))
-		current := b.Get([]byte(project))
+		projects := tx.Bucket([]byte(projectsBucket))
+		current := projects.Get([]byte(project))
 		switch {
 		case ifRevision == 0:
 			if current != nil {
@@ -189,15 +178,86 @@ func (s *Store) PutProject(_ context.Context, project string, rec model.Record, 
 		default:
 			var cur model.Record
 			if err := json.Unmarshal(current, &cur); err != nil {
-				return fmt.Errorf("decode project %q: %w", project, err)
+				return fmt.Errorf("decode index %q: %w", project, err)
 			}
 			if cur.Revision != ifRevision {
 				return store.ErrRevisionConflict
 			}
 		}
-		return b.Put([]byte(project), raw)
+		secrets := tx.Bucket([]byte(secretsBucket))
+		for _, id := range deletes {
+			if err := secrets.Delete(secretKey(project, id)); err != nil {
+				return err
+			}
+		}
+		for _, put := range puts {
+			raw, err := json.Marshal(put.Record)
+			if err != nil {
+				return fmt.Errorf("encode secret %q: %w", put.ID, err)
+			}
+			if err := secrets.Put(secretKey(project, put.ID), raw); err != nil {
+				return err
+			}
+		}
+		return projects.Put([]byte(project), rawIndex)
+	})
+}
+
+// DeleteProject removes the index and every secret record for project.
+func (s *Store) DeleteProject(_ context.Context, project string) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		projects := tx.Bucket([]byte(projectsBucket))
+		if projects.Get([]byte(project)) == nil {
+			return store.ErrNotFound
+		}
+		if err := projects.Delete([]byte(project)); err != nil {
+			return err
+		}
+		secrets := tx.Bucket([]byte(secretsBucket))
+		prefix := []byte(project + "/")
+		cursor := secrets.Cursor()
+		for k, _ := cursor.Seek(prefix); k != nil && strings.HasPrefix(string(k), string(prefix)); k, _ = cursor.Seek(prefix) {
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
 // Close releases the file lock.
 func (s *Store) Close() error { return s.db.Close() }
+
+func secretKey(project, id string) []byte { return []byte(project + "/" + id) }
+
+type boltReader struct {
+	tx      *bolt.Tx
+	project string
+	index   model.Record
+}
+
+func (r boltReader) Index() (model.Record, error) { return r.index, nil }
+
+func (r boltReader) Secret(id string) (model.Record, error) {
+	raw := r.tx.Bucket([]byte(secretsBucket)).Get(secretKey(r.project, id))
+	if raw == nil {
+		return model.Record{}, fmt.Errorf("%w: secret %q is missing", model.ErrCorrupt, id)
+	}
+	var rec model.Record
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return model.Record{}, fmt.Errorf("%w: decode secret %q: %v", model.ErrCorrupt, id, err)
+	}
+	return rec, nil
+}
+
+func (r boltReader) Secrets(ids []string) (map[string]model.Record, error) {
+	out := make(map[string]model.Record, len(ids))
+	for _, id := range ids {
+		rec, err := r.Secret(id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = rec
+	}
+	return out, nil
+}
