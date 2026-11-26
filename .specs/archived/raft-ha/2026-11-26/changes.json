@@ -1,0 +1,500 @@
+{
+  "version": 1,
+  "slug": "raft-ha",
+  "base_sha": "be094f7646c49d3add006352962198b80be3e1ca",
+  "head_sha": "227069f24723f30dee84c23a57cb40a05fdf4ffd",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T10:32:11Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "227069f24723f30dee84c23a57cb40a05fdf4ffd",
+      "subject": "feat(raft-ha): replicate the secret store with Raft"
+    }
+  ],
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 11,
+      "deletions": 3,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 273,
+      "deletions": 13,
+      "tasks": [
+        "T2.5"
+      ],
+      "anchors": [
+        "startRaft"
+      ]
+    },
+    {
+      "path": "deploy/backend/Dockerfile",
+      "status": "A",
+      "additions": 14,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "deploy/compose/docker-compose.yml",
+      "status": "M",
+      "additions": 22,
+      "deletions": 12,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/_raft.tpl",
+      "status": "A",
+      "additions": 26,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-deployment.yaml",
+      "status": "D",
+      "deletions": 76
+    },
+    {
+      "path": "deploy/helm/templates/backend-headless-service.yaml",
+      "status": "A",
+      "additions": 23,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-key-pvc.yaml",
+      "status": "D",
+      "deletions": 15
+    },
+    {
+      "path": "deploy/helm/templates/backend-pvc.yaml",
+      "status": "D",
+      "deletions": 15
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "A",
+      "additions": 155,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/key-job.yaml",
+      "status": "A",
+      "additions": 67,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/key-rbac.yaml",
+      "status": "A",
+      "additions": 47,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/peer-tls.yaml",
+      "status": "A",
+      "additions": 31,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 12,
+      "deletions": 3,
+      "tasks": [
+        "T3.1",
+        "T3.2",
+        "T3.4"
+      ]
+    },
+    {
+      "path": "deploy/plugin/Dockerfile",
+      "status": "M",
+      "additions": 2,
+      "deletions": 14,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "A",
+      "additions": 83,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 23,
+      "tasks": [
+        "T3.5",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "go.mod",
+      "status": "M",
+      "additions": 17,
+      "deletions": 6,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "go.sum",
+      "status": "M",
+      "additions": 52,
+      "deletions": 6,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "internal/api/cluster.go",
+      "status": "A",
+      "additions": 45,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "cluster"
+      ]
+    },
+    {
+      "path": "internal/api/cluster_test.go",
+      "status": "A",
+      "additions": 90,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "TestClusterEndpointContract"
+      ]
+    },
+    {
+      "path": "internal/api/errors.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/forward.go",
+      "status": "A",
+      "additions": 74,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "forward"
+      ]
+    },
+    {
+      "path": "internal/api/forward_test.go",
+      "status": "A",
+      "additions": 180,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestFollowerForwardsToLeader"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 1,
+      "tasks": [
+        "T2.3",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/ready_test.go",
+      "status": "M",
+      "additions": 64,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "TestReadyReportsRaftStates"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 38,
+      "deletions": 21,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 97,
+      "deletions": 5,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 56,
+      "tasks": [
+        "T2.5"
+      ],
+      "anchors": [
+        "TestRaftConfiguration"
+      ]
+    },
+    {
+      "path": "internal/store/raft/bootstrap.go",
+      "status": "A",
+      "additions": 65,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "BootstrapIfNeeded"
+      ]
+    },
+    {
+      "path": "internal/store/raft/bootstrap_test.go",
+      "status": "A",
+      "additions": 119,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "TestBootstrapIfNeededBootstrapsOnce"
+      ]
+    },
+    {
+      "path": "internal/store/raft/cluster_test.go",
+      "status": "A",
+      "additions": 184,
+      "tasks": [
+        "T1.5"
+      ],
+      "anchors": [
+        "TestThreeNodeReplicationAndFailover"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "A",
+      "additions": 208,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "Apply"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm_test.go",
+      "status": "A",
+      "additions": 134,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestPutProjectCAS"
+      ]
+    },
+    {
+      "path": "internal/store/raft/node.go",
+      "status": "A",
+      "additions": 357,
+      "tasks": [
+        "T1.3",
+        "T2.4",
+        "T2.5"
+      ],
+      "anchors": [
+        "New"
+      ]
+    },
+    {
+      "path": "internal/store/raft/node_test.go",
+      "status": "A",
+      "additions": 173,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestTLSStreamLayerRejectsPlaintext"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "A",
+      "additions": 109,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "Snapshot"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "A",
+      "additions": 99,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestSnapshotRoundTrip"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "A",
+      "additions": 88,
+      "tasks": [
+        "T1.4",
+        "T2.3"
+      ],
+      "anchors": [
+        "PutProject",
+        "mapLeadershipError"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store_test.go",
+      "status": "A",
+      "additions": 91,
+      "tasks": [
+        "T1.4"
+      ],
+      "anchors": [
+        "TestStoreCRUD"
+      ]
+    },
+    {
+      "path": "internal/store/raft/storetest_test.go",
+      "status": "A",
+      "additions": 14,
+      "tasks": [
+        "T1.5"
+      ],
+      "anchors": [
+        "TestStoreContract"
+      ]
+    },
+    {
+      "path": "internal/store/raft/verify_test.go",
+      "status": "A",
+      "additions": 32,
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "TestReadsFailWithUnavailableWithoutQuorum"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "A",
+      "additions": 111,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "test/raft/restore_test.go",
+      "status": "A",
+      "additions": 133,
+      "tasks": [
+        "T4.2"
+      ],
+      "anchors": [
+        "TestRestoreNodeDataDirectory"
+      ]
+    }
+  ],
+  "unmapped": [
+    "deploy/helm/templates/backend-deployment.yaml",
+    "deploy/helm/templates/backend-key-pvc.yaml",
+    "deploy/helm/templates/backend-pvc.yaml"
+  ],
+  "artifacts": [
+    ".specs/active/raft-ha/contracts/cluster.md",
+    ".specs/active/raft-ha/data-model.md",
+    ".specs/active/raft-ha/plan.md",
+    ".specs/active/raft-ha/spec.md",
+    ".specs/active/raft-ha/tasks.md",
+    ".specs/active/raft-ha/trace-meta.json"
+  ]
+}

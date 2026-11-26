@@ -4,5 +4,7 @@
   "base_sha": "be094f7646c49d3add006352962198b80be3e1ca",
   "base_branch": "master",
   "base_source": "inferred",
-  "created_at": "2026-11-26T09:43:34Z"
+  "created_at": "2026-11-26T09:43:34Z",
+  "head_sha": "227069f24723f30dee84c23a57cb40a05fdf4ffd",
+  "branch": "feature/raft-ha"
 }
