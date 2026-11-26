@@ -3,6 +3,7 @@
 package raft
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,9 +20,10 @@ import (
 const (
 	metaBucket     = "meta"
 	projectsBucket = "projects"
+	secretsBucket  = "secrets"
 	identityKey    = "identity"
 	schemaVersion  = 1
-	snapshotSchema = 2
+	snapshotSchema = 3
 
 	opInitMeta       = "init_meta"
 	opPutProject     = "put_project"
@@ -52,14 +54,21 @@ type ApplyResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+type secretPut struct {
+	ID     string       `json:"id"`
+	Record model.Record `json:"record"`
+}
+
 type command struct {
 	Op            string          `json:"op"`
 	StoreID       string          `json:"store_id,omitempty"`
 	ClusterID     string          `json:"cluster_id,omitempty"`
 	SchemaVersion int             `json:"schema_version,omitempty"`
 	Project       string          `json:"project,omitempty"`
-	Record        *model.Record   `json:"record,omitempty"`
+	Index         *model.Record   `json:"index,omitempty"`
 	IfRevision    uint64          `json:"if_revision,omitempty"`
+	PutSecrets    []secretPut     `json:"put_secrets,omitempty"`
+	DeleteSecrets []string        `json:"delete_secrets,omitempty"`
 	Identity      *authz.Identity `json:"identity,omitempty"`
 	IdentityID    string          `json:"identity_id,omitempty"`
 }
@@ -79,6 +88,9 @@ func NewFSM(db *bolt.DB) (*FSM, error) {
 			return err
 		}
 		if _, err := tx.CreateBucketIfNotExists([]byte(projectsBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(secretsBucket)); err != nil {
 			return err
 		}
 		if _, err := tx.CreateBucketIfNotExists([]byte(identitiesBucket)); err != nil {
@@ -144,10 +156,10 @@ func (f *FSM) applyInitMeta(cmd command) ApplyResult {
 }
 
 func (f *FSM) applyPutProject(cmd command) ApplyResult {
-	if cmd.Project == "" || cmd.Record == nil {
-		return ApplyResult{Code: codeInvalid, Message: "project and record are required"}
+	if cmd.Project == "" || cmd.Index == nil {
+		return ApplyResult{Code: codeInvalid, Message: "project and index are required"}
 	}
-	raw, err := json.Marshal(cmd.Record)
+	raw, err := json.Marshal(cmd.Index)
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
 	}
@@ -170,6 +182,21 @@ func (f *FSM) applyPutProject(cmd command) ApplyResult {
 				return errConflict
 			}
 		}
+		secrets := tx.Bucket([]byte(secretsBucket))
+		for _, id := range cmd.DeleteSecrets {
+			if err := secrets.Delete(secretKey(cmd.Project, id)); err != nil {
+				return err
+			}
+		}
+		for _, put := range cmd.PutSecrets {
+			rawSecret, err := json.Marshal(put.Record)
+			if err != nil {
+				return err
+			}
+			if err := secrets.Put(secretKey(cmd.Project, put.ID), rawSecret); err != nil {
+				return err
+			}
+		}
 		return bucket.Put([]byte(cmd.Project), raw)
 	})
 	if errors.Is(err, errConflict) {
@@ -190,7 +217,18 @@ func (f *FSM) applyDeleteProject(cmd command) ApplyResult {
 		if bucket.Get([]byte(cmd.Project)) == nil {
 			return store.ErrNotFound
 		}
-		return bucket.Delete([]byte(cmd.Project))
+		if err := bucket.Delete([]byte(cmd.Project)); err != nil {
+			return err
+		}
+		secrets := tx.Bucket([]byte(secretsBucket))
+		prefix := []byte(cmd.Project + "/")
+		cursor := secrets.Cursor()
+		for k, _ := cursor.Seek(prefix); k != nil && bytes.HasPrefix(k, prefix); k, _ = cursor.Seek(prefix) {
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return ApplyResult{Code: codeNotFound}
@@ -214,8 +252,8 @@ func (f *FSM) Meta() (Meta, error) {
 	return meta, err
 }
 
-// GetProject reads a record from local FSM state.
-func (f *FSM) GetProject(project string) (model.Record, error) {
+// GetProjectIndex reads an index from local FSM state.
+func (f *FSM) GetProjectIndex(project string) (model.Record, error) {
 	var record model.Record
 	err := f.db.View(func(tx *bolt.Tx) error {
 		raw := tx.Bucket([]byte(projectsBucket)).Get([]byte(project))
@@ -227,16 +265,53 @@ func (f *FSM) GetProject(project string) (model.Record, error) {
 	return record, err
 }
 
-// ListProjects returns project summaries sorted by name.
-func (f *FSM) ListProjects() ([]store.ProjectMeta, error) {
-	var out []store.ProjectMeta
+// GetSecret reads one secret record from local FSM state.
+func (f *FSM) GetSecret(project, id string) (model.Record, error) {
+	var record model.Record
+	err := f.db.View(func(tx *bolt.Tx) error {
+		raw := tx.Bucket([]byte(secretsBucket)).Get(secretKey(project, id))
+		if raw == nil {
+			return fmt.Errorf("%w: secret %q is missing", model.ErrCorrupt, id)
+		}
+		return json.Unmarshal(raw, &record)
+	})
+	return record, err
+}
+
+// GetSecrets reads several secret records from local FSM state.
+func (f *FSM) GetSecrets(project string, ids []string) (map[string]model.Record, error) {
+	out := make(map[string]model.Record, len(ids))
+	err := f.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte(secretsBucket))
+		for _, id := range ids {
+			raw := bucket.Get(secretKey(project, id))
+			if raw == nil {
+				return fmt.Errorf("%w: secret %q is missing", model.ErrCorrupt, id)
+			}
+			var record model.Record
+			if err := json.Unmarshal(raw, &record); err != nil {
+				return err
+			}
+			out[id] = record
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListProjects returns encrypted indexes sorted by name.
+func (f *FSM) ListProjects() ([]store.ProjectIndex, error) {
+	var out []store.ProjectIndex
 	err := f.db.View(func(tx *bolt.Tx) error {
 		return tx.Bucket([]byte(projectsBucket)).ForEach(func(k, v []byte) error {
 			var record model.Record
 			if err := json.Unmarshal(v, &record); err != nil {
 				return err
 			}
-			out = append(out, store.ProjectMeta{Name: string(k), Revision: record.Revision})
+			out = append(out, store.ProjectIndex{Name: string(k), Record: record})
 			return nil
 		})
 	})
@@ -246,3 +321,5 @@ func (f *FSM) ListProjects() ([]store.ProjectMeta, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
+
+func secretKey(project, id string) []byte { return []byte(project + "/" + id) }

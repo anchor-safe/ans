@@ -1,4 +1,4 @@
-// Package crypto owns the master key and all encryption of project documents.
+// Package crypto owns the master key and all encryption of project indexes and secret records.
 // Only the backend imports it; no other component receives key material.
 package crypto
 
@@ -105,15 +105,52 @@ func newKeyRing(path string, handle *keyset.Handle) (*KeyRing, error) {
 // Path reports where the keyset is stored.
 func (k *KeyRing) Path() string { return k.path }
 
-// Encrypt serializes doc and encrypts it with the store/project/revision AAD.
-func (k *KeyRing) Encrypt(storeID, project string, doc model.Document) (model.Record, error) {
+// EncryptIndex serializes an index and encrypts it with the typed index AAD.
+func (k *KeyRing) EncryptIndex(storeID, project string, index model.Index) (model.Record, error) {
+	plaintext, err := index.Marshal()
+	if err != nil {
+		return model.Record{}, err
+	}
+	ciphertext, err := k.aead.Encrypt(plaintext, model.AADIndex(storeID, project, index.Revision))
+	if err != nil {
+		return model.Record{}, fmt.Errorf("encrypt index: %w", err)
+	}
+	return model.Record{
+		V:          model.RecordVersion,
+		Alg:        model.AlgTinkAES256GCM,
+		Revision:   index.Revision,
+		Ciphertext: ciphertext,
+	}, nil
+}
+
+// DecryptIndex authenticates and decodes a stored project index.
+func (k *KeyRing) DecryptIndex(storeID, project string, rec model.Record) (model.Index, error) {
+	if rec.V != model.RecordVersion {
+		return model.Index{}, fmt.Errorf("%w: unsupported record version %d", model.ErrCorrupt, rec.V)
+	}
+	plaintext, err := k.aead.Decrypt(rec.Ciphertext, model.AADIndex(storeID, project, rec.Revision))
+	if err != nil {
+		return model.Index{}, fmt.Errorf("%w: %v", ErrDecrypt, err)
+	}
+	index, err := model.ParseIndex(plaintext)
+	if err != nil {
+		return model.Index{}, err
+	}
+	if err := index.Validate(project, rec.Revision); err != nil {
+		return model.Index{}, err
+	}
+	return index, nil
+}
+
+// EncryptSecret serializes a secret document and encrypts it with the typed secret AAD.
+func (k *KeyRing) EncryptSecret(storeID, project string, doc model.SecretDocument) (model.Record, error) {
 	plaintext, err := doc.Marshal()
 	if err != nil {
 		return model.Record{}, err
 	}
-	ciphertext, err := k.aead.Encrypt(plaintext, model.AAD(storeID, project, doc.Revision))
+	ciphertext, err := k.aead.Encrypt(plaintext, model.AADSecret(storeID, project, doc.ID, doc.Revision))
 	if err != nil {
-		return model.Record{}, fmt.Errorf("encrypt document: %w", err)
+		return model.Record{}, fmt.Errorf("encrypt secret: %w", err)
 	}
 	return model.Record{
 		V:          model.RecordVersion,
@@ -123,21 +160,21 @@ func (k *KeyRing) Encrypt(storeID, project string, doc model.Document) (model.Re
 	}, nil
 }
 
-// Decrypt authenticates and decodes a stored record.
-func (k *KeyRing) Decrypt(storeID, project string, rec model.Record) (model.Document, error) {
+// DecryptSecret authenticates and decodes a stored secret document.
+func (k *KeyRing) DecryptSecret(storeID, project, id string, rec model.Record) (model.SecretDocument, error) {
 	if rec.V != model.RecordVersion {
-		return model.Document{}, fmt.Errorf("%w: unsupported record version %d", model.ErrCorrupt, rec.V)
+		return model.SecretDocument{}, fmt.Errorf("%w: unsupported record version %d", model.ErrCorrupt, rec.V)
 	}
-	plaintext, err := k.aead.Decrypt(rec.Ciphertext, model.AAD(storeID, project, rec.Revision))
+	plaintext, err := k.aead.Decrypt(rec.Ciphertext, model.AADSecret(storeID, project, id, rec.Revision))
 	if err != nil {
-		return model.Document{}, fmt.Errorf("%w: %v", ErrDecrypt, err)
+		return model.SecretDocument{}, fmt.Errorf("%w: %v", ErrDecrypt, err)
 	}
-	doc, err := model.ParseDocument(plaintext)
+	doc, err := model.ParseSecretDocument(plaintext)
 	if err != nil {
-		return model.Document{}, err
+		return model.SecretDocument{}, err
 	}
-	if err := doc.Validate(project, rec.Revision); err != nil {
-		return model.Document{}, err
+	if err := doc.Validate(project, id, rec.Revision); err != nil {
+		return model.SecretDocument{}, err
 	}
 	return doc, nil
 }

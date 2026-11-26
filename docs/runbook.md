@@ -78,7 +78,7 @@ Negative drill: restore `data/` **without** the key and confirm reads fail with 
 
 1. Run the restore drill against the current backup.
 2. Stop the backend.
-3. Back up `data/` and `devkeys/`. This release uses document schema 2 and has no migration path; start with a fresh data directory and recreate projects/secrets.
+3. Back up `data/` and `devkeys/`. This release uses storage schema 3 (project index + per-secret records) and has no migration path; start with a fresh data directory and recreate projects/secrets.
 4. Update manifests to `ans:<project>/<secret>#<field>`; old references fail the render.
 5. Replace the binary, start it, check `/readyz`, and read one secret.
 
@@ -168,12 +168,12 @@ The automated version is `go test -race ./test/raft/`.
 | Limit | Value |
 |---|---|
 | value size | 64 KiB |
-| project document | 1 MiB |
+| index or secret record | 1 MiB |
 | request body | 1 MiB |
 | references per resolve | 256 |
 | writers per data directory | 1 |
 
-Every field or secret write re-encrypts and rewrites the whole project document. A project with many large secrets approaches the 1 MiB cap; split projects or secrets before that.
+Every field write re-encrypts one secret record plus the project index; other secrets are untouched. The index grows with secret/field names, not values; split a project if the index approaches 1 MiB.
 
 ## Security posture
 

@@ -11,12 +11,12 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 
 ## How it works
 
-- `FSM` applies JSON commands into buckets `meta`, `projects` and identity buckets of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch. Project records hold schema-2 ciphertext with secrets and fields.
-- `put_project` is compare-and-swap on `revision` (`if_revision == 0` means create); `delete_project` removes the record. Outcomes go in `ApplyResult.Code`, not in a Raft error.
-- `Snapshot`/`Restore` serialize `meta`, identities and all project records as snapshot schema 2 JSON; restore replaces the whole state.
+- `FSM` applies JSON commands into buckets `meta`, `projects` and identity buckets of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch. Project records hold schema-3 index ciphertext; secrets live under `project/<id>` records.
+- `put_project` is an index CAS plus secret puts/deletes in one bbolt transaction; `delete_project` removes the index and every `project/` secret. Outcomes go in `ApplyResult.Code`, not in a Raft error.
+- `Snapshot`/`Restore` serialize `meta`, identities, indexes and secret records as snapshot schema 3 JSON; restore replaces the whole state.
 - `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores.
 - `BootstrapIfNeeded` bootstraps at most once: skipped when local state exists, skipped when a peer probe reports an existing cluster, single-node mode for dev.
-- `Store` exposes the contract: `StoreID` reads replicated meta locally; `ListProjects` and `GetProject` run `VerifyLeader` first; `PutProject` and `DeleteProject` propose through `raft.Apply`.
+- `Store` exposes the contract: `ListProjects` and `ReadProject` run `VerifyLeader` once; `ReadProject` provides a callback-scoped reader; `PutProject` (index + secret puts/deletes) and `DeleteProject` propose through `raft.Apply`.
 - `Status()` returns identity, leader, term, applied index and members for `/v1/cluster`.
 
 ## Key files
@@ -50,4 +50,4 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - Bootstrapping a fresh ordinal 0 while peers hold state creates a second cluster — always probe; if no peer is reachable, defer.
 - `New` closes only the resources it created; injected transports and stores belong to the caller.
 - A restored node with existing state must never bootstrap; `HasExistingState` guards this.
-- Snapshot schema changes require a migration; restore rejects unknown schemas.
+- Snapshot schema 3 is required; restore rejects schema 1/2 and any unknown schema.

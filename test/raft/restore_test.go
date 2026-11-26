@@ -97,11 +97,18 @@ func TestRestoreNodeDataDirectory(t *testing.T) {
 		t.Fatalf("InitMeta: %v", err)
 	}
 	storeClient := raftstore.NewStore(node)
-	record := model.Record{V: model.RecordVersion, Alg: model.AlgTinkAES256GCM, Revision: 1, Ciphertext: []byte("ciphertext-value")}
-	if err := storeClient.PutProject(ctx, "payments", record, 0); err != nil {
+	index := model.Record{V: model.RecordVersion, Alg: model.AlgTinkAES256GCM, Revision: 1, Ciphertext: []byte("index-value")}
+	secret := model.Record{V: model.RecordVersion, Alg: model.AlgTinkAES256GCM, Revision: 1, Ciphertext: []byte("secret-value")}
+	secretID := "11111111111111111111111111111111"
+	secondID := "22222222222222222222222222222222"
+	secondSecret := model.Record{V: model.RecordVersion, Alg: model.AlgTinkAES256GCM, Revision: 1, Ciphertext: []byte("second-secret")}
+	if err := storeClient.PutProject(ctx, "payments", index, 0, []store.SecretRecord{
+		{ID: secretID, Record: secret},
+		{ID: secondID, Record: secondSecret},
+	}, nil); err != nil {
 		t.Fatalf("PutProject: %v", err)
 	}
-	if err := storeClient.PutProject(ctx, "billing", record, 0); err != nil {
+	if err := storeClient.PutProject(ctx, "billing", index, 0, nil, nil); err != nil {
 		t.Fatalf("PutProject billing: %v", err)
 	}
 	if err := storeClient.DeleteProject(ctx, "billing"); err != nil {
@@ -128,17 +135,29 @@ func TestRestoreNodeDataDirectory(t *testing.T) {
 	}
 	waitLeader(t, restored)
 
-	got, err := raftstore.NewStore(restored).GetProject(ctx, "payments")
-	if err != nil {
-		t.Fatalf("GetProject after restore: %v", err)
+	var got model.Record
+	var gotSecrets map[string]model.Record
+	if err := raftstore.NewStore(restored).ReadProject(ctx, "payments", func(reader store.ProjectReader) error {
+		var err error
+		got, err = reader.Index()
+		if err != nil {
+			return err
+		}
+		gotSecrets, err = reader.Secrets([]string{secretID, secondID})
+		return err
+	}); err != nil {
+		t.Fatalf("ReadProject after restore: %v", err)
 	}
-	if string(got.Ciphertext) != "ciphertext-value" {
-		t.Fatalf("record = %+v", got)
+	if string(got.Ciphertext) != "index-value" {
+		t.Fatalf("index = %+v", got)
+	}
+	if len(gotSecrets) != 2 || string(gotSecrets[secretID].Ciphertext) != "secret-value" || string(gotSecrets[secondID].Ciphertext) != "second-secret" {
+		t.Fatalf("secrets = %+v", gotSecrets)
 	}
 	if _, err := raftstore.NewStore(restored).StoreID(ctx); err != nil {
 		t.Fatalf("StoreID after restore: %v", err)
 	}
-	if _, err := raftstore.NewStore(restored).GetProject(ctx, "billing"); !errors.Is(err, store.ErrNotFound) {
+	if err := raftstore.NewStore(restored).ReadProject(ctx, "billing", func(store.ProjectReader) error { return nil }); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("deleted project came back after restore: %v", err)
 	}
 }

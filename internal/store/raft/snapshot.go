@@ -16,6 +16,7 @@ type snapshotDoc struct {
 	Schema     int                       `json:"schema"`
 	Meta       Meta                      `json:"meta"`
 	Projects   map[string]model.Record   `json:"projects"`
+	Secrets    map[string]model.Record   `json:"secrets,omitempty"`
 	Identities map[string]authz.Identity `json:"identities,omitempty"`
 }
 
@@ -33,7 +34,7 @@ func (f *FSM) Snapshot() (hraft.FSMSnapshot, error) {
 }
 
 func (f *FSM) export() (snapshotDoc, error) {
-	doc := snapshotDoc{Schema: snapshotSchema, Projects: map[string]model.Record{}, Identities: map[string]authz.Identity{}}
+	doc := snapshotDoc{Schema: snapshotSchema, Projects: map[string]model.Record{}, Secrets: map[string]model.Record{}, Identities: map[string]authz.Identity{}}
 	err := f.db.View(func(tx *bolt.Tx) error {
 		rawMeta := tx.Bucket([]byte(metaBucket)).Get([]byte(identityKey))
 		if rawMeta != nil {
@@ -47,6 +48,16 @@ func (f *FSM) export() (snapshotDoc, error) {
 				return err
 			}
 			doc.Projects[string(k)] = record
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := tx.Bucket([]byte(secretsBucket)).ForEach(func(k, v []byte) error {
+			var record model.Record
+			if err := json.Unmarshal(v, &record); err != nil {
+				return err
+			}
+			doc.Secrets[string(k)] = record
 			return nil
 		}); err != nil {
 			return err
@@ -89,12 +100,13 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 	if err := json.NewDecoder(rc).Decode(&doc); err != nil {
 		return fmt.Errorf("decode snapshot: %w", err)
 	}
-	if doc.Schema < 1 || doc.Schema > snapshotSchema {
-		return fmt.Errorf("unsupported snapshot schema %d", doc.Schema)
+	if doc.Schema != snapshotSchema {
+		return fmt.Errorf("unsupported snapshot schema %d; want %d", doc.Schema, snapshotSchema)
 	}
 	return f.db.Update(func(tx *bolt.Tx) error {
 		meta := tx.Bucket([]byte(metaBucket))
 		projects := tx.Bucket([]byte(projectsBucket))
+		secrets := tx.Bucket([]byte(secretsBucket))
 		if err := meta.Delete([]byte(identityKey)); err != nil {
 			return err
 		}
@@ -119,6 +131,31 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 			if err := projects.Put([]byte(name), raw); err != nil {
 				return err
 			}
+		}
+		cursor = secrets.Cursor()
+		for k, _ := cursor.First(); k != nil; k, _ = cursor.Next() {
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+		}
+		for key, record := range doc.Secrets {
+			raw, err := json.Marshal(record)
+			if err != nil {
+				return err
+			}
+			if err := secrets.Put([]byte(key), raw); err != nil {
+				return err
+			}
+		}
+		if err := tx.Bucket([]byte(secretsBucket)).ForEach(func(k, v []byte) error {
+			var record model.Record
+			if err := json.Unmarshal(v, &record); err != nil {
+				return err
+			}
+			doc.Secrets[string(k)] = record
+			return nil
+		}); err != nil {
+			return err
 		}
 		identities := tx.Bucket([]byte(identitiesBucket))
 		hashes := tx.Bucket([]byte(identityHashesBucket))

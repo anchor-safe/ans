@@ -44,8 +44,6 @@ type createProjectResponse struct {
 	Revision uint64 `json:"revision"`
 }
 
-// createProject allocates an empty project. Projects are an admin concern
-// because the same request is where grants are normally prepared.
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	if !s.requireAdmin(w, r, "project_create") {
@@ -64,8 +62,8 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	doc := model.NewDocument(req.Name)
-	rec, err := s.saveDocument(ctx, req.Name, doc, 0)
+	index := model.NewIndex(req.Name)
+	rec, err := s.putProject(ctx, req.Name, index, 0, nil, nil)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -80,40 +78,39 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, createProjectResponse{Name: req.Name, Revision: rec.Revision})
 }
 
-// listProjects returns only projects the caller can open and a count of the
-// secrets visible to them. The count requires decrypting each visible project.
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
-	metas, err := s.store.ListProjects(r.Context())
+	principal := principalFrom(r.Context())
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	indexes, err := s.store.ListProjects(r.Context())
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	principal := principalFrom(r.Context())
-	out := make([]projectSummary, 0, len(metas))
-	for _, meta := range metas {
-		if !principal.CanView(meta.Name) {
+	out := make([]projectSummary, 0, len(indexes))
+	for _, item := range indexes {
+		if !principal.CanView(item.Name) {
 			continue
 		}
-		doc, _, err := s.loadDocument(r.Context(), meta.Name)
+		index, err := s.decryptIndex(r.Context(), item.Name, item.Record)
 		if err != nil {
 			s.failDecrypt(w, err)
 			return
 		}
 		count := 0
-		for name := range doc.Secrets {
-			if principal.CanViewSecret(meta.Name, name) {
+		for name := range index.Secrets {
+			if principal.CanViewSecret(item.Name, name) {
 				count++
 			}
 		}
-		out = append(out, projectSummary{Name: meta.Name, Revision: meta.Revision, SecretCount: count})
+		out = append(out, projectSummary{Name: item.Name, Revision: index.Revision, SecretCount: count})
 	}
 	s.emit(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()})
 	writeJSON(w, http.StatusOK, listProjectsResponse{Projects: out})
 }
 
-// getProject returns secret metadata only: names, revisions and field names.
-// Values are available exclusively through a secret reveal.
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
@@ -125,7 +122,10 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	doc, revision, err := s.loadDocument(ctx, project)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	index, _, err := s.readIndex(ctx, project)
 	if errors.Is(err, store.ErrNotFound) {
 		s.emit(ctx, audit.Event{Op: "list_secrets", Project: project, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
@@ -139,17 +139,14 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	principal := principalFrom(r.Context())
 	projectWide := principal.IsAdmin() || principal.Identity.RoleFor(project) != ""
 	secrets := make(map[string]projectSecretView)
-	names := make([]string, 0, len(doc.Secrets))
-	for name, secret := range doc.Secrets {
+	names := make([]string, 0, len(index.Secrets))
+	for name, meta := range index.Secrets {
 		if !principal.CanViewSecret(project, name) {
 			continue
 		}
-		fields := make([]string, 0, len(secret.Fields))
-		for field := range secret.Fields {
-			fields = append(fields, field)
-		}
+		fields := append([]string{}, meta.Fields...)
 		sort.Strings(fields)
-		secrets[name] = projectSecretView{Revision: secret.Revision, UpdatedAt: secret.UpdatedAt, Fields: fields}
+		secrets[name] = projectSecretView{Revision: meta.Revision, UpdatedAt: meta.UpdatedAt, Fields: fields}
 		names = append(names, name)
 	}
 	if !projectWide && len(secrets) == 0 {
@@ -164,13 +161,12 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		Project:    project,
 		Secrets:    names,
 		Decision:   "allow",
-		Revision:   revision,
+		Revision:   index.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
 	})
-	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: revision, Secrets: secrets})
+	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: index.Revision, Secrets: secrets})
 }
 
-// deleteProject removes the project record and every secret it owns.
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")

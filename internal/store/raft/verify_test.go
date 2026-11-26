@@ -20,7 +20,7 @@ func TestReadsFailWithUnavailableWithoutQuorum(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, err := storeClient.GetProject(context.Background(), "anything"); errors.Is(err, store.ErrUnavailable) {
+		if err := storeClient.ReadProject(context.Background(), "anything", func(store.ProjectReader) error { return nil }); errors.Is(err, store.ErrUnavailable) {
 			if _, err := storeClient.ListProjects(context.Background()); !errors.Is(err, store.ErrUnavailable) {
 				t.Fatalf("ListProjects error = %v, want ErrUnavailable", err)
 			}

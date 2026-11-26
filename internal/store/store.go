@@ -1,6 +1,5 @@
-// Package store defines the persistence contract for project records. The
-// bbolt adapter implements it today; the Raft adapter will implement the same
-// contract without changing the API layer.
+// Package store defines the persistence contract for project indexes and
+// per-secret encrypted records. The bbolt and Raft adapters implement it.
 package store
 
 import (
@@ -11,10 +10,10 @@ import (
 )
 
 var (
-	// ErrNotFound is returned when a project does not exist.
+	// ErrNotFound is returned when a project/index does not exist.
 	ErrNotFound = errors.New("not found")
-	// ErrRevisionConflict is returned when the caller's expected revision does
-	// not match the stored one.
+	// ErrRevisionConflict is returned when the caller's expected index revision
+	// does not match the stored one.
 	ErrRevisionConflict = errors.New("revision conflict")
 	// ErrUnavailable is returned when the store cannot serve a linearizable
 	// request, for example without quorum or on a non-leader.
@@ -23,27 +22,37 @@ var (
 	ErrNotInitialized = errors.New("store not initialized")
 )
 
-// ProjectMeta is the value-free summary of a stored project.
-type ProjectMeta struct {
-	Name     string
-	Revision uint64
+// ProjectIndex is one project's encrypted index record.
+type ProjectIndex struct {
+	Name   string
+	Record model.Record
 }
 
-// Store persists project records.
-//
-// PutProject is compare-and-swap: ifRevision must equal the currently stored
-// revision, or be zero when the project must not exist yet. This keeps the
-// contract deterministic for the future Raft state machine.
+// SecretRecord is one encrypted secret document and its opaque id.
+type SecretRecord struct {
+	ID     string
+	Record model.Record
+}
+
+// ProjectReader exposes the index and requested secrets of one project after a
+// single leadership check. It is valid only inside ReadProject's callback.
+type ProjectReader interface {
+	Index() (model.Record, error)
+	Secret(id string) (model.Record, error)
+	Secrets(ids []string) (map[string]model.Record, error)
+}
+
+// Store persists project indexes and secret records.
 type Store interface {
 	// StoreID returns the immutable identifier of this store instance.
 	StoreID(ctx context.Context) (string, error)
-	// ListProjects returns all project summaries sorted by name.
-	ListProjects(ctx context.Context) ([]ProjectMeta, error)
-	// GetProject returns the stored record for a project.
-	GetProject(ctx context.Context, project string) (model.Record, error)
-	// PutProject stores rec if the stored revision matches ifRevision.
-	PutProject(ctx context.Context, project string, rec model.Record, ifRevision uint64) error
-	// DeleteProject removes a project and its record.
+	// ListProjects returns encrypted indexes sorted by project name.
+	ListProjects(ctx context.Context) ([]ProjectIndex, error)
+	// ReadProject verifies leadership once and invokes fn with local readers.
+	ReadProject(ctx context.Context, project string, fn func(ProjectReader) error) error
+	// PutProject atomically applies an index CAS plus secret puts/deletes.
+	PutProject(ctx context.Context, project string, index model.Record, ifIndexRevision uint64, puts []SecretRecord, deletes []string) error
+	// DeleteProject removes the index and every secret record of the project.
 	DeleteProject(ctx context.Context, project string) error
 	// Close releases resources held by the store.
 	Close() error

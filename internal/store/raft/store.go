@@ -37,20 +37,41 @@ func (s *Store) StoreID(context.Context) (string, error) {
 	return meta.StoreID, nil
 }
 
-// ListProjects returns summaries from the leader's FSM.
-func (s *Store) ListProjects(context.Context) ([]store.ProjectMeta, error) {
+// ListProjects returns encrypted indexes from the leader's FSM.
+func (s *Store) ListProjects(context.Context) ([]store.ProjectIndex, error) {
 	if err := s.node.VerifyLeader(); err != nil {
 		return nil, mapLeadershipError(err)
 	}
 	return s.node.FSM().ListProjects()
 }
 
-// GetProject returns a record from the leader's FSM after a quorum check.
-func (s *Store) GetProject(_ context.Context, project string) (model.Record, error) {
+// ReadProject verifies leadership once, then reads the index and only the
+// requested secrets from local FSM state.
+func (s *Store) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
 	if err := s.node.VerifyLeader(); err != nil {
-		return model.Record{}, mapLeadershipError(err)
+		return mapLeadershipError(err)
 	}
-	return s.node.FSM().GetProject(project)
+	index, err := s.node.FSM().GetProjectIndex(project)
+	if err != nil {
+		return err
+	}
+	return fn(fsmReader{fsm: s.node.FSM(), project: project, index: index})
+}
+
+type fsmReader struct {
+	fsm     *FSM
+	project string
+	index   model.Record
+}
+
+func (r fsmReader) Index() (model.Record, error) { return r.index, nil }
+
+func (r fsmReader) Secret(id string) (model.Record, error) {
+	return r.fsm.GetSecret(r.project, id)
+}
+
+func (r fsmReader) Secrets(ids []string) (map[string]model.Record, error) {
+	return r.fsm.GetSecrets(r.project, ids)
 }
 
 // DeleteProject applies a delete_project command through Raft.
@@ -69,13 +90,19 @@ func (s *Store) DeleteProject(_ context.Context, project string) error {
 	}
 }
 
-// PutProject applies a put_project command through Raft.
-func (s *Store) PutProject(_ context.Context, project string, record model.Record, ifRevision uint64) error {
+// PutProject applies an index CAS plus secret puts/deletes through Raft.
+func (s *Store) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
+	putSecrets := make([]secretPut, 0, len(puts))
+	for _, put := range puts {
+		putSecrets = append(putSecrets, secretPut{ID: put.ID, Record: put.Record})
+	}
 	result, err := s.node.ApplyCommand(command{
-		Op:         opPutProject,
-		Project:    project,
-		Record:     &record,
-		IfRevision: ifRevision,
+		Op:            opPutProject,
+		Project:       project,
+		Index:         &index,
+		IfRevision:    ifRevision,
+		PutSecrets:    putSecrets,
+		DeleteSecrets: deletes,
 	})
 	if err != nil {
 		return mapLeadershipError(err)

@@ -1,27 +1,30 @@
-// Package model defines the persisted record format and the plaintext document
-// inside it, together with the validation rules and the AAD derivation shared by
-// the crypto and API layers.
+// Package model defines the persisted record format, the encrypted project
+// index, the per-secret documents, validation rules and AAD derivation shared
+// by the crypto, store and API layers.
 package model
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"time"
 )
 
 const (
-	// RecordVersion is the on-disk record format version.
+	// RecordVersion is the on-disk envelope format version.
 	RecordVersion = 1
-	// DocumentSchema is the plaintext document schema version.
-	DocumentSchema = 2
+	// SchemaVersion is the plaintext index/secret schema version.
+	SchemaVersion = 3
 	// AlgTinkAES256GCM identifies the only encryption algorithm used today.
 	AlgTinkAES256GCM = "TINK_AES256_GCM"
 
 	// MaxValueBytes is the maximum size of a single field value.
 	MaxValueBytes = 64 << 10
-	// MaxDocumentBytes is the maximum size of a serialized plaintext document.
+	// MaxDocumentBytes is the maximum size of a serialized plaintext record.
 	MaxDocumentBytes = 1 << 20
 )
 
@@ -29,6 +32,7 @@ var (
 	ErrInvalidProject    = errors.New("invalid project name")
 	ErrInvalidSecret     = errors.New("invalid secret name")
 	ErrInvalidField      = errors.New("invalid field name")
+	ErrInvalidSecretID   = errors.New("invalid secret id")
 	ErrEmptyValue        = errors.New("value is empty")
 	ErrValueTooLarge     = errors.New("value too large")
 	ErrDocumentTooLarge  = errors.New("document too large")
@@ -37,9 +41,9 @@ var (
 )
 
 var (
-	projectPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
-	// Secret and field names share one shape; names may not contain "/" or "#".
-	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	projectPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
+	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	secretIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 // ValidProject reports whether name is an acceptable project identifier.
@@ -51,29 +55,43 @@ func ValidSecret(name string) bool { return namePattern.MatchString(name) }
 // ValidField reports whether name is an acceptable field identifier.
 func ValidField(name string) bool { return namePattern.MatchString(name) }
 
+// ValidSecretID reports whether id is an opaque secret identifier.
+func ValidSecretID(id string) bool { return secretIDPattern.MatchString(id) }
+
 // FieldEntry is one named value inside a secret.
 type FieldEntry struct {
 	Value     string    `json:"value"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// Secret is a named group of fields. It is the authorization unit and carries
-// its own revision while the project document owns the CAS/revision boundary.
-type Secret struct {
+// SecretMeta is the value-free description of one secret in the project index.
+type SecretMeta struct {
+	ID        string    `json:"id"`
+	Revision  uint64    `json:"revision"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Fields    []string  `json:"fields"`
+}
+
+// Index is the plaintext project index. It never contains field values.
+type Index struct {
+	Schema   int                   `json:"schema"`
+	Project  string                `json:"project"`
+	Revision uint64                `json:"revision"`
+	Secrets  map[string]SecretMeta `json:"secrets"`
+}
+
+// SecretDocument is the plaintext content of one secret. It never reaches disk.
+type SecretDocument struct {
+	Schema    int                   `json:"schema"`
+	Project   string                `json:"project"`
+	ID        string                `json:"id"`
 	Revision  uint64                `json:"revision"`
 	UpdatedAt time.Time             `json:"updated_at"`
 	Fields    map[string]FieldEntry `json:"fields"`
 }
 
-// Document is the plaintext content of a project. It never reaches disk.
-type Document struct {
-	Schema   int               `json:"schema"`
-	Project  string            `json:"project"`
-	Revision uint64            `json:"revision"`
-	Secrets  map[string]Secret `json:"secrets"`
-}
-
-// Record is the only project representation that is persisted.
+// Record is the only representation that is persisted, for either an index or
+// a secret document.
 type Record struct {
 	V          int    `json:"v"`
 	Alg        string `json:"alg"`
@@ -81,39 +99,51 @@ type Record struct {
 	Ciphertext []byte `json:"ciphertext"`
 }
 
-// NewDocument returns an empty document at revision 1.
-func NewDocument(project string) Document {
-	return Document{
-		Schema:   DocumentSchema,
+// NewIndex returns an empty project index at revision 1.
+func NewIndex(project string) Index {
+	return Index{
+		Schema:   SchemaVersion,
 		Project:  project,
 		Revision: 1,
-		Secrets:  map[string]Secret{},
+		Secrets:  map[string]SecretMeta{},
 	}
 }
 
-// NewSecret returns an empty secret at revision 1.
-func NewSecret(now time.Time) Secret {
-	return Secret{
+// NewSecretDocument returns an empty secret document at revision 1.
+func NewSecretDocument(project, id string, now time.Time) SecretDocument {
+	return SecretDocument{
+		Schema:    SchemaVersion,
+		Project:   project,
+		ID:        id,
 		Revision:  1,
 		UpdatedAt: now.UTC(),
 		Fields:    map[string]FieldEntry{},
 	}
 }
 
-// Marshal serializes the document and enforces the size limit.
-func (d Document) Marshal() ([]byte, error) {
-	if d.Secrets == nil {
-		d.Secrets = map[string]Secret{}
+// NewSecretID returns a random 32-character hex identifier.
+func NewSecretID() (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("generate secret id: %w", err)
 	}
-	for name, secret := range d.Secrets {
-		if secret.Fields == nil {
-			secret.Fields = map[string]FieldEntry{}
-			d.Secrets[name] = secret
+	return hex.EncodeToString(raw), nil
+}
+
+// Marshal serializes the index and enforces the record size limit.
+func (i Index) Marshal() ([]byte, error) {
+	if i.Secrets == nil {
+		i.Secrets = map[string]SecretMeta{}
+	}
+	for name, meta := range i.Secrets {
+		if meta.Fields == nil {
+			meta.Fields = []string{}
+			i.Secrets[name] = meta
 		}
 	}
-	b, err := json.Marshal(d)
+	b, err := json.Marshal(i)
 	if err != nil {
-		return nil, fmt.Errorf("marshal document: %w", err)
+		return nil, fmt.Errorf("marshal index: %w", err)
 	}
 	if len(b) > MaxDocumentBytes {
 		return nil, ErrDocumentTooLarge
@@ -121,51 +151,112 @@ func (d Document) Marshal() ([]byte, error) {
 	return b, nil
 }
 
-// ParseDocument decodes a plaintext document and normalizes missing maps.
-func ParseDocument(b []byte) (Document, error) {
-	var d Document
-	if err := json.Unmarshal(b, &d); err != nil {
-		return Document{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
+// ParseIndex decodes a plaintext index and normalizes missing maps.
+func ParseIndex(b []byte) (Index, error) {
+	var i Index
+	if err := json.Unmarshal(b, &i); err != nil {
+		return Index{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
 	}
-	if d.Secrets == nil {
-		d.Secrets = map[string]Secret{}
+	if i.Secrets == nil {
+		i.Secrets = map[string]SecretMeta{}
 	}
-	for name, secret := range d.Secrets {
-		if secret.Fields == nil {
-			secret.Fields = map[string]FieldEntry{}
-			d.Secrets[name] = secret
+	for name, meta := range i.Secrets {
+		if meta.Fields == nil {
+			meta.Fields = []string{}
+			i.Secrets[name] = meta
 		}
+	}
+	return i, nil
+}
+
+// Validate checks the index against the project key and record revision.
+func (i Index) Validate(project string, revision uint64) error {
+	if i.Schema != SchemaVersion {
+		return fmt.Errorf("%w: %d", ErrSchemaUnsupported, i.Schema)
+	}
+	if i.Project != project {
+		return fmt.Errorf("%w: project %q does not match %q", ErrCorrupt, i.Project, project)
+	}
+	if i.Revision != revision {
+		return fmt.Errorf("%w: index revision %d does not match %d", ErrCorrupt, i.Revision, revision)
+	}
+	ids := make(map[string]string, len(i.Secrets))
+	for name, meta := range i.Secrets {
+		if !ValidSecret(name) {
+			return fmt.Errorf("%w: invalid secret name %q", ErrCorrupt, name)
+		}
+		if !ValidSecretID(meta.ID) {
+			return fmt.Errorf("%w: invalid secret id %q for %q", ErrCorrupt, meta.ID, name)
+		}
+		if other, ok := ids[meta.ID]; ok {
+			return fmt.Errorf("%w: secret id %q is shared by %q and %q", ErrCorrupt, meta.ID, other, name)
+		}
+		ids[meta.ID] = name
+		if meta.Revision == 0 || meta.Revision > i.Revision {
+			return fmt.Errorf("%w: secret %q revision %d for index revision %d", ErrCorrupt, name, meta.Revision, i.Revision)
+		}
+		if !sort.StringsAreSorted(meta.Fields) {
+			return fmt.Errorf("%w: secret %q field names are not sorted", ErrCorrupt, name)
+		}
+		for index, field := range meta.Fields {
+			if !ValidField(field) {
+				return fmt.Errorf("%w: invalid field name %q in secret %q", ErrCorrupt, field, name)
+			}
+			if index > 0 && meta.Fields[index-1] == field {
+				return fmt.Errorf("%w: duplicate field %q in secret %q", ErrCorrupt, field, name)
+			}
+		}
+	}
+	return nil
+}
+
+// Marshal serializes the secret document and enforces the record size limit.
+func (d SecretDocument) Marshal() ([]byte, error) {
+	if d.Fields == nil {
+		d.Fields = map[string]FieldEntry{}
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		return nil, fmt.Errorf("marshal secret: %w", err)
+	}
+	if len(b) > MaxDocumentBytes {
+		return nil, ErrDocumentTooLarge
+	}
+	return b, nil
+}
+
+// ParseSecretDocument decodes a plaintext secret and normalizes missing maps.
+func ParseSecretDocument(b []byte) (SecretDocument, error) {
+	var d SecretDocument
+	if err := json.Unmarshal(b, &d); err != nil {
+		return SecretDocument{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
+	}
+	if d.Fields == nil {
+		d.Fields = map[string]FieldEntry{}
 	}
 	return d, nil
 }
 
-// Validate checks that the document is internally consistent with the record
-// key and revision it was decrypted for. A schema other than 2 is reported as
-// ErrSchemaUnsupported so the API can fail closed without a compatibility path.
-func (d Document) Validate(project string, revision uint64) error {
-	if d.Schema != DocumentSchema {
+// Validate checks the secret against the project/id key and record revision.
+func (d SecretDocument) Validate(project, id string, revision uint64) error {
+	if d.Schema != SchemaVersion {
 		return fmt.Errorf("%w: %d", ErrSchemaUnsupported, d.Schema)
 	}
 	if d.Project != project {
 		return fmt.Errorf("%w: project %q does not match %q", ErrCorrupt, d.Project, project)
 	}
-	if d.Revision != revision {
-		return fmt.Errorf("%w: revision %d does not match %d", ErrCorrupt, d.Revision, revision)
+	if d.ID != id {
+		return fmt.Errorf("%w: secret id %q does not match %q", ErrCorrupt, d.ID, id)
 	}
-	for name, secret := range d.Secrets {
-		if !ValidSecret(name) {
-			return fmt.Errorf("%w: invalid secret name %q", ErrCorrupt, name)
+	if d.Revision != revision {
+		return fmt.Errorf("%w: secret revision %d does not match %d", ErrCorrupt, d.Revision, revision)
+	}
+	for field, entry := range d.Fields {
+		if !ValidField(field) {
+			return fmt.Errorf("%w: invalid field name %q", ErrCorrupt, field)
 		}
-		if secret.Revision == 0 || secret.Revision > d.Revision {
-			return fmt.Errorf("%w: secret %q has revision %d for document revision %d", ErrCorrupt, name, secret.Revision, d.Revision)
-		}
-		for field, entry := range secret.Fields {
-			if !ValidField(field) {
-				return fmt.Errorf("%w: invalid field name %q in secret %q", ErrCorrupt, field, name)
-			}
-			if err := ValidateValue(entry.Value); err != nil {
-				return fmt.Errorf("%w: secret %q field %q: %v", ErrCorrupt, name, field, err)
-			}
+		if err := ValidateValue(entry.Value); err != nil {
+			return fmt.Errorf("%w: field %q: %v", ErrCorrupt, field, err)
 		}
 	}
 	return nil
@@ -182,8 +273,12 @@ func ValidateValue(v string) error {
 	return nil
 }
 
-// AAD returns the associated data that binds a ciphertext to the store, project
-// and revision it was created for.
-func AAD(storeID, project string, revision uint64) []byte {
-	return []byte(fmt.Sprintf("ans:v1|%s|%s|%d", storeID, project, revision))
+// AADIndex binds an index ciphertext to the store, project and revision.
+func AADIndex(storeID, project string, revision uint64) []byte {
+	return []byte(fmt.Sprintf("ans:v1|%s|project|%s|index|%d", storeID, project, revision))
+}
+
+// AADSecret binds a secret ciphertext to the store, project, secret id and revision.
+func AADSecret(storeID, project, id string, revision uint64) []byte {
+	return []byte(fmt.Sprintf("ans:v1|%s|project|%s|secret|%s|%d", storeID, project, id, revision))
 }

@@ -8,6 +8,9 @@ import (
 
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
+
+	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store"
 )
 
 type testCluster struct {
@@ -122,20 +125,37 @@ func TestThreeNodeReplicationAndFailover(t *testing.T) {
 	cluster := newCluster(t, 3)
 	leader := cluster.leader(t)
 
-	store := NewStore(leader)
-	if err := store.PutProject(ctx, "payments", testRecord(1, "ciphertext-value"), 0); err != nil {
+	st := NewStore(leader)
+	firstID := "11111111111111111111111111111111"
+	secondID := "22222222222222222222222222222222"
+	if err := st.PutProject(ctx, "payments", testRecord(2, "index-value"), 0, []store.SecretRecord{
+		{ID: firstID, Record: testRecord(1, "secret-one")},
+		{ID: secondID, Record: testRecord(1, "secret-two")},
+	}, nil); err != nil {
 		t.Fatalf("PutProject: %v", err)
 	}
 
 	cluster.stop(t, leader)
 	newLeader := waitLeader(t, cluster.others(leader), 10*time.Second)
 
-	record, err := NewStore(newLeader).GetProject(ctx, "payments")
-	if err != nil {
-		t.Fatalf("GetProject after failover: %v", err)
+	var record model.Record
+	var secrets map[string]model.Record
+	var readErr error
+	if err := NewStore(newLeader).ReadProject(ctx, "payments", func(reader store.ProjectReader) error {
+		record, readErr = reader.Index()
+		if readErr != nil {
+			return readErr
+		}
+		secrets, readErr = reader.Secrets([]string{firstID, secondID})
+		return readErr
+	}); err != nil {
+		t.Fatalf("ReadProject after failover: %v", err)
 	}
-	if string(record.Ciphertext) != "ciphertext-value" {
-		t.Fatalf("record = %+v", record)
+	if string(record.Ciphertext) != "index-value" {
+		t.Fatalf("index = %+v", record)
+	}
+	if len(secrets) != 2 || string(secrets[firstID].Ciphertext) != "secret-one" || string(secrets[secondID].Ciphertext) != "secret-two" {
+		t.Fatalf("secrets = %+v", secrets)
 	}
 }
 
@@ -143,7 +163,7 @@ func TestQuorumLossFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	cluster := newCluster(t, 3)
 	leader := cluster.leader(t)
-	store := NewStore(leader)
+	st := NewStore(leader)
 
 	for _, node := range cluster.others(leader) {
 		cluster.stop(t, node)
@@ -151,8 +171,8 @@ func TestQuorumLossFailsClosed(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, err := store.GetProject(ctx, "payments"); err != nil {
-			if err := store.PutProject(ctx, "payments", testRecord(1, "x"), 0); err == nil {
+		if err := st.ReadProject(ctx, "payments", func(store.ProjectReader) error { return nil }); err != nil {
+			if err := st.PutProject(ctx, "payments", testRecord(1, "x"), 0, nil, nil); err == nil {
 				t.Fatal("write succeeded without quorum")
 			}
 			return

@@ -42,15 +42,6 @@ type secretPutResponse struct {
 	SecretRevision  uint64 `json:"secret_revision"`
 }
 
-func secretFieldNames(fields map[string]model.FieldEntry) []string {
-	names := make([]string, 0, len(fields))
-	for name := range fields {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
-}
-
 func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
@@ -74,7 +65,7 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	doc, revision, err := s.loadDocument(ctx, project)
+	index, indexRevision, err := s.readIndex(ctx, project)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -83,13 +74,19 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		s.failDecrypt(w, err)
 		return
 	}
-	if _, ok := doc.Secrets[req.Name]; ok {
+	if _, ok := index.Secrets[req.Name]; ok {
 		writeError(w, http.StatusConflict, codeConflict, "secret already exists", nil)
 		return
 	}
-	secret := model.NewSecret(s.now())
-	doc.Secrets[req.Name] = secret
-	rec, err := s.saveDocument(ctx, project, doc, revision)
+	id, err := model.NewSecretID()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	doc := model.NewSecretDocument(project, id, s.now())
+	index.Secrets[req.Name] = secretMeta(doc)
+	index.Revision++
+	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{doc}, nil)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -99,19 +96,17 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		Project:    project,
 		Secret:     req.Name,
 		Decision:   "allow",
-		Revision:   secret.Revision,
+		Revision:   doc.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
 	})
 	writeJSON(w, http.StatusCreated, createSecretResponse{
 		Project:         project,
 		Secret:          req.Name,
-		Revision:        secret.Revision,
+		Revision:        doc.Revision,
 		ProjectRevision: rec.Revision,
 	})
 }
 
-// getSecret is the only value-bearing read: it returns every field of one
-// secret in a single audited response.
 func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
@@ -124,7 +119,10 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	doc, revision, err := s.loadDocument(ctx, project)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	index, doc, _, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -133,37 +131,34 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 		s.failDecrypt(w, err)
 		return
 	}
-	secret, ok := doc.Secrets[secretName]
-	if !ok {
+	if doc == nil {
 		s.emit(ctx, audit.Event{Op: "reveal_secret", Project: project, Secret: secretName, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "secret not found", nil)
 		return
 	}
-	fields := make(map[string]string, len(secret.Fields))
-	for name, entry := range secret.Fields {
+	fields := make(map[string]string, len(doc.Fields))
+	for name, entry := range doc.Fields {
 		fields[name] = entry.Value
 	}
-	names := secretFieldNames(secret.Fields)
+	names := secretFieldNames(doc.Fields)
 	s.emit(ctx, audit.Event{
 		Op:         "reveal_secret",
 		Project:    project,
 		Secret:     secretName,
 		Fields:     names,
 		Decision:   "allow",
-		Revision:   secret.Revision,
+		Revision:   doc.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
 	})
 	writeJSON(w, http.StatusOK, secretResponse{
 		Project:         project,
 		Secret:          secretName,
-		Revision:        secret.Revision,
-		ProjectRevision: revision,
+		Revision:        doc.Revision,
+		ProjectRevision: index.Revision,
 		Fields:          fields,
 	})
 }
 
-// putSecret atomically replaces every field of a secret, creating the secret
-// when if_revision is zero. It is the JSON/fields editor save path.
 func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
@@ -196,7 +191,7 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	doc, revision, err := s.loadDocument(ctx, project)
+	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -207,27 +202,33 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := s.now().UTC()
-	secret, exists := doc.Secrets[secretName]
-	if exists {
-		if req.IfRevision != secret.Revision {
+	if doc != nil {
+		if req.IfRevision != doc.Revision {
 			writeError(w, http.StatusConflict, codeConflict, "secret revision does not match", nil)
 			return
 		}
-		secret.Revision++
+		doc.Revision++
 	} else {
 		if req.IfRevision != 0 {
 			writeError(w, http.StatusConflict, codeConflict, "secret does not exist at that revision", nil)
 			return
 		}
-		secret = model.NewSecret(now)
+		id, err := model.NewSecretID()
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		created := model.NewSecretDocument(project, id, now)
+		doc = &created
 	}
-	secret.UpdatedAt = now
-	secret.Fields = make(map[string]model.FieldEntry, len(req.Fields))
+	doc.UpdatedAt = now
+	doc.Fields = make(map[string]model.FieldEntry, len(req.Fields))
 	for name, value := range req.Fields {
-		secret.Fields[name] = model.FieldEntry{Value: value, UpdatedAt: now}
+		doc.Fields[name] = model.FieldEntry{Value: value, UpdatedAt: now}
 	}
-	doc.Secrets[secretName] = secret
-	rec, err := s.saveDocument(ctx, project, doc, revision)
+	index.Secrets[secretName] = secretMeta(*doc)
+	index.Revision++
+	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -236,13 +237,13 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 		Op:               "write_secret",
 		Project:          project,
 		Secret:           secretName,
-		Fields:           secretFieldNames(secret.Fields),
+		Fields:           secretFieldNames(doc.Fields),
 		Decision:         "allow",
-		Revision:         secret.Revision,
+		Revision:         doc.Revision,
 		CiphertextSHA256: audit.Digest(rec.Ciphertext),
 		DurationMS:       time.Since(start).Milliseconds(),
 	})
-	writeJSON(w, http.StatusOK, secretPutResponse{ProjectRevision: rec.Revision, SecretRevision: secret.Revision})
+	writeJSON(w, http.StatusOK, secretPutResponse{ProjectRevision: rec.Revision, SecretRevision: doc.Revision})
 }
 
 func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
@@ -260,7 +261,7 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	doc, revision, err := s.loadDocument(ctx, project)
+	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -269,13 +270,15 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 		s.failDecrypt(w, err)
 		return
 	}
-	if _, ok := doc.Secrets[secretName]; !ok {
+	if doc == nil {
 		s.emit(ctx, audit.Event{Op: "secret_delete", Project: project, Secret: secretName, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "secret not found", nil)
 		return
 	}
-	delete(doc.Secrets, secretName)
-	rec, err := s.saveDocument(ctx, project, doc, revision)
+	meta := index.Secrets[secretName]
+	delete(index.Secrets, secretName)
+	index.Revision++
+	rec, err := s.putProject(ctx, project, index, indexRevision, nil, []string{meta.ID})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -290,4 +293,15 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 		DurationMS:       time.Since(start).Milliseconds(),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func secretMeta(doc model.SecretDocument) model.SecretMeta {
+	fields := secretFieldNames(doc.Fields)
+	sort.Strings(fields)
+	return model.SecretMeta{
+		ID:        doc.ID,
+		Revision:  doc.Revision,
+		UpdatedAt: doc.UpdatedAt,
+		Fields:    fields,
+	}
 }

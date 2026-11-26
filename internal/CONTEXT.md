@@ -6,15 +6,15 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 
 ## Responsibilities
 
-- Owns: `Record`/`Document` format and AAD, Tink keyset lifecycle, bbolt/Raft-backed persistence, scoped identities and authorization, HTTP `/v1` contract, resolver grammar, audit events, request validation.
+- Owns: `Record`/`Index`/`SecretDocument` formats and typed AAD, Tink keyset lifecycle, bbolt/Raft-backed persistence, scoped identities and authorization, HTTP `/v1` contract, resolver grammar, audit events, request validation.
 - Does not own: CLI commands, process startup, Helm packaging, Argo CD integration, web UI.
 
 ## How it works
 
-- `model`: schema-2 `Document` holds `secrets`, each with fields and its own revision; it exists only in memory. `Record` is the persisted ciphertext envelope (`v`, `alg`, `revision`, `ciphertext`). Also owns name regexes, size limits and `AAD = ans:v1|<store_id>|<project>|<revision>`.
+- `model`: schema-3 `Index` maps secret names to opaque IDs/revisions/field names; `SecretDocument` holds one secret’s values. Both exist only in memory. `Record` is the persisted ciphertext envelope. Also owns name/ID regexes, size limits, `AADIndex` and `AADSecret` (kind + project + secret ID + revision).
 - `crypto`: loads or creates the Tink keyset; `Encrypt` marshals a document, seals it with the AAD, and returns a record; `Decrypt` reverses it and re-validates project and revision.
-- `store`: persistence contract. `PutProject` is compare-and-swap on `revision` (`0` means "must not exist"); `DeleteProject` removes the record. `authz.Store` persists identities with hash-only tokens.
-- `store/bbolt`: single-file adapter; `meta` bucket holds the store id, `projects` maps name to record JSON. The bbolt file lock enforces one writer.
+- `store`: persistence contract. `ReadProject` verifies leadership once and exposes an index/secret reader; `PutProject` is one index CAS plus secret puts/deletes; `DeleteProject` removes the index and every secret. `authz.Store` persists identities with hash-only tokens.
+- `store/bbolt`: single-file adapter; `meta` holds the store id, `projects` maps project name to index JSON, `secrets` maps `project/<opaque-id>` to secret JSON. The bbolt file lock enforces one writer.
 - `store/storetest`: reusable contract suite plus an in-memory store used by tests.
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token out of logs.
 - `audit`: one JSON line per operation, no values; `ciphertext_sha256` only.
@@ -33,9 +33,9 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 
 ## Public contracts
 
-- `store.Store` (`StoreID`, `ListProjects`, `GetProject`, `PutProject`, `DeleteProject`, `Close`) and `ErrNotFound`/`ErrRevisionConflict`.
+- `store.Store` (`StoreID`, `ListProjects`, `ReadProject`, `PutProject`, `DeleteProject`, `Close`), `ProjectReader`, and `ErrNotFound`/`ErrRevisionConflict`.
 - HTTP contract in `.specs/active/secret-core/contracts/api.md`; error codes are part of it.
-- Persisted format: `Record.v = 1`, `Document.schema = 2`, AAD prefix `ans:v1`. A schema-1 document is rejected with `ErrSchemaUnsupported`; there is no compatibility reader.
+- Persisted format: `Record.v = 1`, `Index.Schema`/`SecretDocument.Schema = 3`, typed AAD `ans:v1|...|index|...` and `ans:v1|...|secret|<id>|...`. Schema 1/2 is rejected with `ErrSchemaUnsupported`; there is no compatibility reader.
 
 ## Dependencies
 
@@ -48,7 +48,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 ## Gotchas
 
 - Write path is read-modify-write under `Server.mu`; still only one process per data directory because of the bbolt lock.
-- Encrypt before `PutProject`; plaintext must never reach the store, logs or audit.
+- Encrypt the index and every changed secret before the single `PutProject` transaction; plaintext must never reach the store, logs or audit. An index/secret pair must be written together.
 - A decrypt failure sets `readyz` to `not_ready` with `key_mismatch`; it is a circuit breaker, not a per-request flag.
-- Whole-project rewrite on every field or secret change; caps are 64 KiB per value and 1 MiB per document/body. Project reads return secret/field names only; values require a secret reveal.
+- One field write rewrites one secret plus the small index; caps are 64 KiB per value and 1 MiB per index/secret/body. Project reads return names only; values require a secret reveal. `ReadProject` performs one leadership check per request.
 - Any Raft adapter must pass `storetest` unchanged and keep plaintext out of the log.

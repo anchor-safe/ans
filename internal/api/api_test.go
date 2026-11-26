@@ -620,12 +620,12 @@ func TestSchemaOneIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StoreID: %v", err)
 	}
-	legacy := model.Document{Schema: 1, Project: "legacy", Revision: 1}
-	rec, err := keys.Encrypt(storeID, "legacy", legacy)
+	legacy := model.Index{Schema: 2, Project: "legacy", Revision: 1, Secrets: map[string]model.SecretMeta{}}
+	rec, err := keys.EncryptIndex(storeID, "legacy", legacy)
 	if err != nil {
 		t.Fatalf("encrypt legacy: %v", err)
 	}
-	if err := st.PutProject(context.Background(), "legacy", rec, 0); err != nil {
+	if err := st.PutProject(context.Background(), "legacy", rec, 0, nil, nil); err != nil {
 		t.Fatalf("put legacy: %v", err)
 	}
 
@@ -657,5 +657,47 @@ func assertCode(t *testing.T, body []byte, want string) {
 	}
 	if envelope.Error.Code != want {
 		t.Fatalf("code = %q, want %q (body %s)", envelope.Error.Code, want, body)
+	}
+}
+
+func TestMissingSecretRecordFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := testKeyPath(t)
+	keys, err := crypto.LoadOrCreate(keyPath)
+	if err != nil {
+		t.Fatalf("load key: %v", err)
+	}
+	st, err := bbolt.Open(dir)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	storeID, err := st.StoreID(context.Background())
+	if err != nil {
+		t.Fatalf("StoreID: %v", err)
+	}
+	id, err := model.NewSecretID()
+	if err != nil {
+		t.Fatalf("NewSecretID: %v", err)
+	}
+	index := model.NewIndex("payments")
+	index.Secrets["database"] = model.SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+	rec, err := keys.EncryptIndex(storeID, "payments", index)
+	if err != nil {
+		t.Fatalf("EncryptIndex: %v", err)
+	}
+	if err := st.PutProject(context.Background(), "payments", rec, 0, nil, nil); err != nil {
+		t.Fatalf("PutProject: %v", err)
+	}
+
+	e := newEnvWith(t, st, keys)
+	resp, body := e.request(t, http.MethodGet, secretPath("payments", "database"), "", testToken)
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
+	}
+	assertCode(t, body, "corrupt")
+	if strings.Contains(string(body), "s3cr3t") {
+		t.Fatalf("error body leaks a value: %s", body)
 	}
 }
