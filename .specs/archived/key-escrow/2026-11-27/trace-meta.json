@@ -4,5 +4,7 @@
   "base_sha": "c80829bcc32096d0f07bc55c6f6c7dcf7c547ac8",
   "base_branch": "master",
   "base_source": "inferred",
-  "created_at": "2026-11-26T21:32:21Z"
+  "created_at": "2026-11-26T21:32:21Z",
+  "head_sha": "f147510cb4b1cf179f125e64154cdedee3a3950e",
+  "branch": "feature/key-escrow"
 }
