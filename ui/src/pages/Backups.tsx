@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, describeError, type BackupObject } from '../api'
 import { ErrorState } from '../components/States'
-import { CloudIcon, LockIcon } from '../components/icons'
+import { CloudIcon, KeyIcon, LockIcon } from '../components/icons'
 import { Badge, Button, Panel, PanelHeader } from '../components/ui'
 import { plural, relativeTime } from '../format'
 import { useApi } from '../hooks/useApi'
@@ -50,12 +50,18 @@ export default function Backups() {
   const status = useApi(() => api.backupStatus(), [])
   const enabled = status.data?.enabled === true
   const history = useApi(enabled ? () => api.backupList() : null, [enabled])
+  const escrow = useApi(() => api.keyEscrowStatus(), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [escrowBusy, setEscrowBusy] = useState(false)
+  const [escrowMessage, setEscrowMessage] = useState<string | null>(null)
+  const [escrowActionError, setEscrowActionError] = useState<string | null>(null)
 
   const running = status.data?.running === true
   const last = status.data?.last
+  const escrowRunning = escrow.data?.running === true
+  const escrowLast = escrow.data?.last
 
   useEffect(() => {
     if (!running) {
@@ -64,6 +70,14 @@ export default function Backups() {
     const timer = window.setInterval(() => status.reload(), 2000)
     return () => window.clearInterval(timer)
   }, [running, status.reload])
+
+  useEffect(() => {
+    if (!escrowRunning) {
+      return
+    }
+    const timer = window.setInterval(() => escrow.reload(), 2000)
+    return () => window.clearInterval(timer)
+  }, [escrowRunning, escrow.reload])
 
   async function run() {
     setBusy(true)
@@ -78,6 +92,21 @@ export default function Backups() {
       setActionError(describeError(reason).message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function runEscrow() {
+    setEscrowBusy(true)
+    setEscrowActionError(null)
+    setEscrowMessage(null)
+    try {
+      await api.keyEscrowRun()
+      setEscrowMessage('Key escrow started.')
+      escrow.reload()
+    } catch (reason) {
+      setEscrowActionError(describeError(reason).message)
+    } finally {
+      setEscrowBusy(false)
     }
   }
 
@@ -168,6 +197,102 @@ export default function Backups() {
           )}
         </Panel>
       )}
+
+      <Panel className="mt-4">
+        <PanelHeader
+          title="Key escrow"
+          description="Age-encrypted keyset in a separate bucket"
+          actions={
+            <div className="flex items-center gap-2">
+              <Badge tone={escrow.data?.enabled === true ? 'accent' : 'neutral'}>
+                {escrow.data?.enabled === true ? 'enabled' : 'not configured'}
+              </Badge>
+              <Button
+                size="sm"
+                variant="accent"
+                onClick={runEscrow}
+                disabled={escrow.data?.enabled !== true || escrowRunning || escrowBusy}
+              >
+                {escrowRunning || escrowBusy ? 'Escrowing…' : 'Escrow now'}
+              </Button>
+            </div>
+          }
+        />
+        {escrow.error !== null && (
+          <div className="p-4">
+            <ErrorState error={escrow.error} onRetry={escrow.reload} />
+          </div>
+        )}
+        {escrow.data === null && escrow.error === null && (
+          <p className="p-5 text-sm text-muted">Loading key escrow…</p>
+        )}
+        {escrow.data !== null && (
+          <div className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="min-w-0">
+              <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Age recipient</p>
+              <p className="mt-1 truncate font-mono text-xs text-ink" title={escrow.data.recipient}>
+                {escrow.data.recipient ?? 'not configured'}
+              </p>
+            </div>
+            <div>
+              <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Escrow prefix</p>
+              <p className="mt-1 truncate font-mono text-sm text-ink">{escrow.data.prefix ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Last escrow</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <Badge
+                  tone={
+                    escrowLast === undefined
+                      ? 'neutral'
+                      : escrowLast.ok
+                        ? 'accent'
+                        : 'danger'
+                  }
+                >
+                  {escrowLast === undefined
+                    ? 'never'
+                    : escrowLast.skipped
+                      ? 'current'
+                      : escrowLast.ok
+                        ? 'succeeded'
+                        : 'failed'}
+                </Badge>
+                {escrowLast !== undefined && <span className="text-2xs text-muted">{relativeTime(escrowLast.finished_at)}</span>}
+              </div>
+              {escrowLast?.error !== undefined && <p className="mt-1 break-words text-2xs text-danger">{escrowLast.error}</p>}
+            </div>
+            {escrowLast?.key_sha256 !== undefined && (
+              <div className="min-w-0 sm:col-span-2 xl:col-span-3">
+                <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Keyset fingerprint</p>
+                <p className="mt-1 break-all font-mono text-2xs text-muted" title={escrowLast.key_sha256}>
+                  {escrowLast.key_sha256}
+                </p>
+              </div>
+            )}
+            {escrow.data.enabled !== true && (
+              <p className="text-xs text-muted sm:col-span-2 xl:col-span-3">
+                Configure <span className="font-mono">key_escrow.*</span> and restart to enable age-encrypted escrow.
+              </p>
+            )}
+          </div>
+        )}
+        {escrowMessage !== null && (
+          <p role="status" className="border-t border-line px-5 py-2.5 text-xs text-accent-deep">
+            {escrowMessage}
+          </p>
+        )}
+        {escrowActionError !== null && (
+          <p role="alert" className="border-t border-line px-5 py-2.5 text-xs text-danger">
+            {escrowActionError}
+          </p>
+        )}
+        <p className="flex gap-2 border-t border-line px-5 py-3 text-2xs leading-relaxed text-muted">
+          <KeyIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          The age private identity is never stored here. Keep it in a separate secret manager or offline escrow; it is
+          required only for restore.
+        </p>
+      </Panel>
 
       <div className="mt-4 flex gap-2.5 rounded-card border border-warn/30 bg-warn-soft p-4 text-xs leading-relaxed text-warn">
         <LockIcon className="mt-0.5 h-4 w-4 shrink-0" />

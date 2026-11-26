@@ -179,6 +179,27 @@ export interface BackupObject {
   last_modified: string
 }
 
+export interface KeyEscrowRunStatus {
+  started_at: string
+  finished_at: string
+  ok: boolean
+  skipped?: boolean
+  error?: string
+  store_id?: string
+  object_key?: string
+  size?: number
+  sha256?: string
+  key_sha256?: string
+}
+
+export interface KeyEscrowStatus {
+  enabled: boolean
+  recipient?: string
+  prefix?: string
+  running: boolean
+  last?: KeyEscrowRunStatus
+}
+
 export const api = {
   me: (token?: string) => request<Me>('/v1/me', { token }),
 
@@ -231,4 +252,8 @@ export const api = {
   backupList: () => request<{ objects: BackupObject[] }>('/v1/backups').then((r) => r.objects ?? []),
 
   backupRun: () => request<{ started: boolean }>('/v1/backups/run', { method: 'POST' }),
+
+  keyEscrowStatus: () => request<KeyEscrowStatus>('/v1/key-escrow/status'),
+
+  keyEscrowRun: () => request<{ started: boolean }>('/v1/key-escrow/run', { method: 'POST' }),
 }

@@ -83,6 +83,49 @@ ans-backend restore \
 - With `--raft`, it writes an FSM `store.db`; start a fresh single-node with `--raft-single` and rebuild peers through the documented PVC/re-bootstrap procedure. This version does not automate three-node membership restore.
 - After restoring, start the backend, check `/readyz`, read one value, and run the drill again before replacing production.
 
+### Key escrow
+
+The keyset must be recoverable without living next to the data backup. The backend uploads an age-encrypted copy to a **separate bucket with separate credentials**; the age private identity is never loaded by the running server.
+
+```bash
+# Generate once; keep the identity offline/KMS-escrowed, publish only the recipient.
+age-keygen -o /tmp/ans-age.key
+age-keygen -y /tmp/ans-age.key
+
+ANS_KEY_ESCROW_ENABLED=true
+ANS_KEY_ESCROW_AGE_RECIPIENT=age1...
+ANS_KEY_ESCROW_S3_ENDPOINT=minio.example:9000
+ANS_KEY_ESCROW_S3_BUCKET=ans-key-escrow
+ANS_KEY_ESCROW_S3_PREFIX=escrow
+ANS_KEY_ESCROW_S3_REGION=us-east-1
+ANS_KEY_ESCROW_S3_PATH_STYLE=true
+ANS_KEY_ESCROW_S3_SECURE=true
+ANS_KEY_ESCROW_S3_SSE=AES256
+ANS_KEY_ESCROW_S3_ACCESS_KEY=...
+ANS_KEY_ESCROW_S3_SECRET_KEY=...
+```
+
+- The leader runs escrow after the store identity is ready; admins can press **Escrow now** on `/backups`.
+- The status shows the public recipient, last result and keyset fingerprint; it never shows the private identity.
+- A changed keyset is re-escrowed; v1 overwrites the stable `<store-id>/master.key.age` object. Key rotation is not implemented.
+- Identity loss makes escrow useless. Store it in a different system from the escrow bucket (password manager, KMS-escrowed secret, offline media).
+- Restore unlocks explicitly:
+
+```bash
+ans-backend restore \
+  --from s3://ans-backups/.../object.snapshot.json.gz \
+  --data-dir /srv/restore/data \
+  --key-escrow \
+  --age-identity-file /secure/ans-age.key \
+  --key-out /srv/restore/master.key \
+  --escrow-s3-endpoint minio.example:9000 \
+  --escrow-s3-bucket ans-key-escrow \
+  --escrow-s3-prefix escrow \
+  --s3-endpoint minio.example:9000
+```
+
+The unwrapped key is written with `0600` and must match the data manifest's `key_sha256`; a wrong identity, tampered object or existing `--key-out` is refused. Use `--raft` for a fresh single-node FSM restore, as above.
+
 ## Restore drill (required)
 
 Run this before every upgrade and at least quarterly. The automated version is `go test -race ./test/restore`.

@@ -17,6 +17,7 @@
 - `internal/authz` — scoped identities, project/secret roles and authorization decisions
 - `internal/audit` — JSON audit events and token fingerprinting
 - `internal/backup` — logical snapshot document, manifest, archive, S3 client, service and scheduler
+- `internal/keyescrow` — age-wrapped keyset escrow, manifest, service and restore unlock
 - `internal/restore` — offline backup verification and import into bbolt/Raft FSM
 - `internal/api` — chi router, auth, project/secret/field handlers, resolve, backups, error model
 - `internal/client` — typed HTTP client shared by the CLI and the filter
@@ -43,6 +44,7 @@
 - `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
 - `internal/api/router.go` — `Options`, `New`, route table
 - `internal/backup/document.go` — logical snapshot document and validation
+- `internal/keyescrow/age.go` — age wrap/unwrap and key fingerprints
 - `internal/restore/restore.go` — verify and import a backup into a fresh data directory
 - `internal/api/projects.go`, `internal/api/secrets.go` — project and secret lifecycle, filtered reads, atomic secret save
 - `internal/resolve/parse.go` — scanner, reference grammar, operations parsing
@@ -78,7 +80,7 @@
 ## Modules & Context
 
 - `internal/` — backend packages, data flow and contracts — see `internal/CONTEXT.md`
-- `internal/backup`, `internal/restore` — S3 snapshots, scheduler and offline restore — see `internal/CONTEXT.md`
+- `internal/backup`, `internal/keyescrow`, `internal/restore` — S3 snapshots, key escrow and offline restore — see `internal/CONTEXT.md`
 - `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
 - `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
 - `internal/store/raft` — replicated FSM, node and store adapter — see `internal/store/raft/CONTEXT.md`

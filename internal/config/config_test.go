@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"filippo.io/age"
 )
 
 func load(t *testing.T, args map[string]string) (Config, error) {
@@ -288,6 +290,132 @@ func TestBackupRedaction(t *testing.T) {
 	empty := (Config{}).Redacted()
 	if empty["backup.access_key"] != "unset" || empty["backup.secret_key"] != "unset" {
 		t.Fatalf("empty backup summary = %+v", empty)
+	}
+}
+
+func testRecipient(t *testing.T) string {
+	t.Helper()
+	identity, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatalf("GenerateX25519Identity: %v", err)
+	}
+	return identity.Recipient().String()
+}
+
+func TestKeyEscrowDefaults(t *testing.T) {
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.KeyEscrow.Enabled || !cfg.KeyEscrow.PathStyle || !cfg.KeyEscrow.Secure {
+		t.Fatalf("key escrow defaults = %+v", cfg.KeyEscrow)
+	}
+	if cfg.KeyEscrow.Region != "us-east-1" || cfg.KeyEscrow.Prefix != "ans-key-escrow" || cfg.KeyEscrow.SSE != "AES256" {
+		t.Fatalf("key escrow defaults = %+v", cfg.KeyEscrow)
+	}
+}
+
+func TestKeyEscrowEnvironment(t *testing.T) {
+	recipient := testRecipient(t)
+	t.Setenv("ANS_KEY_ESCROW_ENABLED", "true")
+	t.Setenv("ANS_KEY_ESCROW_AGE_RECIPIENT", recipient)
+	t.Setenv("ANS_KEY_ESCROW_S3_ENDPOINT", "minio:9000")
+	t.Setenv("ANS_KEY_ESCROW_S3_BUCKET", "ans-key-escrow")
+	t.Setenv("ANS_KEY_ESCROW_S3_PREFIX", "escrow")
+	t.Setenv("ANS_KEY_ESCROW_S3_SECURE", "false")
+	t.Setenv("ANS_KEY_ESCROW_S3_SSE", "none")
+	t.Setenv("ANS_KEY_ESCROW_S3_ACCESS_KEY", "escrow-access")
+	t.Setenv("ANS_KEY_ESCROW_S3_SECRET_KEY", "escrow-secret")
+
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.KeyEscrow.Enabled || cfg.KeyEscrow.Recipient != recipient || cfg.KeyEscrow.Bucket != "ans-key-escrow" {
+		t.Fatalf("key escrow = %+v", cfg.KeyEscrow)
+	}
+	if cfg.KeyEscrow.Secure || cfg.KeyEscrow.SSE != "none" {
+		t.Fatalf("key escrow = %+v", cfg.KeyEscrow)
+	}
+	if cfg.KeyEscrow.AccessKey != "escrow-access" || cfg.KeyEscrow.SecretKey != "escrow-secret" {
+		t.Fatal("escrow credentials were not read from the environment")
+	}
+}
+
+func TestKeyEscrowValidation(t *testing.T) {
+	base := Config{
+		Listen:  ":8080",
+		DataDir: "/data",
+		KeyFile: "/keys/master.key",
+		Token:   "0123456789abcdef",
+		KeyEscrow: KeyEscrowConfig{
+			Enabled:   true,
+			Recipient: testRecipient(t),
+			Endpoint:  "minio:9000",
+			Bucket:    "ans-key-escrow",
+			Prefix:    "escrow",
+			PathStyle: true,
+			SSE:       "AES256",
+			AccessKey: "access",
+			SecretKey: "secret",
+		},
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("valid escrow config rejected: %v", err)
+	}
+	cases := []struct {
+		name   string
+		mutate func(*KeyEscrowConfig)
+	}{
+		{"recipient", func(k *KeyEscrowConfig) { k.Recipient = "" }},
+		{"bad recipient", func(k *KeyEscrowConfig) { k.Recipient = "not-an-age-key" }},
+		{"endpoint", func(k *KeyEscrowConfig) { k.Endpoint = "" }},
+		{"scheme", func(k *KeyEscrowConfig) { k.Endpoint = "https://minio:9000" }},
+		{"bucket", func(k *KeyEscrowConfig) { k.Bucket = "" }},
+		{"credentials", func(k *KeyEscrowConfig) { k.SecretKey = "" }},
+		{"prefix", func(k *KeyEscrowConfig) { k.Prefix = "/escrow/" }},
+		{"sse", func(k *KeyEscrowConfig) { k.SSE = "zip" }},
+		{"kms", func(k *KeyEscrowConfig) { k.SSE = "aws:kms" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := base
+			cfg.KeyEscrow = base.KeyEscrow
+			tc.mutate(&cfg.KeyEscrow)
+			if err := cfg.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+
+	sameBucket := base
+	sameBucket.Backup = BackupConfig{
+		Enabled:   true,
+		Endpoint:  "minio:9000",
+		Bucket:    "ans-key-escrow",
+		Prefix:    "backups",
+		PathStyle: true,
+		SSE:       "AES256",
+		Schedule:  "0 2 * * *",
+		Timeout:   time.Minute,
+		AccessKey: "a",
+		SecretKey: "s",
+	}
+	if err := sameBucket.Validate(); err == nil {
+		t.Fatal("escrow and data backups must use different buckets")
+	}
+}
+
+func TestKeyEscrowRedaction(t *testing.T) {
+	cfg := Config{KeyEscrow: KeyEscrowConfig{AccessKey: "escrow-access", SecretKey: "escrow-secret", Recipient: "age1public"}}
+	summary := cfg.Redacted()
+	if summary["key_escrow.access_key"] != "set" || summary["key_escrow.secret_key"] != "set" {
+		t.Fatalf("summary = %+v", summary)
+	}
+	for key, value := range summary {
+		if value == "escrow-access" || value == "escrow-secret" {
+			t.Fatalf("redaction leaked %s", key)
+		}
 	}
 }
 

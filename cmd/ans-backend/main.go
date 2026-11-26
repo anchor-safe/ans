@@ -29,6 +29,7 @@ import (
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/config"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/keyescrow"
 	"github.com/anchor-safe/ans/internal/restore"
 	"github.com/anchor-safe/ans/internal/store"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
@@ -56,6 +57,9 @@ func runRestore(args []string) error {
 	manifest := fs.String("manifest", "", "manifest path (optional for standard object names)")
 	dataDir := fs.String("data-dir", "", "fresh data directory")
 	keyFile := fs.String("key-file", "", "keyset file used to fingerprint the backup")
+	useEscrow := fs.Bool("key-escrow", false, "fetch and unwrap the keyset from key escrow")
+	ageIdentity := fs.String("age-identity-file", "", "private age identity for escrow unwrap")
+	keyOut := fs.String("key-out", "", "new 0600 keyset file to write when using escrow")
 	raftMode := fs.Bool("raft", false, "write a Raft FSM store.db for a fresh single-node bootstrap")
 	endpoint := fs.String("s3-endpoint", "", "S3-compatible endpoint as host[:port]")
 	region := fs.String("s3-region", "us-east-1", "S3 region")
@@ -63,18 +67,56 @@ func runRestore(args []string) error {
 	pathStyle := fs.Bool("s3-path-style", true, "use path-style S3 addressing")
 	caFile := fs.String("s3-ca-file", "", "custom CA bundle for the S3 endpoint")
 	insecureSkipVerify := fs.Bool("s3-insecure-skip-verify", false, "skip S3 TLS certificate verification (unsafe)")
+	escrowEndpoint := fs.String("escrow-s3-endpoint", "", "escrow S3-compatible endpoint as host[:port]")
+	escrowBucket := fs.String("escrow-s3-bucket", "", "escrow bucket")
+	escrowPrefix := fs.String("escrow-s3-prefix", "ans-key-escrow", "escrow object key prefix")
+	escrowRegion := fs.String("escrow-s3-region", "us-east-1", "escrow S3 region")
+	escrowSecure := fs.Bool("escrow-s3-secure", true, "use TLS for the escrow endpoint")
+	escrowPathStyle := fs.Bool("escrow-s3-path-style", true, "use path-style escrow S3 addressing")
+	escrowCA := fs.String("escrow-s3-ca-file", "", "custom CA bundle for the escrow endpoint")
+	escrowInsecure := fs.Bool("escrow-s3-insecure-skip-verify", false, "skip escrow TLS verification (unsafe)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *from == "" || *dataDir == "" || *keyFile == "" {
-		return errors.New("--from, --data-dir and --key-file are required")
+	if *from == "" || *dataDir == "" {
+		return errors.New("--from and --data-dir are required")
+	}
+	if !*useEscrow && *keyFile == "" {
+		return errors.New("--key-file or --key-escrow is required")
+	}
+	var escrowOptions *keyescrow.FetchOptions
+	if *useEscrow {
+		if *ageIdentity == "" || *keyOut == "" || *escrowEndpoint == "" || *escrowBucket == "" {
+			return errors.New("--key-escrow requires --age-identity-file, --key-out, --escrow-s3-endpoint and --escrow-s3-bucket")
+		}
+		client, err := backup.NewS3(backup.S3Options{
+			Endpoint:           *escrowEndpoint,
+			Bucket:             *escrowBucket,
+			Region:             *escrowRegion,
+			AccessKey:          strings.TrimSpace(os.Getenv("ANS_KEY_ESCROW_S3_ACCESS_KEY")),
+			SecretKey:          strings.TrimSpace(os.Getenv("ANS_KEY_ESCROW_S3_SECRET_KEY")),
+			Secure:             *escrowSecure,
+			PathStyle:          *escrowPathStyle,
+			CAFile:             *escrowCA,
+			InsecureSkipVerify: *escrowInsecure,
+		})
+		if err != nil {
+			return err
+		}
+		escrowOptions = &keyescrow.FetchOptions{
+			Objects:      client,
+			Prefix:       *escrowPrefix,
+			IdentityPath: *ageIdentity,
+			KeyOut:       *keyOut,
+		}
 	}
 	result, err := restore.Run(context.Background(), restore.Options{
-		From:     *from,
-		Manifest: *manifest,
-		DataDir:  *dataDir,
-		KeyFile:  *keyFile,
-		Raft:     *raftMode,
+		From:      *from,
+		Manifest:  *manifest,
+		DataDir:   *dataDir,
+		KeyFile:   *keyFile,
+		KeyEscrow: escrowOptions,
+		Raft:      *raftMode,
 		S3: backup.S3Options{
 			Endpoint:           *endpoint,
 			Region:             *region,
@@ -210,6 +252,40 @@ func run() error {
 		defer scheduler.Stop()
 	}
 
+	var keyEscrowObjects backup.ObjectStore
+	if cfg.KeyEscrow.Enabled {
+		keyEscrowObjects, err = backup.NewS3(backup.S3Options{
+			Endpoint:           cfg.KeyEscrow.Endpoint,
+			Bucket:             cfg.KeyEscrow.Bucket,
+			Region:             cfg.KeyEscrow.Region,
+			AccessKey:          cfg.KeyEscrow.AccessKey,
+			SecretKey:          cfg.KeyEscrow.SecretKey,
+			Secure:             cfg.KeyEscrow.Secure,
+			PathStyle:          cfg.KeyEscrow.PathStyle,
+			CAFile:             cfg.KeyEscrow.CAFile,
+			InsecureSkipVerify: cfg.KeyEscrow.InsecureSkipVerify,
+			SSE:                cfg.KeyEscrow.SSE,
+			KMSKey:             cfg.KeyEscrow.KMSKey,
+		})
+		if err != nil {
+			return fmt.Errorf("configure key escrow: %w", err)
+		}
+	}
+	keyEscrowService := keyescrow.NewService(keyescrow.ServiceOptions{
+		Enabled:   cfg.KeyEscrow.Enabled,
+		Objects:   keyEscrowObjects,
+		KeyFile:   cfg.KeyFile,
+		Recipient: cfg.KeyEscrow.Recipient,
+		Prefix:    cfg.KeyEscrow.Prefix,
+		StoreID:   backendStore.StoreID,
+		Logger:    logger,
+	})
+	if cfg.KeyEscrow.Enabled {
+		if err := keyEscrowService.Start(context.Background()); err != nil {
+			logger.Warn("key escrow startup run was not started", "error", err)
+		}
+	}
+
 	uiHandler, uiErr := ui.New()
 	if uiErr != nil {
 		logger.Error("ui assets are unavailable; serving the API only", "error", uiErr)
@@ -226,6 +302,7 @@ func run() error {
 		Cluster:    cluster,
 		UI:         uiHandler,
 		Backup:     backupService,
+		KeyEscrow:  keyEscrowService,
 	})
 	if err != nil {
 		return err
