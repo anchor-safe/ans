@@ -29,6 +29,7 @@ import (
 	"github.com/anchor-safe/ans/internal/store"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
 	raftstore "github.com/anchor-safe/ans/internal/store/raft"
+	"github.com/anchor-safe/ans/ui"
 )
 
 func main() {
@@ -101,6 +102,11 @@ func run() error {
 	}
 	defer backendStore.Close()
 
+	uiHandler, uiErr := ui.New()
+	if uiErr != nil {
+		logger.Error("ui assets are unavailable; serving the API only", "error", uiErr)
+	}
+
 	server, err := api.New(api.Options{
 		Store:      backendStore,
 		Keys:       keyRing,
@@ -110,6 +116,7 @@ func run() error {
 		Logger:     logger,
 		Leader:     leader,
 		Cluster:    cluster,
+		UI:         uiHandler,
 	})
 	if err != nil {
 		return err

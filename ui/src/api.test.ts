@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, api, describeError, request, setUnauthorizedHandler } from './api'
+import { clearToken, setToken } from './auth'
+
+function respond(status: number, body?: unknown): void {
+  const payload = body === undefined ? null : JSON.stringify(body)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(payload, {
+        status,
+        headers: payload === null ? {} : { 'Content-Type': 'application/json' },
+      }),
+    ),
+  )
+}
+
+describe('api client', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setUnauthorizedHandler(null)
+  })
+
+  it('sends the bearer token', async () => {
+    setToken('ans_abc')
+    respond(200, { projects: [] })
+    await api.projects()
+    const call = vi.mocked(fetch).mock.calls[0]
+    const headers = new Headers(call[1]?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer ans_abc')
+  })
+
+  it('decodes the api error body', async () => {
+    respond(403, { error: { code: 'forbidden', message: 'no binding', details: { project: 'payments' } } })
+    await expect(api.projects()).rejects.toMatchObject({
+      status: 403,
+      code: 'forbidden',
+      message: 'no binding',
+      details: { project: 'payments' },
+    })
+  })
+
+  it('clears the token and calls the handler on 401', async () => {
+    setToken('ans_dead')
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    respond(401, { error: { code: 'unauthenticated' } })
+    await expect(api.projects()).rejects.toBeInstanceOf(ApiError)
+    expect(getStoredToken()).toBe('')
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not clear the session token when validating a login token', async () => {
+    setToken('ans_current')
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    respond(401, { error: { code: 'unauthenticated' } })
+    await expect(api.me('ans_wrong')).rejects.toBeInstanceOf(ApiError)
+    expect(getStoredToken()).toBe('ans_current')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('treats 204 as an empty result', async () => {
+    respond(204)
+    await expect(request<void>('/v1/x', { method: 'DELETE' })).resolves.toBeUndefined()
+  })
+
+  it('maps status codes to an action', () => {
+    expect(describeError(new ApiError(401, 'unauthenticated')).action).toBe('Sign in again.')
+    expect(describeError(new ApiError(403, 'forbidden')).action).toContain('administrator')
+    expect(describeError(new ApiError(404, 'not_found')).action).toContain('Refresh')
+    expect(describeError(new ApiError(413, 'too_large')).action).toContain('smaller')
+    expect(describeError(new ApiError(503, 'not_ready')).action).toContain('Retry')
+    expect(describeError(new Error('boom')).code).toBe('network')
+  })
+})
+
+function getStoredToken(): string {
+  return sessionStorage.getItem('ans.token') ?? ''
+}
+
+describe('logout', () => {
+  it('removes the token', () => {
+    setToken('ans_abc')
+    clearToken()
+    expect(sessionStorage.getItem('ans.token')).toBeNull()
+  })
+})

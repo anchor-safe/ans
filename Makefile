@@ -1,9 +1,12 @@
 GO ?= go
 
-.PHONY: build test test-race lint vet verify dev helm-lint test-e2e-kind test-raft test-authz e2e-raft clean
+.PHONY: build build-embedded test test-race lint vet verify dev helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz e2e-raft clean
 
 build:
 	$(GO) build ./...
+
+build-embedded: ui
+	$(GO) build -tags ui ./...
 
 test:
 	$(GO) test ./internal/...
@@ -20,6 +23,21 @@ verify: vet test-race
 
 helm-lint:
 	helm lint deploy/helm
+
+ui:
+	cd ui && npm ci && npm run build
+
+ui-check:
+	cd ui && npm ci && npm run build && npm run test
+
+ui-dev:
+	cd ui && npm run dev
+
+test-ui:
+	cd ui && npm ci && npm run test
+
+test-embedded: ui
+	$(GO) test -tags ui ./ui/ ./internal/api/
 
 test-e2e-kind:
 	test/e2e-kind/run.sh

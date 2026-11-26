@@ -1,0 +1,10 @@
+.git
+.gitignore
+.speckeep
+.specs
+.opencode
+ui/node_modules
+ui/dist
+data
+devkeys
+bin

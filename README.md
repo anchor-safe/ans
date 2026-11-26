@@ -87,6 +87,18 @@ ans --token "$ROOT" token revoke <id>
 
 `viewer` can list, reveal and resolve bound projects; `editor` can also write and delete; admins manage identities. A project without a binding is invisible. See [docs/auth.md](docs/auth.md).
 
+## Web UI
+
+The backend also serves a browser interface at `/`. Sign in by pasting a scoped token; the UI lists only the projects that token can access, reveals fields on demand, and lets editors add, replace and delete values. Admins get an Access screen to issue and revoke identities, with each new token shown once.
+
+```bash
+make build-embedded  # build ui/dist and embed it (-tags ui)
+make ui-dev          # Vite dev server on :5173, proxying /v1 to :8080
+make ui-check        # rebuild ui/dist and run the UI tests
+```
+
+`ui/dist` is generated and ignored by git. The embedded interface requires the `ui` build tag, which `make build-embedded` and the Docker image set; a plain `go build` produces an API-only binary. There is no CDN or external origin. The token is kept in `sessionStorage` for the tab session only, and secret values are never written to browser storage. See [docs/ui.md](docs/ui.md) for the security model, development workflow and the manual browser checklist.
+
 ## Security notes
 
 - **Losing the key loses the data.** Back up `devkeys/master.key` separately from `data/store.db`; either alone is useless, both together are the secret store.

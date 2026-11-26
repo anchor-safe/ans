@@ -20,6 +20,7 @@
 - `internal/resolve` — reference grammar, operations, YAML validation, annotation scope, batch resolution
 - `internal/generate` — source detection and rendering (Helm, Kustomize, plain YAML)
 - `deploy/helm` — chart: backend, PVCs, token Secret, CMP ConfigMap, repo-server patch
+- `ui/` — React SPA source, committed Vite build output and the embedded HTTP handler
 - `deploy/backend` — backend image (API, Raft node, FSM)
 - `deploy/plugin` — CMP definition and the plugin image (ans + helm + kustomize)
 - `test/leak` — proof that plaintext never reaches disk, logs or audit
@@ -45,6 +46,8 @@
 - `internal/client/client.go` — `PutField`, `GetField`, `DeleteField`, `ListProjects`, `GetProject`, `Resolve`
 - `cmd/ans/config.go` — CLI configuration precedence
 - `cmd/ans/resolve.go`, `cmd/ans/generate.go` — filter subcommands
+- `ui/handler.go` — SPA handler: embed, route fallback, CSP and cache headers
+- `ui/src/main.tsx` — SPA entry point
 - `deploy/plugin/plugin.yaml` — CMP definition
 - `deploy/helm/templates/repo-server-patch.yaml` — sidecar patch rendered as a ConfigMap
 
@@ -59,6 +62,7 @@
 - Source detection or renderer invocation — `internal/generate`
 - CLI behavior and configuration — `cmd/ans` and `internal/client`
 - Argo packaging, CMP config or sidecar patch — `deploy/plugin`, `deploy/helm`
+- UI screens, routing or styling — `ui/src`; UI serving and headers — `ui/handler.go`
 - Container images — `deploy/backend`, `deploy/plugin`
 - Audit event schema — `internal/audit`
 
@@ -68,6 +72,7 @@
 - `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
 - `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
 - `internal/store/raft` — replicated FSM, node and store adapter — see `internal/store/raft/CONTEXT.md`
+- `ui` — embedded React SPA, token session, roles and serving — see `ui/CONTEXT.md`
 - `internal/resolve`, `internal/generate`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
 
 ## Excluded
