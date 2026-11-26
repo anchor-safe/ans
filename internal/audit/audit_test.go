@@ -68,3 +68,21 @@ func TestDigest(t *testing.T) {
 		t.Fatal("different input must digest differently")
 	}
 }
+
+func TestEmitIncludesCallerIdentity(t *testing.T) {
+	var buf bytes.Buffer
+	logger := New(&buf)
+	if err := logger.Emit(Event{Op: "reveal", Caller: "alice", CallerID: "id-1", Decision: "allow"}); err != nil {
+		t.Fatalf("Emit: %v", err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if raw["caller"] != "alice" || raw["caller_id"] != "id-1" {
+		t.Fatalf("event = %v", raw)
+	}
+	if _, ok := raw["value"]; ok {
+		t.Fatal("audit event carries a value")
+	}
+}

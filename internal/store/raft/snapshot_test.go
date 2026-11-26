@@ -40,7 +40,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(sink.Bytes(), &doc); err != nil {
 		t.Fatalf("decode snapshot: %v", err)
 	}
-	if doc.Schema != schemaVersion || doc.Meta.StoreID != "store-1" {
+	if doc.Schema != snapshotSchema || doc.Meta.StoreID != "store-1" {
 		t.Fatalf("snapshot doc = %+v", doc)
 	}
 

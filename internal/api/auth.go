@@ -3,11 +3,16 @@ package api
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/anchor-safe/ans/internal/authz"
 )
 
-// authenticate enforces the shared bearer token with a constant-time compare.
+var errUnauthenticated = errors.New("unauthenticated")
+
+// authenticate resolves the caller to the root principal or a replicated identity.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
@@ -17,13 +22,42 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			return
 		}
 		token := strings.TrimSpace(strings.TrimPrefix(header, prefix))
-		if subtle.ConstantTimeCompare([]byte(token), s.token) != 1 {
+		if token == "" {
 			unauthorized(w)
 			return
 		}
-		ctx := context.WithValue(r.Context(), contextCaller, s.caller)
+
+		principal, err := s.resolvePrincipal(r.Context(), token)
+		switch {
+		case errors.Is(err, errUnauthenticated):
+			unauthorized(w)
+			return
+		case err != nil:
+			s.logger.Error("identity lookup failed", "error", err)
+			writeError(w, http.StatusServiceUnavailable, codeNotReady, "identity state is unavailable; retry", nil)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), contextPrincipal, principal)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (s *Server) resolvePrincipal(ctx context.Context, token string) (authz.Principal, error) {
+	if subtle.ConstantTimeCompare([]byte(token), []byte(s.rootToken)) == 1 {
+		return authz.RootPrincipal(), nil
+	}
+	if s.identities == nil {
+		return authz.Principal{}, errUnauthenticated
+	}
+	identity, err := s.identities.GetIdentityByHash(ctx, authz.HashToken(token))
+	if errors.Is(err, authz.ErrNotFound) {
+		return authz.Principal{}, errUnauthenticated
+	}
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	return authz.Principal{Identity: identity}, nil
 }
 
 // requireKey refuses value operations while no key is loaded.

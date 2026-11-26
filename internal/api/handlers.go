@@ -106,6 +106,9 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	if !requireNames(w, project, field) {
 		return
 	}
+	if !s.requireEdit(w, r, "put", project) {
+		return
+	}
 
 	var req putRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -175,6 +178,9 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 	if !requireNames(w, project, field) {
 		return
 	}
+	if !s.requireView(w, r, "reveal", project) {
+		return
+	}
 
 	ctx := r.Context()
 	storeID, err := s.store.StoreID(ctx)
@@ -220,6 +226,9 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	project := chi.URLParam(r, "project")
 	field := chi.URLParam(r, "field")
 	if !requireNames(w, project, field) {
+		return
+	}
+	if !s.requireEdit(w, r, "delete", project) {
 		return
 	}
 
@@ -284,8 +293,12 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	principal := principalFrom(r.Context())
 	out := make([]projectSummary, 0, len(metas))
 	for _, meta := range metas {
+		if !principal.CanView(meta.Name) {
+			continue
+		}
 		out = append(out, projectSummary{Name: meta.Name, Revision: meta.Revision})
 	}
 	s.emit(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()})
@@ -296,6 +309,9 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
 	if !requireNames(w, project, "") {
+		return
+	}
+	if !s.requireView(w, r, "reveal_project", project) {
 		return
 	}
 
@@ -368,6 +384,25 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 			seen[key] = ref
 			order = append(order, key)
 		}
+	}
+
+	principal := principalFrom(r.Context())
+	var forbidden []string
+	for _, key := range order {
+		if !principal.CanView(seen[key].Project) {
+			forbidden = append(forbidden, key)
+		}
+	}
+	if len(forbidden) > 0 {
+		sort.Strings(forbidden)
+		s.emit(r.Context(), audit.Event{
+			Op:         "resolve",
+			Fields:     order,
+			Decision:   "deny",
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		writeError(w, http.StatusForbidden, codeForbidden, "access to one or more references is denied", map[string]any{"forbidden": forbidden})
+		return
 	}
 
 	ctx := r.Context()
@@ -455,8 +490,12 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 
 func (s *Server) emit(ctx context.Context, event audit.Event) {
 	event.RequestID = requestIDFrom(ctx)
+	principal := principalFrom(ctx)
 	if event.Caller == "" {
-		event.Caller = callerFrom(ctx)
+		event.Caller = principal.Name
+	}
+	if event.CallerID == "" {
+		event.CallerID = principal.ID
 	}
 	if err := s.audit.Emit(event); err != nil {
 		s.logger.Error("audit emit failed", "error", err)

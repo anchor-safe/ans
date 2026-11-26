@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "slug": "authz",
+  "base_sha": "3a1132a62a0d2e0a3f1e0265b97c6f67479e8ede",
+  "head_sha": "01818a2c7d7fb25392199ed9ebf9e571ee257bdf",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T11:32:08Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "01818a2c7d7fb25392199ed9ebf9e571ee257bdf",
+      "subject": "chore: drop the superseded web-ui draft"
+    },
+    {
+      "sha": "c54932db8b338a82a5e28490e7da22b023237b82",
+      "subject": "feat(authz): scoped token authorization"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/constitution.summary.md",
+      "status": "M",
+      "additions": 15,
+      "deletions": 15,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "CONSTITUTION.md",
+      "status": "M",
+      "additions": 10,
+      "deletions": 5,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 13,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 17,
+      "deletions": 11,
+      "tasks": [
+        "T3.3"
+      ],
+      "anchors": [
+        "run"
+      ]
+    },
+    {
+      "path": "cmd/ans/main.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/token.go",
+      "status": "A",
+      "additions": 119,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "newTokenCreateCommand"
+      ]
+    },
+    {
+      "path": "cmd/ans/token_test.go",
+      "status": "A",
+      "additions": 95,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "TestTokenCreate"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "A",
+      "additions": 71,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit_identity_test.go",
+      "status": "A",
+      "additions": 48,
+      "tasks": [
+        "T2.5"
+      ],
+      "anchors": [
+        "TestAuditAttributesAllowedRequests"
+      ]
+    },
+    {
+      "path": "internal/api/auth.go",
+      "status": "M",
+      "additions": 37,
+      "deletions": 3,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "authenticate"
+      ]
+    },
+    {
+      "path": "internal/api/auth_test.go",
+      "status": "A",
+      "additions": 174,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "TestAuthenticationResolvesRootAndScoped"
+      ]
+    },
+    {
+      "path": "internal/api/authorize.go",
+      "status": "A",
+      "additions": 42,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "requireView"
+      ]
+    },
+    {
+      "path": "internal/api/authorize_test.go",
+      "status": "A",
+      "additions": 135,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestViewerScope"
+      ]
+    },
+    {
+      "path": "internal/api/errors.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 40,
+      "deletions": 1,
+      "tasks": [
+        "T2.2",
+        "T2.3",
+        "T2.5"
+      ],
+      "anchors": [
+        "resolve"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "A",
+      "additions": 187,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "createIdentity"
+      ]
+    },
+    {
+      "path": "internal/api/identities_test.go",
+      "status": "A",
+      "additions": 83,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "TestIdentityCRUD"
+      ]
+    },
+    {
+      "path": "internal/api/matrix_test.go",
+      "status": "A",
+      "additions": 69,
+      "tasks": [
+        "T4.2"
+      ],
+      "anchors": [
+        "TestEndpointRoleMatrix"
+      ]
+    },
+    {
+      "path": "internal/api/me.go",
+      "status": "A",
+      "additions": 28,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/middleware.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/resolve_auth_test.go",
+      "status": "A",
+      "additions": 65,
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "TestResolveAuthorizationAllOrNothing"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 17,
+      "deletions": 9,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/audit/audit.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.5"
+      ],
+      "anchors": [
+        "Event"
+      ]
+    },
+    {
+      "path": "internal/audit/audit_test.go",
+      "status": "M",
+      "additions": 18,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/authz/authz.go",
+      "status": "A",
+      "additions": 143,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "RootPrincipal"
+      ]
+    },
+    {
+      "path": "internal/authz/authz_test.go",
+      "status": "A",
+      "additions": 120,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestPrincipalDecisions"
+      ]
+    },
+    {
+      "path": "internal/authz/authztest/storetest.go",
+      "status": "A",
+      "additions": 233,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "Run"
+      ]
+    },
+    {
+      "path": "internal/authz/authztest/storetest_test.go",
+      "status": "A",
+      "additions": 11,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestMemoryStoreContract"
+      ]
+    },
+    {
+      "path": "internal/authz/store.go",
+      "status": "A",
+      "additions": 22,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/client/identity.go",
+      "status": "A",
+      "additions": 76,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "CreateIdentity"
+      ]
+    },
+    {
+      "path": "internal/client/identity_test.go",
+      "status": "A",
+      "additions": 99,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "TestIdentityClient"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity.go",
+      "status": "A",
+      "additions": 157,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "PutIdentity"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity_test.go",
+      "status": "A",
+      "additions": 49,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestIdentityStoreContract"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 27,
+      "deletions": 10,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity.go",
+      "status": "A",
+      "additions": 165,
+      "tasks": [
+        "T1.4"
+      ],
+      "anchors": [
+        "applyPutIdentity"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_failover_test.go",
+      "status": "A",
+      "additions": 66,
+      "tasks": [
+        "T4.2"
+      ],
+      "anchors": [
+        "TestIdentitySurvivesFailover"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_store_test.go",
+      "status": "A",
+      "additions": 43,
+      "tasks": [
+        "T1.5"
+      ],
+      "anchors": [
+        "TestRaftIdentityStoreContract"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_test.go",
+      "status": "A",
+      "additions": 130,
+      "tasks": [
+        "T1.4"
+      ],
+      "anchors": [
+        "TestSnapshotCarriesIdentities"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 44,
+      "deletions": 6,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 51,
+      "tasks": [
+        "T1.5"
+      ],
+      "anchors": [
+        "PutIdentity"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/authz/contracts/auth.md",
+    ".specs/active/authz/data-model.md",
+    ".specs/active/authz/plan.md",
+    ".specs/active/authz/spec.md",
+    ".specs/active/authz/tasks.md",
+    ".specs/active/authz/trace-meta.json"
+  ]
+}
