@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"testing"
+
+	"github.com/anchor-safe/ans/internal/backup"
 )
 
 type bufferSink struct {
@@ -36,11 +38,11 @@ func TestSnapshotRoundTrip(t *testing.T) {
 		t.Fatal("sink was cancelled")
 	}
 
-	var doc snapshotDoc
+	var doc backup.Document
 	if err := json.Unmarshal(sink.Bytes(), &doc); err != nil {
 		t.Fatalf("decode snapshot: %v", err)
 	}
-	if doc.Schema != snapshotSchema || doc.Meta.StoreID != "store-1" {
+	if doc.Schema != backup.Schema || doc.Meta.StoreID != "store-1" {
 		t.Fatalf("snapshot doc = %+v", doc)
 	}
 
@@ -75,7 +77,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 
 func TestRestoreRejectsUnknownSchema(t *testing.T) {
 	target := newTestFSM(t)
-	raw, err := json.Marshal(snapshotDoc{Schema: 99})
+	raw, err := json.Marshal(backup.Document{Schema: 99})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

@@ -91,6 +91,28 @@ describe('api client', () => {
     })
   })
 
+  it('starts a backup with a POST', async () => {
+    respond(202, { started: true })
+    await expect(api.backupRun()).resolves.toEqual({ started: true })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/backups/run')
+    expect(call[1]?.method).toBe('POST')
+  })
+
+  it('decodes backup status and history', async () => {
+    respond(200, {
+      enabled: true,
+      bucket: 'ans-backups',
+      prefix: 'dev',
+      schedule: '0 2 * * *',
+      running: false,
+      last: { started_at: '2026-11-27T02:00:00Z', finished_at: '2026-11-27T02:00:01Z', ok: true },
+    })
+    await expect(api.backupStatus()).resolves.toMatchObject({ enabled: true, bucket: 'ans-backups' })
+    respond(200, { objects: [{ key: 'dev/a.manifest.json', size: 100, last_modified: '2026-11-27T02:00:01Z' }] })
+    await expect(api.backupList()).resolves.toHaveLength(1)
+  })
+
   it('sends the secret revision on save', async () => {
     respond(200, { project_revision: 4, secret_revision: 3 })
     await api.putSecret('payments', 'main', 2, { user: 'app', pass: 'one' })

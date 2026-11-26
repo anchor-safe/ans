@@ -1,0 +1,89 @@
+package backup
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func testManifest(t *testing.T, archive *Archive, keyFile string) Manifest {
+	t.Helper()
+	fingerprint, err := KeyFingerprint(keyFile)
+	if err != nil {
+		t.Fatalf("KeyFingerprint: %v", err)
+	}
+	return Manifest{
+		FormatVersion: FormatVersion,
+		SchemaVersion: Schema,
+		AppVersion:    "test",
+		CreatedAt:     time.Unix(1, 0).UTC(),
+		ClusterID:     "cluster-1",
+		StoreID:       "store-1",
+		ObjectKey:     "prefix/object.snapshot.json.gz",
+		Size:          archive.Size,
+		SHA256:        archive.SHA256,
+		Compression:   Compression,
+		SSE:           "AES256",
+		KeySHA256:     fingerprint,
+		AppliedIndex:  42,
+	}
+}
+
+func TestVerifyArchive(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "master.key")
+	if err := os.WriteFile(keyPath, []byte("keyset"), 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+	archive, err := WriteDocument(dir, validDocument())
+	if err != nil {
+		t.Fatalf("WriteDocument: %v", err)
+	}
+	manifest := testManifest(t, archive, keyPath)
+	doc, err := Verify(manifest, archive.Path, keyPath)
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	if doc.Meta.StoreID != "store-1" {
+		t.Fatalf("doc = %+v", doc)
+	}
+
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	manifestPath := filepath.Join(dir, "object.manifest.json")
+	if err := os.WriteFile(manifestPath, raw, 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if _, err := ReadManifest(manifestPath); err != nil {
+		t.Fatalf("ReadManifest: %v", err)
+	}
+
+	bad := manifest
+	bad.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+	if _, err := Verify(bad, archive.Path, keyPath); err == nil {
+		t.Fatal("checksum mismatch must fail")
+	}
+	bad = manifest
+	bad.Size++
+	if _, err := Verify(bad, archive.Path, keyPath); err == nil {
+		t.Fatal("size mismatch must fail")
+	}
+	bad = manifest
+	bad.SchemaVersion = 2
+	bad.FormatVersion = FormatVersion
+	if _, err := Verify(bad, archive.Path, keyPath); err == nil {
+		t.Fatal("schema mismatch must fail")
+	}
+
+	otherKey := filepath.Join(dir, "other.key")
+	if err := os.WriteFile(otherKey, []byte("other-keyset"), 0o600); err != nil {
+		t.Fatalf("write other key: %v", err)
+	}
+	if _, err := Verify(manifest, archive.Path, otherKey); err == nil {
+		t.Fatal("wrong key fingerprint must fail")
+	}
+}

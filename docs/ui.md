@@ -30,6 +30,7 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - Saves send the secret revision they loaded; a stale save returns `409` and tells the user to reload.
 - Access is admin-only. It binds an identity to a whole project or to one `project/secret`, shows the token once, and supports edit and revoke.
 - **Viewer on all projects** is an opt-in identity flag: the identity reads and reveals every project, including future ones, and edits only where a project or secret `editor` binding exists. The list marks such identities with a `viewer by default` badge.
+- **Backups** is admin-only: it shows the S3-compatible destination, schedule, last/next run, history and a **Run now** action. S3 credentials and schedule editing stay in configuration, not the browser.
 - The Audit screen is not part of this UI yet: the backend has no read endpoint for audit events.
 - Admin-only routes wait for `/v1/me` before deciding; a direct `/access` opens for an admin and redirects a scoped user to `/projects`.
 
@@ -55,6 +56,7 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 - Project and secret listings contain names, field counts and revisions only. Values are available exclusively through `GET /v1/projects/{project}/secrets/{secret}`, which is audited as `reveal_secret`.
 - Authorization stays in the backend. The UI reads `/v1/me` to hide controls it knows will be denied, but every request is enforced server-side; hiding a button is not a security boundary.
 - A default viewer can reveal every secret in the workspace. Enabling the flag shows that warning in the dialog; reveals stay audited, and only editor bindings grant writes.
+- Backups contain ciphertext, identities and token hashes; they never contain the keyset. The Backups page warns that the key must live in a separate KMS, secret manager or offline escrow.
 - The SPA handler answers only non-API `GET`/`HEAD` paths. `/v1`, `/healthz` and `/readyz` are registered before the catch-all and never return the app shell.
 - There is no service worker, no offline cache and no external font or asset origin.
 
@@ -94,8 +96,9 @@ Last browser run: **2026-11-26**, Chromium headless driven by Playwright. Rows m
 | 18 | Old syntax, old route, schema-1 store | Parse error, 404, `schema_unsupported` | pass — `parse_test`, `TestOldFieldRouteIsRemoved`, `TestSchemaOneIsRejected` |
 | 19 | Workspace and Access at 375, 768 and 1440 px | No page-level horizontal overflow; detail stacks on mobile | pass — verified in Chromium; [mobile](ui/mobile-workspace.png) |
 | 20 | Create a default viewer; open a new project; add an editor binding; disable the flag | Sees every project without ACL changes, edits only the bound project, then loses all read access after the flag is removed | pass — project `dv-probe` appeared without a binding; edits stayed scoped; disabling revoked access; [Access](ui/admin-access.png) |
+| 21 | Open `/backups` as admin and as a scoped user; run a backup | Admin sees destination, schedule, last/next and history; non-admin is redirected; the object appears after Run now; no key or credentials are shown | pass — MinIO received snapshot+manifest; [Backups](ui/backups.png) |
 
-Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [mobile workspace](ui/mobile-workspace.png).
+Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [mobile workspace](ui/mobile-workspace.png).
 
 Automated evidence: `make ui-check` runs the TypeScript build and 10 Vitest tests for the session, error mapping, JSON, formatting and role rules. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/secret contract.
 

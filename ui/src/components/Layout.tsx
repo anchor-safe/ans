@@ -5,7 +5,7 @@ import { clearToken } from '../auth'
 import { useApi } from '../hooks/useApi'
 import { initials } from '../format'
 import { isAdmin, type MeOutlet } from '../permissions'
-import { ArrowRightIcon, GridIcon, KeyIcon, LogoIcon } from './icons'
+import { ArrowRightIcon, CloudIcon, GridIcon, KeyIcon, LogoIcon } from './icons'
 import { Badge, RoleBadge, cx } from './ui'
 
 interface Crumb {
@@ -20,6 +20,9 @@ function breadcrumbs(pathname: string): Crumb[] {
     .map((part) => decodeURIComponent(part))
   if (parts[0] === 'access') {
     return [{ label: 'Access' }]
+  }
+  if (parts[0] === 'backups') {
+    return [{ label: 'Backups' }]
   }
   const crumbs: Crumb[] = [{ label: 'Projects', to: '/projects' }]
   if (parts[0] === 'projects' && parts[1] !== undefined) {
@@ -109,6 +112,7 @@ export default function Layout() {
           <nav aria-label="Main" className="grid gap-0.5">
             <NavItem to="/projects" icon={<GridIcon className="h-4 w-4" />} label="Projects" count={projects.data?.length} />
             {admin && <NavItem to="/access" icon={<KeyIcon className="h-4 w-4" />} label="Access" />}
+            {admin && <NavItem to="/backups" icon={<CloudIcon className="h-4 w-4" />} label="Backups" />}
           </nav>
 
           <p className="mt-5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Projects</p>
@@ -204,6 +208,7 @@ export default function Layout() {
             <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-t border-line px-3 py-2 lg:hidden">
               <MobileNavLink to="/projects" label="Projects" />
               {admin && <MobileNavLink to="/access" label="Access" />}
+              {admin && <MobileNavLink to="/backups" label="Backups" />}
             </nav>
           </header>
 

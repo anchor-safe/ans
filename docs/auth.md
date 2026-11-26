@@ -44,6 +44,8 @@ ans token revoke <id>
 
 Enable **Viewer on all projects** when creating an identity in the web UI (or send `default_viewer: true` to `POST /v1/identities`). Add editor bindings only for the projects or secrets the identity may change. The CLI creates exact scoped bindings; it does not expose the default-viewer flag in this version.
 
+Backup administration (`/v1/backups/*` and the Backups page) is admin-only. S3 credentials are configuration/Secret data, never an identity permission or a UI field.
+
 Give each person their own token. Do not hand out the root token: it can read every project and manage identities.
 
 ## The Argo CD plugin
@@ -66,6 +68,8 @@ This release changes the storage schema to 3 (index + per-secret records) and th
 - A scoped token that leaks exposes only its bound projects or secrets; a **default viewer** token exposes every secret in the workspace (read and reveal), and a leaked root token exposes everything.
 - Roles are per project or per secret, not per field; a viewer sees every field of a bound secret.
 - A default viewer is not a metadata-only role: it can reveal values. Use it for read-only observers and auditors, not as a way to hide values.
+- A backup object contains encrypted records, identities and token hashes. It is useless without the keyset; keep the key in a separate system and never in the backup bucket.
+- `insecure_skip_verify` disables S3 TLS certificate checking and removes MITM protection. It is off by default, explicit, and visible in redacted config; prefer a custom CA for internal endpoints.
 - There is no expiry or automatic rotation in this version; revoke and recreate.
 - The plugin's values pass through Argo's renderer and cache; authorization limits which projects or secrets it can read, not what Argo does with them.
 

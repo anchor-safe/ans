@@ -2,7 +2,7 @@
 
 ## Entry Points
 
-- `cmd/ans-backend` — HTTP API process: config, key bootstrap, bbolt store, chi router
+- `cmd/ans-backend` — HTTP API process: config, key bootstrap, bbolt store, chi router and offline restore subcommand
 - `cmd/ans` — CLI: `set`, `get`, `delete`, `projects`, `secrets`, `fields`, `project`, `secret`, `token`, `resolve`, `generate`
 
 ## Top-Level Code
@@ -16,7 +16,9 @@
 - `internal/config` — viper precedence and redacted startup summary
 - `internal/authz` — scoped identities, project/secret roles and authorization decisions
 - `internal/audit` — JSON audit events and token fingerprinting
-- `internal/api` — chi router, auth, project/secret/field handlers, resolve, error model
+- `internal/backup` — logical snapshot document, manifest, archive, S3 client, service and scheduler
+- `internal/restore` — offline backup verification and import into bbolt/Raft FSM
+- `internal/api` — chi router, auth, project/secret/field handlers, resolve, backups, error model
 - `internal/client` — typed HTTP client shared by the CLI and the filter
 - `internal/resolve` — reference grammar, operations, YAML validation, annotation scope, batch resolution
 - `internal/generate` — source detection and rendering (Helm, Kustomize, plain YAML)
@@ -40,6 +42,8 @@
 - `internal/store/raft/store.go` — `Store` adapter with one-leader batch reads and transactional writes
 - `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
 - `internal/api/router.go` — `Options`, `New`, route table
+- `internal/backup/document.go` — logical snapshot document and validation
+- `internal/restore/restore.go` — verify and import a backup into a fresh data directory
 - `internal/api/projects.go`, `internal/api/secrets.go` — project and secret lifecycle, filtered reads, atomic secret save
 - `internal/resolve/parse.go` — scanner, reference grammar, operations parsing
 - `internal/resolve/ops.go` — operation registry and application
@@ -74,6 +78,7 @@
 ## Modules & Context
 
 - `internal/` — backend packages, data flow and contracts — see `internal/CONTEXT.md`
+- `internal/backup`, `internal/restore` — S3 snapshots, scheduler and offline restore — see `internal/CONTEXT.md`
 - `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
 - `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
 - `internal/store/raft` — replicated FSM, node and store adapter — see `internal/store/raft/CONTEXT.md`

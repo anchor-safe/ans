@@ -152,6 +152,33 @@ export interface CreatedIdentity extends Identity {
   token: string
 }
 
+export interface BackupRunStatus {
+  started_at: string
+  finished_at: string
+  ok: boolean
+  error?: string
+  object_key?: string
+  manifest_key?: string
+  size?: number
+  sha256?: string
+}
+
+export interface BackupStatus {
+  enabled: boolean
+  bucket?: string
+  prefix?: string
+  schedule?: string
+  running: boolean
+  last?: BackupRunStatus
+  next_run?: string
+}
+
+export interface BackupObject {
+  key: string
+  size: number
+  last_modified: string
+}
+
 export const api = {
   me: (token?: string) => request<Me>('/v1/me', { token }),
 
@@ -198,4 +225,10 @@ export const api = {
 
   deleteIdentity: (id: string) =>
     request<void>(`/v1/identities/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  backupStatus: () => request<BackupStatus>('/v1/backups/status'),
+
+  backupList: () => request<{ objects: BackupObject[] }>('/v1/backups').then((r) => r.objects ?? []),
+
+  backupRun: () => request<{ started: boolean }>('/v1/backups/run', { method: 'POST' }),
 }

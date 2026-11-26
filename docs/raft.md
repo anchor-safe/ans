@@ -73,7 +73,8 @@ Followers stay ready: they can forward. `no_leader` is not a readiness reason; i
 - Back up the key Secret separately from the node PVCs.
 - A node is restored by recreating its PVC from a snapshot of the same node, then starting the pod; it rejoins and catches up.
 - A whole-cluster restore uses the same key plus one node's PVC (or all three).
-- The drill is covered by `test/raft/restore_test.go` and the runbook.
+- With S3 backups enabled, the leader uploads the same logical document used by Raft snapshots. `ans-backend restore --raft` writes a fresh FSM `store.db`; start it as a single-node cluster and rebuild peers manually. This does not restore membership automatically.
+- The drill is covered by `test/raft/restore_test.go`, `internal/restore`, and the runbook.
 
 ## Limitations
 
