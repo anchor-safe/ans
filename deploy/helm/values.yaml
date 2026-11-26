@@ -3,8 +3,6 @@ image:
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
-replicaCount: 1
-
 # The backend listens on this address inside the container.
 listen: ":8080"
 logLevel: info
@@ -15,8 +13,19 @@ token: ""
 
 persistence:
   dataSize: 1Gi
-  keySize: 64Mi
   storageClass: ""
+
+raft:
+  enabled: true
+  replicas: 3
+  port: 8300
+  tls:
+    enabled: true
+
+keySecret:
+  # Defaults to <fullname>-key. Holds the single keyset shared by all nodes.
+  name: ""
+  kubectlImage: rancher/kubectl:v1.31.0
 
 service:
   type: ClusterIP

@@ -44,8 +44,8 @@ kubectl -n "$ARGO_NS" rollout status deploy/argocd-repo-server --timeout=300s
 kubectl -n "$ARGO_NS" rollout status deploy/argocd-server --timeout=300s
 
 say "building and loading images"
-docker build -f deploy/plugin/Dockerfile --target backend -t "$BACKEND_IMAGE" .
-docker build -f deploy/plugin/Dockerfile --target plugin -t "$PLUGIN_IMAGE" .
+docker build -f deploy/backend/Dockerfile -t "$BACKEND_IMAGE" .
+docker build -f deploy/plugin/Dockerfile -t "$PLUGIN_IMAGE" .
 kind load docker-image --name "$CLUSTER" "$BACKEND_IMAGE" "$PLUGIN_IMAGE"
 
 say "installing the chart into $ARGO_NS"
@@ -58,9 +58,9 @@ helm upgrade --install ans deploy/helm -n "$ARGO_NS" \
   --set "argocd.pluginImage.tag=${PLUGIN_IMAGE##*:}" \
   --set "argocd.pluginImage.pullPolicy=IfNotPresent"
 
-BACKEND_DEPLOY=$(kubectl -n "$ARGO_NS" get deploy -l app.kubernetes.io/instance=ans -o jsonpath='{.items[0].metadata.name}')
+BACKEND_WORKLOAD=$(kubectl -n "$ARGO_NS" get statefulset -l app.kubernetes.io/instance=ans -o jsonpath='{.items[0].metadata.name}')
 BACKEND_SVC=$(kubectl -n "$ARGO_NS" get svc -l app.kubernetes.io/instance=ans -o jsonpath='{.items[0].metadata.name}')
-kubectl -n "$ARGO_NS" rollout status "deploy/$BACKEND_DEPLOY" --timeout=180s
+kubectl -n "$ARGO_NS" rollout status "statefulset/$BACKEND_WORKLOAD" --timeout=300s
 
 say "patching the repo-server with the CMP sidecar"
 PATCH_CM=$(kubectl -n "$ARGO_NS" get cm -l app.kubernetes.io/instance=ans -o name | xargs -r -n1 basename | grep repo-server-patch)
@@ -120,7 +120,7 @@ GOT=$(kubectl -n default get configmap ans-demo -o jsonpath='{.data.value}')
 say "resolved value matches"
 
 say "leak scan of repo-server and backend logs"
-for selector in "deploy/argocd-repo-server" "deploy/$BACKEND_DEPLOY"; do
+for selector in "deploy/argocd-repo-server" "statefulset/$BACKEND_WORKLOAD"; do
   if kubectl -n "$ARGO_NS" logs "$selector" --all-containers --tail=-1 2>/dev/null | grep -Fq "$MARKER"; then
     fail "value found in logs of $selector"
   fi

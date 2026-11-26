@@ -16,6 +16,11 @@ var (
 	// ErrRevisionConflict is returned when the caller's expected revision does
 	// not match the stored one.
 	ErrRevisionConflict = errors.New("revision conflict")
+	// ErrUnavailable is returned when the store cannot serve a linearizable
+	// request, for example without quorum or on a non-leader.
+	ErrUnavailable = errors.New("store unavailable")
+	// ErrNotInitialized is returned before the store identity exists.
+	ErrNotInitialized = errors.New("store not initialized")
 )
 
 // ProjectMeta is the value-free summary of a stored project.

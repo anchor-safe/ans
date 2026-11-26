@@ -11,11 +11,11 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
 
 ## Install
 
-1. Build and push both images from `deploy/plugin/Dockerfile`:
+1. Build and push both images:
 
 ```bash
-docker build -f deploy/plugin/Dockerfile --target backend -t registry.example.com/anchor-safe/ans-backend:0.1.0 .
-docker build -f deploy/plugin/Dockerfile --target plugin  -t registry.example.com/anchor-safe/ans-plugin:0.1.0  .
+docker build -f deploy/backend/Dockerfile -t registry.example.com/anchor-safe/ans-backend:0.1.0 .
+docker build -f deploy/plugin/Dockerfile  -t registry.example.com/anchor-safe/ans-plugin:0.1.0  .
 docker push registry.example.com/anchor-safe/ans-backend:0.1.0
 docker push registry.example.com/anchor-safe/ans-plugin:0.1.0
 ```

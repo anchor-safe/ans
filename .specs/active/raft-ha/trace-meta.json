@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "slug": "raft-ha",
+  "base_sha": "be094f7646c49d3add006352962198b80be3e1ca",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-11-26T09:43:34Z"
+}
