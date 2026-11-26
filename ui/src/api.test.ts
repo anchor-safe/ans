@@ -113,6 +113,28 @@ describe('api client', () => {
     await expect(api.backupList()).resolves.toHaveLength(1)
   })
 
+  it('starts key escrow and decodes its status', async () => {
+    respond(202, { started: true })
+    await expect(api.keyEscrowRun()).resolves.toEqual({ started: true })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/key-escrow/run')
+    expect(call[1]?.method).toBe('POST')
+
+    respond(200, {
+      enabled: true,
+      recipient: 'age1public',
+      prefix: 'escrow',
+      running: false,
+      last: {
+        started_at: '2026-11-27T02:00:00Z',
+        finished_at: '2026-11-27T02:00:01Z',
+        ok: true,
+        key_sha256: 'abc',
+      },
+    })
+    await expect(api.keyEscrowStatus()).resolves.toMatchObject({ enabled: true, recipient: 'age1public' })
+  })
+
   it('sends the secret revision on save', async () => {
     respond(200, { project_revision: 4, secret_revision: 3 })
     await api.putSecret('payments', 'main', 2, { user: 'app', pass: 'one' })

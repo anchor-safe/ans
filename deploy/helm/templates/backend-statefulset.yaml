@@ -134,6 +134,47 @@ spec:
               value: /s3-ca/{{ .Values.backup.s3.caKey }}
             {{- end }}
             {{- end }}
+            {{- if .Values.keyEscrow.enabled }}
+            {{- if not .Values.keyEscrow.s3.existingSecret }}
+            {{- fail "keyEscrow.s3.existingSecret is required when keyEscrow.enabled is true" }}
+            {{- end }}
+            - name: ANS_KEY_ESCROW_ENABLED
+              value: "true"
+            - name: ANS_KEY_ESCROW_AGE_RECIPIENT
+              value: {{ required "keyEscrow.recipient is required" .Values.keyEscrow.recipient | quote }}
+            - name: ANS_KEY_ESCROW_S3_ENDPOINT
+              value: {{ required "keyEscrow.s3.endpoint is required" .Values.keyEscrow.s3.endpoint | quote }}
+            - name: ANS_KEY_ESCROW_S3_BUCKET
+              value: {{ required "keyEscrow.s3.bucket is required" .Values.keyEscrow.s3.bucket | quote }}
+            - name: ANS_KEY_ESCROW_S3_REGION
+              value: {{ .Values.keyEscrow.s3.region | quote }}
+            - name: ANS_KEY_ESCROW_S3_PREFIX
+              value: {{ .Values.keyEscrow.s3.prefix | quote }}
+            - name: ANS_KEY_ESCROW_S3_PATH_STYLE
+              value: {{ .Values.keyEscrow.s3.pathStyle | quote }}
+            - name: ANS_KEY_ESCROW_S3_SECURE
+              value: {{ .Values.keyEscrow.s3.secure | quote }}
+            - name: ANS_KEY_ESCROW_S3_INSECURE_SKIP_VERIFY
+              value: {{ .Values.keyEscrow.s3.insecureSkipVerify | quote }}
+            - name: ANS_KEY_ESCROW_S3_SSE
+              value: {{ .Values.keyEscrow.s3.sse | quote }}
+            - name: ANS_KEY_ESCROW_S3_KMS_KEY
+              value: {{ .Values.keyEscrow.s3.kmsKey | quote }}
+            - name: ANS_KEY_ESCROW_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keyEscrow.s3.existingSecret }}
+                  key: access-key
+            - name: ANS_KEY_ESCROW_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keyEscrow.s3.existingSecret }}
+                  key: secret-key
+            {{- if .Values.keyEscrow.s3.caSecret }}
+            - name: ANS_KEY_ESCROW_S3_CA_FILE
+              value: /key-escrow-ca/{{ .Values.keyEscrow.s3.caKey }}
+            {{- end }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -175,6 +216,11 @@ spec:
               mountPath: /s3-ca
               readOnly: true
             {{- end }}
+            {{- if and .Values.keyEscrow.enabled .Values.keyEscrow.s3.caSecret }}
+            - name: key-escrow-ca
+              mountPath: /key-escrow-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: key-src
           secret:
@@ -192,6 +238,12 @@ spec:
         - name: s3-ca
           secret:
             secretName: {{ .Values.backup.s3.caSecret }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if and .Values.keyEscrow.enabled .Values.keyEscrow.s3.caSecret }}
+        - name: key-escrow-ca
+          secret:
+            secretName: {{ .Values.keyEscrow.s3.caSecret }}
             defaultMode: 0440
         {{- end }}
   volumeClaimTemplates:

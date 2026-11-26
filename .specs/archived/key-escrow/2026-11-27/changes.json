@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "slug": "key-escrow",
+  "base_sha": "c80829bcc32096d0f07bc55c6f6c7dcf7c547ac8",
+  "head_sha": "f147510cb4b1cf179f125e64154cdedee3a3950e",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T21:59:08Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "f147510cb4b1cf179f125e64154cdedee3a3950e",
+      "subject": "feat(key-escrow): age-encrypted keyset escrow with explicit restore unlock"
+    }
+  ],
+  "files": [
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 84,
+      "deletions": 7,
+      "tasks": [
+        "T2.2",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/compose/docker-compose.yml",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 52,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 18,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 43,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T5.2",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/backups.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "go.mod",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "go.sum",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/api/keyescrow.go",
+      "status": "A",
+      "additions": 51,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/keyescrow_test.go",
+      "status": "A",
+      "additions": 142,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 169,
+      "deletions": 24,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 128,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/age.go",
+      "status": "A",
+      "additions": 135,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/age_test.go",
+      "status": "A",
+      "additions": 84,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/fetch.go",
+      "status": "A",
+      "additions": 76,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/fetch_test.go",
+      "status": "A",
+      "additions": 82,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/manifest.go",
+      "status": "A",
+      "additions": 78,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/manifest_test.go",
+      "status": "A",
+      "additions": 62,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/service.go",
+      "status": "A",
+      "additions": 226,
+      "tasks": [
+        "T1.3",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/service_test.go",
+      "status": "A",
+      "additions": 174,
+      "tasks": [
+        "T1.3",
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/restore/restore.go",
+      "status": "M",
+      "additions": 26,
+      "deletions": 9,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/restore/key_escrow_test.go",
+      "status": "A",
+      "additions": 186,
+      "tasks": [
+        "T4.2",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 22,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 25,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Backups.tsx",
+      "status": "M",
+      "additions": 126,
+      "deletions": 1,
+      "tasks": [
+        "T3.1",
+        "T5.3"
+      ]
+    }
+  ],
+  "unmapped": [
+    "REPOSITORY_MAP.md"
+  ],
+  "artifacts": [
+    ".specs/active/key-escrow/contracts/key-escrow.md",
+    ".specs/active/key-escrow/plan.md",
+    ".specs/active/key-escrow/spec.md",
+    ".specs/active/key-escrow/tasks.md",
+    ".specs/active/key-escrow/trace-meta.json"
+  ]
+}

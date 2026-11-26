@@ -37,6 +37,24 @@ backup:
     caSecret: ""
     caKey: "ca.crt"
 
+# age-encrypted keyset escrow. Use a different bucket and Secret from backups.
+keyEscrow:
+  enabled: false
+  recipient: ""
+  s3:
+    endpoint: ""
+    bucket: ""
+    region: us-east-1
+    prefix: ans-key-escrow
+    pathStyle: true
+    secure: true
+    insecureSkipVerify: false
+    sse: AES256
+    kmsKey: ""
+    existingSecret: ""
+    caSecret: ""
+    caKey: "ca.crt"
+
 raft:
   enabled: true
   replicas: 3

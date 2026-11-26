@@ -32,6 +32,7 @@ type Options struct {
 	HTTPClient *http.Client
 	UI         http.Handler
 	Backup     BackupService
+	KeyEscrow  KeyEscrowService
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -51,6 +52,7 @@ type Server struct {
 	clusterInfo ClusterInfo
 	httpClient  *http.Client
 	backup      BackupService
+	keyEscrow   KeyEscrowService
 
 	handler http.Handler
 }
@@ -74,6 +76,7 @@ func New(opts Options) (*Server, error) {
 		leader:      opts.Leader,
 		clusterInfo: opts.Cluster,
 		backup:      opts.Backup,
+		keyEscrow:   opts.KeyEscrow,
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -123,6 +126,8 @@ func New(opts Options) (*Server, error) {
 			r.Get("/backups/status", s.backupStatus)
 			r.Get("/backups", s.backupList)
 			r.Post("/backups/run", s.backupRun)
+			r.Get("/key-escrow/status", s.keyEscrowStatus)
+			r.Post("/key-escrow/run", s.keyEscrowRun)
 		})
 	})
 	if opts.UI != nil {

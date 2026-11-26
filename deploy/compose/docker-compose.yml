@@ -35,6 +35,17 @@ services:
       ANS_BACKUP_S3_SECRET_KEY: "ansbackup-secret"
       ANS_BACKUP_SCHEDULE: "${ANS_BACKUP_SCHEDULE:-0 2 * * *}"
       ANS_BACKUP_TIMEOUT: "5m"
+      ANS_KEY_ESCROW_ENABLED: "${ANS_KEY_ESCROW_ENABLED:-false}"
+      ANS_KEY_ESCROW_AGE_RECIPIENT: "${ANS_KEY_ESCROW_AGE_RECIPIENT:-}"
+      ANS_KEY_ESCROW_S3_ENDPOINT: "minio:9000"
+      ANS_KEY_ESCROW_S3_BUCKET: "ans-key-escrow"
+      ANS_KEY_ESCROW_S3_REGION: "us-east-1"
+      ANS_KEY_ESCROW_S3_PREFIX: "escrow"
+      ANS_KEY_ESCROW_S3_PATH_STYLE: "true"
+      ANS_KEY_ESCROW_S3_SECURE: "false"
+      ANS_KEY_ESCROW_S3_SSE: "none"
+      ANS_KEY_ESCROW_S3_ACCESS_KEY: "ansbackup"
+      ANS_KEY_ESCROW_S3_SECRET_KEY: "ansbackup-secret"
     ports:
       - "8080:8080"
       - "8300:8300"
@@ -72,6 +83,7 @@ services:
       - |
         until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 1; done
         mc mb --ignore-existing local/ans-backups
+        mc mb --ignore-existing local/ans-key-escrow
     environment:
       MINIO_ROOT_USER: "ansbackup"
       MINIO_ROOT_PASSWORD: "ansbackup-secret"

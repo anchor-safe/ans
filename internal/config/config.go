@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 )
@@ -37,6 +38,25 @@ type BackupConfig struct {
 	SecretKey          string
 }
 
+// KeyEscrowConfig configures age-wrapped keyset uploads to a separate S3
+// destination. AccessKey and SecretKey are populated from the environment only.
+type KeyEscrowConfig struct {
+	Enabled            bool
+	Recipient          string
+	Endpoint           string
+	Bucket             string
+	Region             string
+	Prefix             string
+	PathStyle          bool
+	Secure             bool
+	CAFile             string
+	InsecureSkipVerify bool
+	SSE                string
+	KMSKey             string
+	AccessKey          string
+	SecretKey          string
+}
+
 // Config is the resolved backend configuration.
 type Config struct {
 	Listen    string
@@ -46,6 +66,7 @@ type Config struct {
 	TokenFile string
 	LogLevel  string
 	Backup    BackupConfig
+	KeyEscrow KeyEscrowConfig
 
 	RaftEnabled   bool
 	RaftID        string
@@ -97,6 +118,18 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("backup-s3-kms-key", "", "KMS key id for SSE-KMS")
 	fs.String("backup-schedule", "", "cron schedule in UTC")
 	fs.Duration("backup-timeout", 0, "backup run timeout")
+	fs.Bool("key-escrow-enabled", false, "enable age-encrypted key escrow")
+	fs.String("key-escrow-age-recipient", "", "age X25519 recipient for key escrow")
+	fs.String("key-escrow-s3-endpoint", "", "escrow S3-compatible endpoint as host[:port]")
+	fs.String("key-escrow-s3-bucket", "", "escrow bucket")
+	fs.String("key-escrow-s3-region", "", "escrow S3 region")
+	fs.String("key-escrow-s3-prefix", "", "escrow object key prefix")
+	fs.Bool("key-escrow-s3-path-style", false, "use path-style escrow S3 addressing")
+	fs.Bool("key-escrow-s3-secure", false, "use TLS for the escrow S3 endpoint")
+	fs.String("key-escrow-s3-ca-file", "", "custom CA bundle for the escrow S3 endpoint")
+	fs.Bool("key-escrow-s3-insecure-skip-verify", false, "skip escrow S3 TLS certificate verification (unsafe)")
+	fs.String("key-escrow-s3-sse", "", "escrow SSE mode: AES256, aws:kms or none")
+	fs.String("key-escrow-s3-kms-key", "", "escrow KMS key id for SSE-KMS")
 	return fs
 }
 
@@ -134,10 +167,25 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("backup.s3.kms_key", "")
 	v.SetDefault("backup.schedule", "0 2 * * *")
 	v.SetDefault("backup.timeout", "15m")
+	v.SetDefault("key_escrow.enabled", false)
+	v.SetDefault("key_escrow.recipient", "")
+	v.SetDefault("key_escrow.s3.endpoint", "")
+	v.SetDefault("key_escrow.s3.bucket", "")
+	v.SetDefault("key_escrow.s3.region", "us-east-1")
+	v.SetDefault("key_escrow.s3.prefix", "ans-key-escrow")
+	v.SetDefault("key_escrow.s3.path_style", true)
+	v.SetDefault("key_escrow.s3.secure", true)
+	v.SetDefault("key_escrow.s3.ca_file", "")
+	v.SetDefault("key_escrow.s3.insecure_skip_verify", false)
+	v.SetDefault("key_escrow.s3.sse", "AES256")
+	v.SetDefault("key_escrow.s3.kms_key", "")
 
 	v.SetEnvPrefix("ANS")
 	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_", ".", "_"))
 	v.AutomaticEnv()
+	if err := v.BindEnv("key_escrow.recipient", "ANS_KEY_ESCROW_AGE_RECIPIENT", "ANS_KEY_ESCROW_RECIPIENT"); err != nil {
+		return Config{}, fmt.Errorf("bind key escrow recipient env: %w", err)
+	}
 
 	if path, err := fs.GetString("config"); err == nil && path != "" {
 		v.SetConfigFile(path)
@@ -178,6 +226,18 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"backup-s3-kms-key", "backup.s3.kms_key"},
 		{"backup-schedule", "backup.schedule"},
 		{"backup-timeout", "backup.timeout"},
+		{"key-escrow-enabled", "key_escrow.enabled"},
+		{"key-escrow-age-recipient", "key_escrow.recipient"},
+		{"key-escrow-s3-endpoint", "key_escrow.s3.endpoint"},
+		{"key-escrow-s3-bucket", "key_escrow.s3.bucket"},
+		{"key-escrow-s3-region", "key_escrow.s3.region"},
+		{"key-escrow-s3-prefix", "key_escrow.s3.prefix"},
+		{"key-escrow-s3-path-style", "key_escrow.s3.path_style"},
+		{"key-escrow-s3-secure", "key_escrow.s3.secure"},
+		{"key-escrow-s3-ca-file", "key_escrow.s3.ca_file"},
+		{"key-escrow-s3-insecure-skip-verify", "key_escrow.s3.insecure_skip_verify"},
+		{"key-escrow-s3-sse", "key_escrow.s3.sse"},
+		{"key-escrow-s3-kms-key", "key_escrow.s3.kms_key"},
 	}
 	for _, b := range bindings {
 		if err := v.BindPFlag(b.key, fs.Lookup(b.flag)); err != nil {
@@ -209,6 +269,22 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			AccessKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_ACCESS_KEY")),
 			SecretKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_SECRET_KEY")),
 		},
+		KeyEscrow: KeyEscrowConfig{
+			Enabled:            v.GetBool("key_escrow.enabled"),
+			Recipient:          v.GetString("key_escrow.recipient"),
+			Endpoint:           v.GetString("key_escrow.s3.endpoint"),
+			Bucket:             v.GetString("key_escrow.s3.bucket"),
+			Region:             v.GetString("key_escrow.s3.region"),
+			Prefix:             v.GetString("key_escrow.s3.prefix"),
+			PathStyle:          v.GetBool("key_escrow.s3.path_style"),
+			Secure:             v.GetBool("key_escrow.s3.secure"),
+			CAFile:             v.GetString("key_escrow.s3.ca_file"),
+			InsecureSkipVerify: v.GetBool("key_escrow.s3.insecure_skip_verify"),
+			SSE:                v.GetString("key_escrow.s3.sse"),
+			KMSKey:             v.GetString("key_escrow.s3.kms_key"),
+			AccessKey:          strings.TrimSpace(os.Getenv("ANS_KEY_ESCROW_S3_ACCESS_KEY")),
+			SecretKey:          strings.TrimSpace(os.Getenv("ANS_KEY_ESCROW_S3_SECRET_KEY")),
+		},
 
 		RaftEnabled:   v.GetBool("raft_enabled"),
 		RaftID:        v.GetString("raft_id"),
@@ -231,6 +307,48 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		cfg.Token = strings.TrimSpace(string(b))
 	}
 	return cfg, nil
+}
+
+// Validate checks the key-escrow settings when the feature is enabled.
+func (k KeyEscrowConfig) Validate() error {
+	if !k.Enabled {
+		return nil
+	}
+	var errs []error
+	if strings.TrimSpace(k.Recipient) == "" {
+		errs = append(errs, errors.New("key escrow age recipient is required"))
+	} else if _, err := age.ParseX25519Recipient(strings.TrimSpace(k.Recipient)); err != nil {
+		errs = append(errs, fmt.Errorf("key escrow age recipient: %w", err))
+	}
+	if strings.TrimSpace(k.Endpoint) == "" {
+		errs = append(errs, errors.New("key escrow s3 endpoint is required"))
+	} else if strings.Contains(k.Endpoint, "://") || strings.HasSuffix(k.Endpoint, "/") {
+		errs = append(errs, errors.New("key escrow s3 endpoint must be host[:port] without a scheme"))
+	}
+	if strings.TrimSpace(k.Bucket) == "" {
+		errs = append(errs, errors.New("key escrow s3 bucket is required"))
+	}
+	if strings.TrimSpace(k.AccessKey) == "" || strings.TrimSpace(k.SecretKey) == "" {
+		errs = append(errs, errors.New("key escrow s3 credentials are required"))
+	}
+	if k.Prefix != strings.Trim(k.Prefix, "/") || strings.Contains(k.Prefix, "//") {
+		errs = append(errs, errors.New("key escrow prefix must not contain leading, trailing or repeated slashes"))
+	}
+	switch k.SSE {
+	case "", "none", "AES256":
+	case "aws:kms":
+		if strings.TrimSpace(k.KMSKey) == "" {
+			errs = append(errs, errors.New("key escrow kms key is required for aws:kms"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("unsupported key escrow sse %q", k.SSE))
+	}
+	if k.CAFile != "" {
+		if _, err := os.Stat(k.CAFile); err != nil {
+			errs = append(errs, fmt.Errorf("key escrow ca file: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Validate checks the backup settings when the feature is enabled.
@@ -319,6 +437,12 @@ func (c Config) Validate() error {
 	if err := c.Backup.Validate(); err != nil {
 		errs = append(errs, err)
 	}
+	if err := c.KeyEscrow.Validate(); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Backup.Enabled && c.KeyEscrow.Enabled && c.Backup.Bucket == c.KeyEscrow.Bucket && c.Backup.Endpoint == c.KeyEscrow.Endpoint {
+		errs = append(errs, errors.New("key escrow must use a different bucket from data backups"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -336,30 +460,51 @@ func (c Config) Redacted() map[string]string {
 	if c.Backup.SecretKey != "" {
 		secretKey = "set"
 	}
+	keyEscrowAccess := "unset"
+	if c.KeyEscrow.AccessKey != "" {
+		keyEscrowAccess = "set"
+	}
+	keyEscrowSecret := "unset"
+	if c.KeyEscrow.SecretKey != "" {
+		keyEscrowSecret = "set"
+	}
 	return map[string]string{
-		"listen":                      c.Listen,
-		"data_dir":                    c.DataDir,
-		"key_file":                    c.KeyFile,
-		"token":                       token,
-		"log_level":                   c.LogLevel,
-		"raft_enabled":                fmt.Sprintf("%t", c.RaftEnabled),
-		"raft_id":                     c.RaftID,
-		"raft_bind":                   c.RaftBind,
-		"raft_bootstrap":              fmt.Sprintf("%t", c.RaftBootstrap),
-		"raft_single":                 fmt.Sprintf("%t", c.RaftSingle),
-		"backup.enabled":              fmt.Sprintf("%t", c.Backup.Enabled),
-		"backup.endpoint":             c.Backup.Endpoint,
-		"backup.bucket":               c.Backup.Bucket,
-		"backup.region":               c.Backup.Region,
-		"backup.prefix":               c.Backup.Prefix,
-		"backup.path_style":           fmt.Sprintf("%t", c.Backup.PathStyle),
-		"backup.secure":               fmt.Sprintf("%t", c.Backup.Secure),
-		"backup.ca_file":              c.Backup.CAFile,
-		"backup.insecure_skip_verify": fmt.Sprintf("%t", c.Backup.InsecureSkipVerify),
-		"backup.sse":                  c.Backup.SSE,
-		"backup.schedule":             c.Backup.Schedule,
-		"backup.timeout":              c.Backup.Timeout.String(),
-		"backup.access_key":           accessKey,
-		"backup.secret_key":           secretKey,
+		"listen":                          c.Listen,
+		"data_dir":                        c.DataDir,
+		"key_file":                        c.KeyFile,
+		"token":                           token,
+		"log_level":                       c.LogLevel,
+		"raft_enabled":                    fmt.Sprintf("%t", c.RaftEnabled),
+		"raft_id":                         c.RaftID,
+		"raft_bind":                       c.RaftBind,
+		"raft_bootstrap":                  fmt.Sprintf("%t", c.RaftBootstrap),
+		"raft_single":                     fmt.Sprintf("%t", c.RaftSingle),
+		"backup.enabled":                  fmt.Sprintf("%t", c.Backup.Enabled),
+		"backup.endpoint":                 c.Backup.Endpoint,
+		"backup.bucket":                   c.Backup.Bucket,
+		"backup.region":                   c.Backup.Region,
+		"backup.prefix":                   c.Backup.Prefix,
+		"backup.path_style":               fmt.Sprintf("%t", c.Backup.PathStyle),
+		"backup.secure":                   fmt.Sprintf("%t", c.Backup.Secure),
+		"backup.ca_file":                  c.Backup.CAFile,
+		"backup.insecure_skip_verify":     fmt.Sprintf("%t", c.Backup.InsecureSkipVerify),
+		"backup.sse":                      c.Backup.SSE,
+		"backup.schedule":                 c.Backup.Schedule,
+		"backup.timeout":                  c.Backup.Timeout.String(),
+		"backup.access_key":               accessKey,
+		"backup.secret_key":               secretKey,
+		"key_escrow.enabled":              fmt.Sprintf("%t", c.KeyEscrow.Enabled),
+		"key_escrow.recipient":            c.KeyEscrow.Recipient,
+		"key_escrow.endpoint":             c.KeyEscrow.Endpoint,
+		"key_escrow.bucket":               c.KeyEscrow.Bucket,
+		"key_escrow.region":               c.KeyEscrow.Region,
+		"key_escrow.prefix":               c.KeyEscrow.Prefix,
+		"key_escrow.path_style":           fmt.Sprintf("%t", c.KeyEscrow.PathStyle),
+		"key_escrow.secure":               fmt.Sprintf("%t", c.KeyEscrow.Secure),
+		"key_escrow.ca_file":              c.KeyEscrow.CAFile,
+		"key_escrow.insecure_skip_verify": fmt.Sprintf("%t", c.KeyEscrow.InsecureSkipVerify),
+		"key_escrow.sse":                  c.KeyEscrow.SSE,
+		"key_escrow.access_key":           keyEscrowAccess,
+		"key_escrow.secret_key":           keyEscrowSecret,
 	}
 }

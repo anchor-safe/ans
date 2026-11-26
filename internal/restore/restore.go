@@ -12,18 +12,20 @@ import (
 	"strings"
 
 	"github.com/anchor-safe/ans/internal/backup"
+	"github.com/anchor-safe/ans/internal/keyescrow"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
 	"github.com/anchor-safe/ans/internal/store/raft"
 )
 
 // Options describes one offline restore.
 type Options struct {
-	From     string // local path or s3://bucket/key
-	Manifest string // optional local manifest path; derived for S3/standard names
-	DataDir  string
-	KeyFile  string
-	Raft     bool
-	S3       backup.S3Options
+	From      string // local path or s3://bucket/key
+	Manifest  string // optional local manifest path; derived for S3/standard names
+	DataDir   string
+	KeyFile   string
+	KeyEscrow *keyescrow.FetchOptions
+	Raft      bool
+	S3        backup.S3Options
 }
 
 // Result is the verified snapshot metadata.
@@ -37,8 +39,16 @@ type Result struct {
 // Run downloads (when needed), verifies and imports a backup into a fresh data
 // directory. It never starts the server.
 func Run(ctx context.Context, opts Options) (Result, error) {
-	if strings.TrimSpace(opts.From) == "" || strings.TrimSpace(opts.DataDir) == "" || strings.TrimSpace(opts.KeyFile) == "" {
-		return Result{}, fmt.Errorf("from, data-dir and key-file are required")
+	if strings.TrimSpace(opts.From) == "" || strings.TrimSpace(opts.DataDir) == "" {
+		return Result{}, fmt.Errorf("from and data-dir are required")
+	}
+	if opts.KeyEscrow == nil && strings.TrimSpace(opts.KeyFile) == "" {
+		return Result{}, fmt.Errorf("key-file or key-escrow is required")
+	}
+	if opts.KeyEscrow != nil {
+		if opts.KeyEscrow.Objects == nil || opts.KeyEscrow.IdentityPath == "" || opts.KeyEscrow.KeyOut == "" {
+			return Result{}, fmt.Errorf("key-escrow requires objects, identity and key-out")
+		}
 	}
 	snapshotPath := opts.From
 	manifestPath := opts.Manifest
@@ -90,7 +100,14 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	doc, err := backup.Verify(manifest, snapshotPath, opts.KeyFile)
+	keyFile := opts.KeyFile
+	if opts.KeyEscrow != nil {
+		if _, err := keyescrow.Fetch(ctx, manifest.StoreID, *opts.KeyEscrow); err != nil {
+			return Result{}, err
+		}
+		keyFile = opts.KeyEscrow.KeyOut
+	}
+	doc, err := backup.Verify(manifest, snapshotPath, keyFile)
 	if err != nil {
 		return Result{}, err
 	}
