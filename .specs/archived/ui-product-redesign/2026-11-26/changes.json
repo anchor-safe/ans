@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "slug": "ui-product-redesign",
+  "base_sha": "3c784972937f8a16c7286c6eefc53e8dacd32834",
+  "head_sha": "c5f3f4736a04ad1b2eee5ba03ea4a9c8de5a77d7",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T18:34:08Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "c5f3f4736a04ad1b2eee5ba03ea4a9c8de5a77d7",
+      "subject": "feat(ui-product-redesign): product shell, workspace and access redesign"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 38,
+      "deletions": 30,
+      "tasks": [
+        "T5.3",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/admin-access.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/mobile-workspace.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/projects.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/secret-editor.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/secret-revealed.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/ui/secret-viewer.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 2,
+      "tasks": [
+        "T3.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/ConfirmDialog.tsx",
+      "status": "M",
+      "additions": 26,
+      "deletions": 61,
+      "tasks": [
+        "T4.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/JsonEditor.tsx",
+      "status": "M",
+      "additions": 7,
+      "deletions": 5,
+      "tasks": [
+        "T4.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 196,
+      "deletions": 35,
+      "tasks": [
+        "T2.1",
+        "T4.3",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/RequireAdmin.tsx",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T4.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "A",
+      "additions": 338,
+      "tasks": [
+        "T3.1",
+        "T3.3",
+        "T3.4",
+        "T4.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.tsx",
+      "status": "M",
+      "additions": 79,
+      "deletions": 76,
+      "tasks": [
+        "T4.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/States.tsx",
+      "status": "M",
+      "additions": 27,
+      "deletions": 16,
+      "tasks": [
+        "T3.4",
+        "T4.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenPanel.tsx",
+      "status": "M",
+      "additions": 25,
+      "deletions": 19,
+      "tasks": [
+        "T4.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/icons.tsx",
+      "status": "A",
+      "additions": 235,
+      "tasks": [
+        "T1.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/ui.tsx",
+      "status": "A",
+      "additions": 328,
+      "tasks": [
+        "T1.2",
+        "T2.2",
+        "T2.3",
+        "T3.2",
+        "T3.3",
+        "T4.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/format.test.ts",
+      "status": "A",
+      "additions": 61,
+      "tasks": [
+        "T1.3",
+        "T5.1",
+        "T5.2"
+      ],
+      "anchors": [
+        "initials",
+        "relativeTime"
+      ]
+    },
+    {
+      "path": "ui/src/format.ts",
+      "status": "A",
+      "additions": 55,
+      "tasks": [
+        "T1.3",
+        "T3.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/index.css",
+      "status": "M",
+      "additions": 52,
+      "deletions": 1,
+      "tasks": [
+        "T1.1",
+        "T4.3",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 323,
+      "deletions": 180,
+      "tasks": [
+        "T4.2",
+        "T4.3",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 273,
+      "deletions": 95,
+      "tasks": [
+        "T3.1",
+        "T3.2",
+        "T3.4",
+        "T4.3",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "M",
+      "additions": 155,
+      "deletions": 75,
+      "tasks": [
+        "T2.2",
+        "T2.3",
+        "T5.2"
+      ],
+      "anchors": [
+        "create"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Secret.tsx",
+      "status": "D",
+      "deletions": 250,
+      "tasks": [
+        "T3.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.ts",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2",
+        "T5.2"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    "Makefile",
+    "ui/src/json.test.ts"
+  ],
+  "artifacts": [
+    ".specs/active/ui-product-redesign/spec.md",
+    ".specs/active/ui-product-redesign/tasks.md",
+    ".specs/active/ui-product-redesign/trace-meta.json"
+  ]
+}
