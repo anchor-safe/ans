@@ -69,6 +69,28 @@ describe('api client', () => {
     await expect(request<void>('/v1/x', { method: 'DELETE' })).resolves.toBeUndefined()
   })
 
+  it('sends the default viewer flag on identity create', async () => {
+    respond(201, {
+      id: 'id-1',
+      name: 'alice',
+      admin: false,
+      default_viewer: true,
+      bindings: { payments: 'viewer' },
+      token: 'ans_created',
+      created_at: '2026-01-01T00:00:00Z',
+    })
+    await api.createIdentity('alice', false, true, { payments: 'viewer' })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/identities')
+    expect(call[1]?.method).toBe('POST')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      name: 'alice',
+      admin: false,
+      default_viewer: true,
+      bindings: { payments: 'viewer' },
+    })
+  })
+
   it('sends the secret revision on save', async () => {
     respond(200, { project_revision: 4, secret_revision: 3 })
     await api.putSecret('payments', 'main', 2, { user: 'app', pass: 'one' })

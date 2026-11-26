@@ -18,7 +18,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `store/storetest`: reusable contract suite plus an in-memory store used by tests.
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token out of logs.
 - `audit`: one JSON line per operation, no values; `ciphertext_sha256` only.
-- `authz`: scope strings `project` and `project/secret`, additive viewer/editor roles, deny-by-default decisions.
+- `authz`: scope strings `project` and `project/secret`, additive viewer/editor roles, an opt-in `default_viewer` baseline for every project, and deny-by-default decisions.
 - `resolve`: `ans:<project>/<secret>#<field>` (canonical wrapped form) and annotation-scoped `<secret#field>` parsing, ops and fail-closed substitution.
 - `api`: chi router with bearer auth, `Cache-Control: no-store`, request id, project/secret/field handlers, filtered metadata reads, secret reveal, batch resolve, health and readiness.
 

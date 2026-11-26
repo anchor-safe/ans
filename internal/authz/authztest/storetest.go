@@ -99,6 +99,30 @@ func Run(t *testing.T, open func(t *testing.T) authz.Store) {
 		}
 	})
 
+	t.Run("default viewer flag", func(t *testing.T) {
+		store := open(t)
+		identity := testIdentity(t, "alice", nil)
+		identity.DefaultViewer = true
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		got, err := store.GetIdentity(ctx, identity.ID)
+		if err != nil {
+			t.Fatalf("GetIdentity: %v", err)
+		}
+		assertIdentity(t, got, identity)
+
+		identity.DefaultViewer = false
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		got, err = store.GetIdentity(ctx, identity.ID)
+		if err != nil {
+			t.Fatalf("GetIdentity after update: %v", err)
+		}
+		assertIdentity(t, got, identity)
+	})
+
 	t.Run("delete", func(t *testing.T) {
 		store := open(t)
 		identity := testIdentity(t, "alice", nil)
@@ -161,7 +185,7 @@ func testIdentity(t *testing.T, name string, bindings map[string]authz.Role) aut
 
 func assertIdentity(t *testing.T, got, want authz.Identity) {
 	t.Helper()
-	if got.ID != want.ID || got.Name != want.Name || got.Admin != want.Admin || got.TokenHash != want.TokenHash {
+	if got.ID != want.ID || got.Name != want.Name || got.Admin != want.Admin || got.DefaultViewer != want.DefaultViewer || got.TokenHash != want.TokenHash {
 		t.Fatalf("identity mismatch: got %+v want %+v", got, want)
 	}
 	if len(got.Bindings) != len(want.Bindings) {

@@ -12,6 +12,10 @@ export function isAdmin(me: Me | null): boolean {
   return me !== null && (me.root || me.admin)
 }
 
+export function isDefaultViewer(me: Me | null): boolean {
+  return me !== null && me.default_viewer === true
+}
+
 function rank(role: Role | null | undefined): number {
   return role === 'editor' ? 2 : role === 'viewer' ? 1 : 0
 }
@@ -37,16 +41,16 @@ export function roleFor(me: Me | null, project: string, secret?: string): Role |
   if (isAdmin(me)) {
     return 'editor'
   }
-  const inherited = projectRole(me, project)
+  const inherited = projectRole(me, project) ?? (isDefaultViewer(me) ? 'viewer' : null)
   if (secret === undefined) {
     return inherited
   }
   return strongest(inherited, binding(me, `${project}/${secret}`))
 }
 
-/** A project is visible when the identity has a project or any secret binding. */
+/** A project is visible through the viewer baseline, a project binding or any secret binding. */
 export function canView(me: Me | null, project: string): boolean {
-  if (isAdmin(me)) {
+  if (isAdmin(me) || isDefaultViewer(me)) {
     return true
   }
   if (projectRole(me, project) !== null) {

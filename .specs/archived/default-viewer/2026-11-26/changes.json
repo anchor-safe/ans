@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "slug": "default-viewer",
+  "base_sha": "d93fa19c86da5133db70886573735ed39dcbc4a1",
+  "head_sha": "f97e0e8532a79900b17498ead276c7aebe1b63bb",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T19:34:16Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "f97e0e8532a79900b17498ead276c7aebe1b63bb",
+      "subject": "feat(default-viewer): read-only baseline with editor overrides"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 3,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T4.1",
+        "T4.3"
+      ]
+    },
+    {
+      "path": "docs/ui/admin-access.png",
+      "status": "M",
+      "binary": true,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "internal/CONTEXT.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 24,
+      "deletions": 19,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/identities_test.go",
+      "status": "M",
+      "additions": 121,
+      "deletions": 6,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestDefaultViewerIdentity"
+      ]
+    },
+    {
+      "path": "internal/api/matrix_test.go",
+      "status": "M",
+      "additions": 42,
+      "tasks": [
+        "T2.2",
+        "T4.2"
+      ],
+      "anchors": [
+        "TestEndpointRoleMatrix"
+      ]
+    },
+    {
+      "path": "internal/api/me.go",
+      "status": "M",
+      "additions": 10,
+      "deletions": 8,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz.go",
+      "status": "M",
+      "additions": 21,
+      "deletions": 9,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz_test.go",
+      "status": "M",
+      "additions": 42,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authztest/storetest.go",
+      "status": "M",
+      "additions": 25,
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/CONTEXT.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 22,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 9,
+      "deletions": 4,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 75,
+      "deletions": 14,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 9,
+      "deletions": 4,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.test.ts",
+      "status": "M",
+      "additions": 33,
+      "tasks": [
+        "T3.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.ts",
+      "status": "M",
+      "additions": 7,
+      "deletions": 3,
+      "tasks": [
+        "T3.1"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/default-viewer/spec.md",
+    ".specs/active/default-viewer/tasks.md",
+    ".specs/active/default-viewer/trace-meta.json"
+  ]
+}

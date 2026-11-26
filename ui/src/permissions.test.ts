@@ -9,6 +9,7 @@ import {
   canViewSecret,
   describeBindings,
   isAdmin,
+  isDefaultViewer,
   roleFor,
 } from './permissions'
 
@@ -56,6 +57,38 @@ describe('role helpers', () => {
     const projectEditor = me({ bindings: { payments: 'editor', 'payments/database': 'viewer' } })
     expect(roleFor(projectEditor, 'payments', 'database')).toBe('editor')
     expect(canEditSecret(projectEditor, 'payments', 'api')).toBe(true)
+  })
+
+  it('treats default viewers as readers everywhere', () => {
+    const viewer = me({ default_viewer: true })
+    expect(isDefaultViewer(viewer)).toBe(true)
+    expect(isDefaultViewer(me())).toBe(false)
+    expect(isDefaultViewer(null)).toBe(false)
+    expect(roleFor(viewer, 'payments')).toBe('viewer')
+    expect(roleFor(viewer, 'payments', 'database')).toBe('viewer')
+    expect(canView(viewer, 'anything')).toBe(true)
+    expect(canViewSecret(viewer, 'payments', 'database')).toBe(true)
+    expect(canEdit(viewer, 'payments')).toBe(false)
+    expect(canEditSecret(viewer, 'payments', 'database')).toBe(false)
+    expect(canCreateSecret(viewer, 'payments')).toBe(false)
+  })
+
+  it('lets editor bindings override the default viewer', () => {
+    const projectEditor = me({ default_viewer: true, bindings: { payments: 'editor' } })
+    expect(roleFor(projectEditor, 'payments')).toBe('editor')
+    expect(canEdit(projectEditor, 'payments')).toBe(true)
+    expect(canEditSecret(projectEditor, 'payments', 'any')).toBe(true)
+    expect(canCreateSecret(projectEditor, 'payments')).toBe(true)
+    expect(roleFor(projectEditor, 'billing')).toBe('viewer')
+    expect(canEdit(projectEditor, 'billing')).toBe(false)
+
+    const secretEditor = me({ default_viewer: true, bindings: { 'payments/database': 'editor' } })
+    expect(roleFor(secretEditor, 'payments')).toBe('viewer')
+    expect(canEdit(secretEditor, 'payments')).toBe(false)
+    expect(roleFor(secretEditor, 'payments', 'database')).toBe('editor')
+    expect(canEditSecret(secretEditor, 'payments', 'database')).toBe(true)
+    expect(canEditSecret(secretEditor, 'payments', 'api')).toBe(false)
+    expect(canCreateSecret(secretEditor, 'payments')).toBe(true)
   })
 
   it('decides who can create projects and secrets', () => {

@@ -74,16 +74,28 @@ func ParseScope(scope string) (project, secret string, ok bool) {
 
 // Identity is a replicated caller record. Only a token hash is stored.
 type Identity struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Admin     bool            `json:"admin"`
-	Bindings  map[string]Role `json:"bindings,omitempty"`
-	TokenHash string          `json:"token_hash,omitempty"`
-	CreatedAt time.Time       `json:"created_at"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Admin         bool            `json:"admin"`
+	DefaultViewer bool            `json:"default_viewer,omitempty"`
+	Bindings      map[string]Role `json:"bindings,omitempty"`
+	TokenHash     string          `json:"token_hash,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 
-// RoleFor returns the project binding, or the empty role.
-func (i Identity) RoleFor(project string) Role { return i.Bindings[project] }
+// baselineRole is the role granted without a scope binding. DefaultViewer is
+// an explicit read-only baseline; everything else stays deny-by-default.
+func (i Identity) baselineRole() Role {
+	if i.DefaultViewer {
+		return RoleViewer
+	}
+	return ""
+}
+
+// RoleFor returns the strongest baseline or project binding.
+func (i Identity) RoleFor(project string) Role {
+	return strongest(i.baselineRole(), i.Bindings[project])
+}
 
 // RoleForSecret returns the strongest project or secret binding.
 func (i Identity) RoleForSecret(project, secret string) Role {
@@ -91,7 +103,7 @@ func (i Identity) RoleForSecret(project, secret string) Role {
 }
 
 // CanView reports whether the identity may see a project, including a project
-// that is visible only through a secret binding.
+// that is visible only through a secret binding or the viewer baseline.
 func (i Identity) CanView(project string) bool {
 	if i.RoleFor(project) != "" {
 		return true
