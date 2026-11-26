@@ -1,0 +1,6 @@
+apiVersion: v2
+name: anchor-safe
+description: Anchor Safe secret store with Argo CD reference resolution
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

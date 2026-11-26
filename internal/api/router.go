@@ -1,0 +1,97 @@
+// Package api exposes the Anchor Safe HTTP contract.
+package api
+
+import (
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/store"
+)
+
+// Options configures a Server.
+type Options struct {
+	Store  store.Store
+	Keys   *crypto.KeyRing
+	Audit  *audit.Logger
+	Token  string
+	Logger *slog.Logger
+	Now    func() time.Time
+}
+
+// Server implements http.Handler for the Anchor Safe API.
+type Server struct {
+	store  store.Store
+	keys   *crypto.KeyRing
+	audit  *audit.Logger
+	token  []byte
+	caller string
+	logger *slog.Logger
+	now    func() time.Time
+
+	mu       sync.Mutex
+	degraded atomic.Value
+
+	handler http.Handler
+}
+
+// New validates options and builds the router.
+func New(opts Options) (*Server, error) {
+	if opts.Store == nil {
+		return nil, errors.New("api: store is required")
+	}
+	if opts.Token == "" {
+		return nil, errors.New("api: token is required")
+	}
+	s := &Server{
+		store:  opts.Store,
+		keys:   opts.Keys,
+		audit:  opts.Audit,
+		token:  []byte(opts.Token),
+		caller: audit.Fingerprint(opts.Token),
+		logger: opts.Logger,
+		now:    opts.Now,
+	}
+	if s.audit == nil {
+		s.audit = audit.New(io.Discard)
+	}
+	if s.logger == nil {
+		s.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	s.degraded.Store("")
+
+	r := chi.NewRouter()
+	r.Use(requestID)
+	r.Use(recoverer(s.logger))
+	r.Get("/healthz", s.health)
+	r.Get("/readyz", s.ready)
+	r.Route("/v1", func(r chi.Router) {
+		r.Use(noStore)
+		r.Use(s.authenticate)
+		r.Use(s.requireKey)
+		r.Put("/projects/{project}/fields/{field}", s.putField)
+		r.Get("/projects/{project}/fields/{field}", s.getField)
+		r.Delete("/projects/{project}/fields/{field}", s.deleteField)
+		r.Get("/projects", s.listProjects)
+		r.Get("/projects/{project}", s.getProject)
+		r.Post("/resolve", s.resolve)
+	})
+	s.handler = r
+	return s, nil
+}
+
+// ServeHTTP implements http.Handler.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}

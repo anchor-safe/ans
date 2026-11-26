@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "argo-resolver",
+  "base_sha": "67b1c798105b3d071cd852b7dfa45c5d11bc7119",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-11-26T08:44:22Z",
+  "head_sha": "71bfe18c638bdab721f1f090ff3b3b5563485bdf",
+  "branch": "feature/argo-resolver"
+}

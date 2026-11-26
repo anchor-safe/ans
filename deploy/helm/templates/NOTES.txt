@@ -1,0 +1,24 @@
+Anchor Safe is installed.
+
+Backend (in-cluster): http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+
+Token:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "anchor-safe.fullname" . }}-token -o jsonpath='{.data.token}' | base64 -d; echo
+
+CLI:
+  ans --backend http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }} \
+      --token "$TOKEN" get <project> <field>
+
+{{- if .Values.argocd.enabled }}
+
+Argo CD integration (install this release into the Argo CD namespace):
+
+  1. Patch the repo-server (re-apply after every Argo CD upgrade):
+     kubectl -n {{ .Release.Namespace }} get configmap {{ include "anchor-safe.fullname" . }}-repo-server-patch \
+       -o jsonpath='{.data.patch\.yaml}' \
+       | kubectl -n {{ .Release.Namespace }} patch deployment {{ .Values.argocd.repoServerName }} --patch-file /dev/stdin
+
+  2. Add an empty ans.yaml to each application repository that should use the plugin.
+
+  3. Sync; failures are fail-closed and name the missing reference.
+{{- end }}

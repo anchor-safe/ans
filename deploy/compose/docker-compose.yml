@@ -1,0 +1,25 @@
+name: anchor-safe
+
+services:
+  backend:
+    image: golang:1.26
+    working_dir: /src
+    command: ["go", "run", "./cmd/ans-backend"]
+    user: "${ANS_UID:-1000}:${ANS_GID:-1000}"
+    environment:
+      HOME: /tmp
+      GOCACHE: /tmp/go-cache
+      GOMODCACHE: /tmp/go-mod
+      GOTOOLCHAIN: local
+      ANS_LISTEN: ":8080"
+      ANS_DATA_DIR: /data
+      ANS_KEY_FILE: /keys/master.key
+      ANS_TOKEN: "dev-token-0123456789"
+      ANS_LOG_LEVEL: "info"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../..:/src
+      - ../../data:/data
+      - ../../devkeys:/keys
+    restart: unless-stopped

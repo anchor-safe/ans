@@ -37,7 +37,7 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 
 ### V. Simplicity and Operability
 
-- Installation `MUST` be a single Helm install that produces: one StatefulSet (3 replicas), 3 PVCs, one headless Service, one auto-generated key `Secret`, and the Argo repo-server sidecar.
+- Installation `MUST` be a single Helm install that produces: one StatefulSet (3 replicas), 3 PVCs, one headless Service, one auto-generated key volume, and the Argo repo-server sidecar.
 - The key `MUST` be generated automatically on first start; the default mode `MUST NOT` require a manual unseal step.
 - Cluster bootstrap `MUST` be explicit and idempotent, and `MUST NOT` be triggered from more than one node.
 - A restarted node `MUST` rejoin the cluster automatically with no human action.
@@ -74,7 +74,7 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - The cluster identifier and store identifier `MUST` be replicated state, generated once at bootstrap, and included in the encryption `AAD`.
 - Cryptography: Tink (`github.com/tink-crypto/tink-go/v2`) keyset with AES-256-GCM. Hand-rolled primitives and custom envelope wire formats are forbidden.
 - Authenticated data (`AAD`) `MUST` bind the store identifier, project name, and revision.
-- Key material at rest: a Kubernetes `Secret` in the release namespace, read at startup. Key material `MUST NOT` be supplied through environment variables and `MUST NOT` be written to the Raft log.
+- Key material at rest: a Tink keyset file on a dedicated volume (PVC) mounted into the backend, mode `0600`, read at startup. A Kubernetes `Secret` may replace the volume later. Key material `MUST NOT` be supplied through environment variables and `MUST NOT` be written to the Raft log.
 - HTTP routes `MUST` be registered through `go-chi/chi`; the process `MUST NOT` use `http.DefaultServeMux` for application routes.
 - Configuration `MUST` be resolved by `spf13/viper` with the precedence: flags > environment > config file > defaults. A configuration key `MUST NOT` be read directly from `os.Getenv` in feature code.
 - CLI commands `MUST` be built with `spf13/cobra`.
@@ -92,7 +92,6 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - Configuration: `github.com/spf13/viper`
 - YAML: `gopkg.in/yaml.v3`
 - CLI: `github.com/spf13/cobra`
-- Kubernetes client: `k8s.io/client-go` (key Secret bootstrap only)
 - UI: minimal static assets embedded into `ans-backend`
 - Packaging: Helm chart; `docker-compose` for local development (1-node Raft)
 - Tests: `go test -race`, table-driven tests, `kind` for end-to-end with a 3-node cluster
@@ -103,7 +102,7 @@ Components:
 
 - `ans-backend` - StatefulSet with 3 replicas. Each pod runs the HTTP API, a Raft node, and a bbolt FSM.
 - `ans` CLI - thin API client; also ships the `ans resolve` render filter used by the Argo CMP.
-- Helm chart - StatefulSet, headless Service, 3 PVCs, key Secret, optional `argocd-repo-server` sidecar patch.
+- Helm chart - StatefulSet, headless Service, 3 PVCs, key volume, optional `argocd-repo-server` sidecar patch.
 - Argo CMP - runs `helm template` (or `kustomize build`), then `ans resolve`.
 
 Write path:
@@ -141,7 +140,7 @@ In scope:
 - Resolve placeholders in Helm values and plain manifests through the Argo CMP.
 - Operations: `b64`, `url`, `json`, `int`, `float`, `bool`.
 - Audit events (caller, project, field, decision) as JSON on stdout.
-- Backup and restore of the Raft snapshot, PVCs, and key Secret.
+- Backup and restore of the Raft snapshot, PVCs, and key volume.
 
 Out of scope: multi-tenancy and per-project authorization, KMS, CRD storage, value versioning and `@N` pinning, opaque field identifiers, reveal approval workflow, dynamic secrets, PKI, CSI projection, runtime secretless access.
 
@@ -205,7 +204,7 @@ Not protected against:
 
 ## Constitution Metadata
 
-- Version: 1.1.0
+- Version: 1.2.0
 - Ratified: 2026-11-26
 - Last Amended: 2026-11-26
 

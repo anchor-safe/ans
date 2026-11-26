@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app
+data:
+  password: s3cr3t
+  dsn: postgres://app:s3cr3t@db/app
+  escaped: ans:payments#db-password
+  hash: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  host: h
+  second: b
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+  annotations:
+    anchor-safe.github.io/project: payments
+data:
+  host: db.internal
+  host64: ZGIuaW50ZXJuYWw=
+  literal: <db-host>
