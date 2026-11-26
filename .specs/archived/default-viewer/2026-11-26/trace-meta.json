@@ -4,5 +4,7 @@
   "base_sha": "d93fa19c86da5133db70886573735ed39dcbc4a1",
   "base_branch": "master",
   "base_source": "inferred",
-  "created_at": "2026-11-26T18:35:53Z"
+  "created_at": "2026-11-26T18:35:53Z",
+  "head_sha": "f97e0e8532a79900b17498ead276c7aebe1b63bb",
+  "branch": "feature/default-viewer"
 }
