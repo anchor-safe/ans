@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,10 +16,14 @@ import (
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
 )
 
-const testToken = "test-token-0123456789"
+const (
+	testToken  = "test-token-0123456789"
+	testSecret = "main"
+)
 
 type env struct {
 	server *httptest.Server
@@ -88,10 +93,27 @@ func (e *env) request(t *testing.T, method, path, body, token string) (*http.Res
 	return resp, raw
 }
 
+func (e *env) createProject(t *testing.T, name string) {
+	t.Helper()
+	resp, body := e.request(t, http.MethodPost, "/v1/projects", mustJSON(t, map[string]string{"name": name}), testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create project %s: %d %s", name, resp.StatusCode, body)
+	}
+}
+
+func secretPath(project, secret string) string {
+	return "/v1/projects/" + project + "/secrets/" + secret
+}
+
+func fieldPath(project, secret, field string) string {
+	return secretPath(project, secret) + "/fields/" + field
+}
+
 func TestPutGetAndAudit(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
+	e.createProject(t, "payments")
 
-	resp, body := e.request(t, http.MethodPut, "/v1/projects/payments/fields/db-password", `{"value":"s3cr3t-value"}`, testToken)
+	resp, body := e.request(t, http.MethodPut, fieldPath("payments", testSecret, "db-password"), `{"value":"s3cr3t-value"}`, testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -102,16 +124,16 @@ func TestPutGetAndAudit(t *testing.T) {
 		t.Fatal("X-Request-ID missing")
 	}
 	var put struct {
-		Revision uint64 `json:"revision"`
+		SecretRevision uint64 `json:"secret_revision"`
 	}
 	if err := json.Unmarshal(body, &put); err != nil {
 		t.Fatalf("decode PUT: %v", err)
 	}
-	if put.Revision != 1 {
-		t.Fatalf("revision = %d, want 1", put.Revision)
+	if put.SecretRevision != 1 {
+		t.Fatalf("secret revision = %d, want 1", put.SecretRevision)
 	}
 
-	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", testToken)
+	resp, body = e.request(t, http.MethodGet, fieldPath("payments", testSecret, "db-password"), "", testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -127,8 +149,8 @@ func TestPutGetAndAudit(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimSpace(e.audit.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected 2 audit events, got %d: %q", len(lines), e.audit.String())
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 audit events, got %d: %q", len(lines), e.audit.String())
 	}
 	for _, line := range lines {
 		var event map[string]any
@@ -149,6 +171,7 @@ func TestPutGetAndAudit(t *testing.T) {
 
 func TestValidation(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
+	e.createProject(t, "payments")
 
 	cases := []struct {
 		name string
@@ -156,11 +179,12 @@ func TestValidation(t *testing.T) {
 		body string
 		code string
 	}{
-		{"uppercase project", "/v1/projects/Payments/fields/db-password", `{"value":"x"}`, "invalid_argument"},
-		{"bad field", "/v1/projects/payments/fields/DB", `{"value":"x"}`, "invalid_argument"},
-		{"empty value", "/v1/projects/payments/fields/db-password", `{"value":""}`, "invalid_argument"},
-		{"unknown json field", "/v1/projects/payments/fields/db-password", `{"value":"x","extra":true}`, "invalid_argument"},
-		{"broken json", "/v1/projects/payments/fields/db-password", `{`, "invalid_argument"},
+		{"uppercase project", "/v1/projects/Payments/secrets/main/fields/x", `{"value":"x"}`, "invalid_argument"},
+		{"bad secret", "/v1/projects/payments/secrets/DB/fields/x", `{"value":"x"}`, "invalid_argument"},
+		{"bad field", "/v1/projects/payments/secrets/main/fields/DB", `{"value":"x"}`, "invalid_argument"},
+		{"empty value", fieldPath("payments", testSecret, "x"), `{"value":""}`, "invalid_argument"},
+		{"unknown json field", fieldPath("payments", testSecret, "x"), `{"value":"x","extra":true}`, "invalid_argument"},
+		{"broken json", fieldPath("payments", testSecret, "x"), `{`, "invalid_argument"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,7 +201,7 @@ func TestAuthentication(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
 
 	for _, token := range []string{"", "wrong-token"} {
-		resp, body := e.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", token)
+		resp, body := e.request(t, http.MethodGet, fieldPath("payments", testSecret, "db-password"), "", token)
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("token %q: status = %d", token, resp.StatusCode)
 		}
@@ -196,16 +220,17 @@ func TestAuthentication(t *testing.T) {
 
 func TestResolveIsAllOrNothing(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
+	e.createProject(t, "payments")
 
 	for field, value := range map[string]string{"a": "one", "b": "two"} {
-		resp, body := e.request(t, http.MethodPut, "/v1/projects/payments/fields/"+field, fmt.Sprintf(`{"value":%q}`, value), testToken)
+		resp, body := e.request(t, http.MethodPut, fieldPath("payments", testSecret, field), fmt.Sprintf(`{"value":%q}`, value), testToken)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("PUT %s: %d %s", field, resp.StatusCode, body)
 		}
 	}
 
 	resp, body := e.request(t, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","field":"a"},{"project":"payments","field":"b"},{"project":"payments","field":"missing"}]}`, testToken)
+		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"payments","secret":"main","field":"b"},{"project":"payments","secret":"main","field":"missing"}]}`, testToken)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -225,12 +250,12 @@ func TestResolveIsAllOrNothing(t *testing.T) {
 		t.Fatalf("code = %q", errBody.Error.Code)
 	}
 	missing, _ := errBody.Error.Details["missing"].([]any)
-	if len(missing) != 1 || missing[0] != "payments#missing" {
+	if len(missing) != 1 || missing[0] != "payments/main#missing" {
 		t.Fatalf("missing = %v", errBody.Error.Details["missing"])
 	}
 
 	resp, body = e.request(t, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","field":"a"},{"project":"payments","field":"b"},{"project":"payments","field":"a"}]}`, testToken)
+		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"payments","secret":"main","field":"b"},{"project":"payments","secret":"main","field":"a"}]}`, testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -241,10 +266,10 @@ func TestResolveIsAllOrNothing(t *testing.T) {
 	if err := json.Unmarshal(body, &ok); err != nil {
 		t.Fatalf("decode resolve: %v", err)
 	}
-	if ok.Values["payments#a"] != "one" || ok.Values["payments#b"] != "two" {
+	if ok.Values["payments/main#a"] != "one" || ok.Values["payments/main#b"] != "two" {
 		t.Fatalf("values = %v", ok.Values)
 	}
-	if ok.Revisions["payments"] != 2 {
+	if ok.Revisions["payments/main"] != 2 {
 		t.Fatalf("revisions = %v", ok.Revisions)
 	}
 }
@@ -253,7 +278,7 @@ func TestResolveRefLimit(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
 	refs := make([]string, 0, 257)
 	for i := 0; i < 257; i++ {
-		refs = append(refs, fmt.Sprintf(`{"project":"payments","field":"f%d"}`, i))
+		refs = append(refs, fmt.Sprintf(`{"project":"payments","secret":"main","field":"f%d"}`, i))
 	}
 	body := `{"refs":[` + strings.Join(refs, ",") + `]}`
 	resp, raw := e.request(t, http.MethodPost, "/v1/resolve", body, testToken)
@@ -268,7 +293,8 @@ func TestWrongKeyFailsClosed(t *testing.T) {
 	keyDir := t.TempDir()
 
 	first := newEnv(t, dir, filepath.Join(keyDir, "key-a", "master.key"))
-	resp, body := first.request(t, http.MethodPut, "/v1/projects/payments/fields/db-password", `{"value":"s3cr3t-value"}`, testToken)
+	first.createProject(t, "payments")
+	resp, body := first.request(t, http.MethodPut, fieldPath("payments", testSecret, "db-password"), `{"value":"s3cr3t-value"}`, testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT: %d %s", resp.StatusCode, body)
 	}
@@ -288,7 +314,7 @@ func TestWrongKeyFailsClosed(t *testing.T) {
 	}
 	second := newEnvWith(t, st, keys)
 
-	resp, body = second.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", testToken)
+	resp, body = second.request(t, http.MethodGet, fieldPath("payments", testSecret, "db-password"), "", testToken)
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("GET status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -335,7 +361,7 @@ func TestMissingKeyKeepsProcessUp(t *testing.T) {
 		t.Fatalf("reason = %q", ready.Reason)
 	}
 
-	resp, body = e.request(t, http.MethodPut, "/v1/projects/payments/fields/db-password", `{"value":"x"}`, testToken)
+	resp, body = e.request(t, http.MethodPut, fieldPath("payments", testSecret, "db-password"), `{"value":"x"}`, testToken)
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("PUT status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -344,14 +370,15 @@ func TestMissingKeyKeepsProcessUp(t *testing.T) {
 
 func TestArbitraryTextRoundTrip(t *testing.T) {
 	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	e.createProject(t, "payments")
 	value := "line1\nline2|quote\"end é🔐"
 
-	resp, body := e.request(t, http.MethodPut, "/v1/projects/payments/fields/note",
+	resp, body := e.request(t, http.MethodPut, fieldPath("payments", testSecret, "note"),
 		mustJSON(t, map[string]string{"value": value}), testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT: %d %s", resp.StatusCode, body)
 	}
-	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments/fields/note", "", testToken)
+	resp, body = e.request(t, http.MethodGet, fieldPath("payments", testSecret, "note"), "", testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET: %d %s", resp.StatusCode, body)
 	}
@@ -368,8 +395,9 @@ func TestArbitraryTextRoundTrip(t *testing.T) {
 
 func TestDeleteListAndRevealProject(t *testing.T) {
 	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	e.createProject(t, "payments")
 	for field, value := range map[string]string{"alpha": "one", "beta": "two"} {
-		resp, body := e.request(t, http.MethodPut, "/v1/projects/payments/fields/"+field, mustJSON(t, map[string]string{"value": value}), testToken)
+		resp, body := e.request(t, http.MethodPut, fieldPath("payments", testSecret, field), mustJSON(t, map[string]string{"value": value}), testToken)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("PUT %s: %d %s", field, resp.StatusCode, body)
 		}
@@ -381,57 +409,239 @@ func TestDeleteListAndRevealProject(t *testing.T) {
 	}
 	var list struct {
 		Projects []struct {
-			Name     string `json:"name"`
-			Revision uint64 `json:"revision"`
+			Name        string `json:"name"`
+			Revision    uint64 `json:"revision"`
+			SecretCount int    `json:"secret_count"`
 		} `json:"projects"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
 		t.Fatalf("decode list: %v", err)
 	}
-	if len(list.Projects) != 1 || list.Projects[0].Name != "payments" || list.Projects[0].Revision != 2 {
+	if len(list.Projects) != 1 || list.Projects[0].Name != "payments" || list.Projects[0].Revision != 3 || list.Projects[0].SecretCount != 1 {
 		t.Fatalf("projects = %+v", list.Projects)
 	}
 
 	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments", "", testToken)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("reveal project: %d %s", resp.StatusCode, body)
+		t.Fatalf("project metadata: %d %s", resp.StatusCode, body)
 	}
 	var project struct {
-		Revision uint64            `json:"revision"`
-		Fields   map[string]string `json:"fields"`
+		Revision uint64 `json:"revision"`
+		Secrets  map[string]struct {
+			Revision uint64   `json:"revision"`
+			Fields   []string `json:"fields"`
+		} `json:"secrets"`
 	}
 	if err := json.Unmarshal(body, &project); err != nil {
 		t.Fatalf("decode project: %v", err)
 	}
-	if project.Revision != 2 || project.Fields["alpha"] != "one" || project.Fields["beta"] != "two" {
+	if project.Revision != 3 || project.Secrets[testSecret].Revision != 2 || strings.Join(project.Secrets[testSecret].Fields, ",") != "alpha,beta" {
 		t.Fatalf("project = %+v", project)
 	}
+	if strings.Contains(string(body), `"one"`) || strings.Contains(string(body), `"two"`) {
+		t.Fatalf("project metadata leaks values: %s", body)
+	}
 
-	resp, body = e.request(t, http.MethodDelete, "/v1/projects/payments/fields/alpha", "", testToken)
+	resp, body = e.request(t, http.MethodGet, secretPath("payments", testSecret), "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reveal secret: %d %s", resp.StatusCode, body)
+	}
+	var secret struct {
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(body, &secret); err != nil {
+		t.Fatalf("decode secret: %v", err)
+	}
+	if secret.Fields["alpha"] != "one" || secret.Fields["beta"] != "two" {
+		t.Fatalf("secret = %+v", secret)
+	}
+
+	resp, body = e.request(t, http.MethodDelete, fieldPath("payments", testSecret, "alpha"), "", testToken)
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", resp.StatusCode, body)
 	}
-	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments/fields/alpha", "", testToken)
+	resp, body = e.request(t, http.MethodGet, fieldPath("payments", testSecret, "alpha"), "", testToken)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("get deleted: %d %s", resp.StatusCode, body)
 	}
-	resp, body = e.request(t, http.MethodDelete, "/v1/projects/payments/fields/alpha", "", testToken)
+	resp, body = e.request(t, http.MethodDelete, fieldPath("payments", testSecret, "alpha"), "", testToken)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("delete missing field: %d %s", resp.StatusCode, body)
 	}
 	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments", "", testToken)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("reveal after delete: %d %s", resp.StatusCode, body)
+		t.Fatalf("metadata after delete: %d %s", resp.StatusCode, body)
 	}
 	var after struct {
-		Revision uint64            `json:"revision"`
-		Fields   map[string]string `json:"fields"`
+		Revision uint64 `json:"revision"`
+		Secrets  map[string]struct {
+			Revision uint64   `json:"revision"`
+			Fields   []string `json:"fields"`
+		} `json:"secrets"`
 	}
 	if err := json.Unmarshal(body, &after); err != nil {
 		t.Fatalf("decode project after delete: %v", err)
 	}
-	if after.Revision != 3 || len(after.Fields) != 1 || after.Fields["beta"] != "two" {
+	if after.Revision != 4 || after.Secrets[testSecret].Revision != 3 || strings.Join(after.Secrets[testSecret].Fields, ",") != "beta" {
 		t.Fatalf("project after delete = %+v", after)
+	}
+}
+
+func TestProjectAndSecretLifecycle(t *testing.T) {
+	e := newEnv(t, t.TempDir(), testKeyPath(t))
+
+	resp, body := e.request(t, http.MethodPost, "/v1/projects", `{"name":"payments"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create project: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodPost, "/v1/projects", `{"name":"payments"}`, testToken)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("duplicate project: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"database"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"database"}`, testToken)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("duplicate secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, secretPath("payments", "database"), "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("empty secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodDelete, secretPath("payments", "database"), "", testToken)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, secretPath("payments", "database"), "", testToken)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("deleted secret: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.request(t, http.MethodDelete, "/v1/projects/payments", "", testToken)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete project: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments", "", testToken)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("deleted project: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodDelete, "/v1/projects/payments", "", testToken)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("delete missing project: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestSecretAtomicReplace(t *testing.T) {
+	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	e.createProject(t, "payments")
+
+	resp, body := e.request(t, http.MethodPut, secretPath("payments", "database"),
+		`{"if_revision":0,"fields":{"user":"app","pass":"one"}}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
+	}
+	var created struct {
+		ProjectRevision uint64 `json:"project_revision"`
+		SecretRevision  uint64 `json:"secret_revision"`
+	}
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	if created.ProjectRevision != 2 || created.SecretRevision != 1 {
+		t.Fatalf("created revisions = %+v", created)
+	}
+
+	resp, body = e.request(t, http.MethodPut, secretPath("payments", "database"),
+		`{"if_revision":1,"fields":{"user":"app2","pass":"two","host":"db"}}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("replace: %d %s", resp.StatusCode, body)
+	}
+	var replaced struct {
+		ProjectRevision uint64 `json:"project_revision"`
+		SecretRevision  uint64 `json:"secret_revision"`
+	}
+	if err := json.Unmarshal(body, &replaced); err != nil {
+		t.Fatalf("decode replace: %v", err)
+	}
+	if replaced.ProjectRevision != 3 || replaced.SecretRevision != 2 {
+		t.Fatalf("replace revisions = %+v", replaced)
+	}
+
+	resp, body = e.request(t, http.MethodPut, secretPath("payments", "database"),
+		`{"if_revision":1,"fields":{"user":"stale"}}`, testToken)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stale replace: %d %s", resp.StatusCode, body)
+	}
+	assertCode(t, body, "conflict")
+
+	resp, body = e.request(t, http.MethodPut, secretPath("payments", "database"),
+		`{"if_revision":2,"fields":{}}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("clear: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, secretPath("payments", "database"), "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reveal cleared: %d %s", resp.StatusCode, body)
+	}
+	var cleared struct {
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(body, &cleared); err != nil {
+		t.Fatalf("decode cleared: %v", err)
+	}
+	if len(cleared.Fields) != 0 {
+		t.Fatalf("fields after clear = %+v", cleared.Fields)
+	}
+
+	resp, body = e.request(t, http.MethodPut, secretPath("payments", "database"),
+		`{"if_revision":0,"fields":{"user":"again"}}`, testToken)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("zero revision on existing: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestSchemaOneIsRejected(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := testKeyPath(t)
+	keys, err := crypto.LoadOrCreate(keyPath)
+	if err != nil {
+		t.Fatalf("load key: %v", err)
+	}
+	st, err := bbolt.Open(dir)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	storeID, err := st.StoreID(context.Background())
+	if err != nil {
+		t.Fatalf("StoreID: %v", err)
+	}
+	legacy := model.Document{Schema: 1, Project: "legacy", Revision: 1}
+	rec, err := keys.Encrypt(storeID, "legacy", legacy)
+	if err != nil {
+		t.Fatalf("encrypt legacy: %v", err)
+	}
+	if err := st.PutProject(context.Background(), "legacy", rec, 0); err != nil {
+		t.Fatalf("put legacy: %v", err)
+	}
+
+	e := newEnvWith(t, st, keys)
+	resp, body := e.request(t, http.MethodGet, "/v1/projects/legacy", "", testToken)
+	if resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("schema 1 status = %d, body = %s", resp.StatusCode, body)
+	}
+	assertCode(t, body, "schema_unsupported")
+}
+
+func TestOldFieldRouteIsRemoved(t *testing.T) {
+	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	resp, body := e.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", testToken)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("old route status = %d, body = %s", resp.StatusCode, body)
 	}
 }
 

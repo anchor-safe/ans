@@ -16,21 +16,21 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - A key load failure does not stop the process: the server starts with a nil keyring, `readyz` reports `key_missing`, and value endpoints return `503 key_unavailable`.
 - Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout.
 - `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
-- `set` reads `--value` or stdin (one trailing newline stripped); `get` writes the raw value to stdout without a newline; `projects`/`fields` print one entry per line.
+- `set`, `get` and `delete` take one reference `project/secret#field`; `project create|delete`, `secret create|delete`, `projects`, `secrets` and `fields project/secret` manage structure. `set` reads `--value` or stdin; `get` writes the raw value to stdout without a newline.
 
 ## Key files
 
 - `cmd/ans-backend/main.go` — process wiring, logging, graceful shutdown.
 - `cmd/ans/main.go` — root command, flags, exit-code mapping.
-- `cmd/ans/set.go`, `cmd/ans/get.go` — value commands.
-- `cmd/ans/delete.go` — delete command.
-- `cmd/ans/projects.go` — `projects` and `fields` commands.
+- `cmd/ans/set.go`, `cmd/ans/get.go`, `cmd/ans/delete.go` — composite-reference value commands.
+- `cmd/ans/projects.go` — project/secret/projects/secrets/fields commands.
+- `cmd/ans/token.go` — identity and project/secret scope commands.
 
 ## Public contracts
 
 - Exit codes: `0` ok, `1` error, `2` usage, `4` not found, `5` unauthenticated.
 - Environment: `ANS_BACKEND`, `ANS_TOKEN`, `ANS_TOKEN_FILE` for the CLI; `ANS_*` configuration for the backend.
-- `ans get` output is byte-exact and has no trailing newline, so it is safe to pipe.
+- `ans get` output is byte-exact and has no trailing newline, so it is safe to pipe. The old two-argument `set project field` and `ans:project#field` forms are rejected.
 
 ## Dependencies
 

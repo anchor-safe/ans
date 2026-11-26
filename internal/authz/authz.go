@@ -15,18 +15,62 @@ import (
 	"github.com/anchor-safe/ans/internal/model"
 )
 
-// Role is a project-scoped role.
+// Role is a role granted on a project or on one secret.
 type Role string
 
 const (
-	// RoleViewer may list, read and reveal values in bound projects.
+	// RoleViewer may list, read and reveal values in bound projects or secrets.
 	RoleViewer Role = "viewer"
-	// RoleEditor may also create, replace and delete fields.
+	// RoleEditor may also create, replace and delete secrets and fields.
 	RoleEditor Role = "editor"
+
+	scopeSeparator = "/"
 )
 
 // Valid reports whether r is a supported role.
 func (r Role) Valid() bool { return r == RoleViewer || r == RoleEditor }
+
+func (r Role) rank() int {
+	switch r {
+	case RoleEditor:
+		return 2
+	case RoleViewer:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func strongest(a, b Role) Role {
+	if b.rank() > a.rank() {
+		return b
+	}
+	return a
+}
+
+// SecretScope returns the binding key for one secret.
+func SecretScope(project, secret string) string {
+	return project + scopeSeparator + secret
+}
+
+// ParseScope splits a binding scope into a project or a project/secret pair.
+// It rejects extra separators, empty segments and invalid names.
+func ParseScope(scope string) (project, secret string, ok bool) {
+	if strings.Count(scope, scopeSeparator) > 1 {
+		return "", "", false
+	}
+	if index := strings.Index(scope, scopeSeparator); index >= 0 {
+		project, secret = scope[:index], scope[index+1:]
+		if !model.ValidProject(project) || !model.ValidSecret(secret) {
+			return "", "", false
+		}
+		return project, secret, true
+	}
+	if !model.ValidProject(scope) {
+		return "", "", false
+	}
+	return scope, "", true
+}
 
 // Identity is a replicated caller record. Only a token hash is stored.
 type Identity struct {
@@ -38,14 +82,41 @@ type Identity struct {
 	CreatedAt time.Time       `json:"created_at"`
 }
 
-// RoleFor returns the binding for project, or the empty role.
+// RoleFor returns the project binding, or the empty role.
 func (i Identity) RoleFor(project string) Role { return i.Bindings[project] }
 
-// Version reports whether the identity may read project.
-func (i Identity) CanView(project string) bool { return i.RoleFor(project) != "" }
+// RoleForSecret returns the strongest project or secret binding.
+func (i Identity) RoleForSecret(project, secret string) Role {
+	return strongest(i.RoleFor(project), i.Bindings[SecretScope(project, secret)])
+}
 
-// CanEdit reports whether the identity may write project.
+// CanView reports whether the identity may see a project, including a project
+// that is visible only through a secret binding.
+func (i Identity) CanView(project string) bool {
+	if i.RoleFor(project) != "" {
+		return true
+	}
+	prefix := project + scopeSeparator
+	for scope := range i.Bindings {
+		if strings.HasPrefix(scope, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// CanEdit reports whether the identity may edit the whole project.
 func (i Identity) CanEdit(project string) bool { return i.RoleFor(project) == RoleEditor }
+
+// CanViewSecret reports whether the identity may read one secret.
+func (i Identity) CanViewSecret(project, secret string) bool {
+	return i.RoleForSecret(project, secret) != ""
+}
+
+// CanEditSecret reports whether the identity may edit one secret.
+func (i Identity) CanEditSecret(project, secret string) bool {
+	return i.RoleForSecret(project, secret) == RoleEditor
+}
 
 // Principal is an authenticated caller: the root credential or an identity.
 type Principal struct {
@@ -66,6 +137,16 @@ func (p Principal) CanEdit(project string) bool {
 	return p.IsAdmin() || p.Identity.CanEdit(project)
 }
 
+// CanViewSecret reports whether the principal may read one secret.
+func (p Principal) CanViewSecret(project, secret string) bool {
+	return p.IsAdmin() || p.Identity.CanViewSecret(project, secret)
+}
+
+// CanEditSecret reports whether the principal may write one secret.
+func (p Principal) CanEditSecret(project, secret string) bool {
+	return p.IsAdmin() || p.Identity.CanEditSecret(project, secret)
+}
+
 // Authorizer centralizes the decisions. Deny by default.
 type Authorizer struct{}
 
@@ -77,6 +158,16 @@ func (Authorizer) View(principal Principal, project string) bool {
 // Edit reports whether the principal may write project.
 func (Authorizer) Edit(principal Principal, project string) bool {
 	return project != "" && principal.CanEdit(project)
+}
+
+// ViewSecret reports whether the principal may read one secret.
+func (Authorizer) ViewSecret(principal Principal, project, secret string) bool {
+	return project != "" && secret != "" && principal.CanViewSecret(project, secret)
+}
+
+// EditSecret reports whether the principal may write one secret.
+func (Authorizer) EditSecret(principal Principal, project, secret string) bool {
+	return project != "" && secret != "" && principal.CanEditSecret(project, secret)
 }
 
 // Admin reports whether the principal may manage identities.
@@ -129,14 +220,14 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateBindings checks project names and roles.
+// ValidateBindings checks project and project/secret scopes and roles.
 func ValidateBindings(bindings map[string]Role) error {
-	for project, role := range bindings {
-		if !model.ValidProject(project) {
-			return fmt.Errorf("invalid project name %q", project)
+	for scope, role := range bindings {
+		if _, _, ok := ParseScope(scope); !ok {
+			return fmt.Errorf("invalid binding scope %q", scope)
 		}
 		if !role.Valid() {
-			return fmt.Errorf("invalid role %q for project %q", role, project)
+			return fmt.Errorf("invalid role %q for scope %q", role, scope)
 		}
 	}
 	return nil

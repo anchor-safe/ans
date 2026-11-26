@@ -87,11 +87,15 @@ export function describeError(error: unknown): ErrorDescription {
       case 401:
         return { code: error.code, message: 'Your token is missing, invalid or revoked.', action: 'Sign in again.' }
       case 403:
-        return { code: error.code, message: 'You do not have access to this resource.', action: 'Ask an administrator for a binding.' }
+        return { code: error.code, message: 'You do not have access to this secret.', action: 'Ask an administrator for a binding.' }
       case 404:
         return { code: error.code, message: 'The resource does not exist.', action: 'Refresh the list.' }
+      case 409:
+        return { code: error.code, message: 'The secret changed since you loaded it.', action: 'Reload the secret and try again.' }
       case 413:
         return { code: error.code, message: 'The value or document is too large.', action: 'Use a smaller value.' }
+      case 422:
+        return { code: error.code, message: 'The store uses an unsupported schema.', action: 'Start with a fresh store.' }
       case 503:
         return { code: error.code, message: 'The cluster is temporarily unavailable.', action: 'Retry in a moment.' }
       default:
@@ -111,19 +115,27 @@ export interface Me {
 export interface ProjectSummary {
   name: string
   revision: number
+  secret_count: number
+}
+
+export interface SecretSummary {
+  revision: number
+  updated_at: string
+  fields: string[]
 }
 
 export interface Project {
   project: string
   revision: number
-  fields: Record<string, string>
+  secrets: Record<string, SecretSummary>
 }
 
-export interface Field {
+export interface Secret {
   project: string
-  field: string
-  value: string
+  secret: string
   revision: number
+  project_revision: number
+  fields: Record<string, string>
 }
 
 export interface Identity {
@@ -143,19 +155,28 @@ export const api = {
 
   projects: () => request<{ projects: ProjectSummary[] }>('/v1/projects').then((r) => r.projects ?? []),
 
-  project: (name: string) => request<Project>(`/v1/projects/${encodeURIComponent(name)}`),
+  project: (project: string) => request<Project>(`/v1/projects/${encodeURIComponent(project)}`),
 
-  field: (name: string, field: string) =>
-    request<Field>(`/v1/projects/${encodeURIComponent(name)}/fields/${encodeURIComponent(field)}`),
+  createProject: (name: string) =>
+    request<{ name: string; revision: number }>('/v1/projects', { method: 'POST', body: { name } }),
 
-  putField: (name: string, field: string, value: string) =>
-    request<{ revision: number }>(`/v1/projects/${encodeURIComponent(name)}/fields/${encodeURIComponent(field)}`, {
-      method: 'PUT',
-      body: { value },
-    }),
+  createSecret: (project: string, name: string) =>
+    request<{ project: string; secret: string; revision: number; project_revision: number }>(
+      `/v1/projects/${encodeURIComponent(project)}/secrets`,
+      { method: 'POST', body: { name } },
+    ),
 
-  deleteField: (name: string, field: string) =>
-    request<void>(`/v1/projects/${encodeURIComponent(name)}/fields/${encodeURIComponent(field)}`, {
+  secret: (project: string, secret: string) =>
+    request<Secret>(`/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`),
+
+  putSecret: (project: string, secret: string, ifRevision: number, fields: Record<string, string>) =>
+    request<{ project_revision: number; secret_revision: number }>(
+      `/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`,
+      { method: 'PUT', body: { if_revision: ifRevision, fields } },
+    ),
+
+  deleteSecret: (project: string, secret: string) =>
+    request<void>(`/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`, {
       method: 'DELETE',
     }),
 

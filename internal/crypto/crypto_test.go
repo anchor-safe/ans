@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
@@ -25,7 +26,9 @@ func document(t *testing.T, project string, revision uint64) model.Document {
 	t.Helper()
 	doc := model.NewDocument(project)
 	doc.Revision = revision
-	doc.Fields["db-password"] = model.FieldEntry{Value: "s3cr3t-value"}
+	secret := model.NewSecret(time.Unix(0, 0))
+	secret.Fields["db-password"] = model.FieldEntry{Value: "s3cr3t-value"}
+	doc.Secrets["main"] = secret
 	return doc
 }
 
@@ -48,8 +51,8 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Decrypt: %v", err)
 	}
-	if got.Fields["db-password"].Value != "s3cr3t-value" {
-		t.Fatalf("value mismatch: %+v", got.Fields)
+	if got.Secrets["main"].Fields["db-password"].Value != "s3cr3t-value" {
+		t.Fatalf("value mismatch: %+v", got.Secrets)
 	}
 }
 
@@ -170,7 +173,9 @@ func TestCopiedRecordCannotBeReboundToAnotherProject(t *testing.T) {
 func TestEncryptRejectsOversizedDocument(t *testing.T) {
 	keys := testKeyRing(t)
 	doc := model.NewDocument("payments")
-	doc.Fields["big"] = model.FieldEntry{Value: strings.Repeat("x", model.MaxDocumentBytes)}
+	secret := model.NewSecret(time.Unix(0, 0))
+	secret.Fields["big"] = model.FieldEntry{Value: strings.Repeat("x", model.MaxDocumentBytes)}
+	doc.Secrets["main"] = secret
 	if _, err := keys.Encrypt("store-1", "payments", doc); !errors.Is(err, model.ErrDocumentTooLarge) {
 		t.Fatalf("got %v, want ErrDocumentTooLarge", err)
 	}

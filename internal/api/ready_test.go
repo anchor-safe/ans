@@ -23,7 +23,8 @@ func TestKeySurvivesBackendRestart(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "keys", "master.key")
 
 	first := newEnv(t, dir, keyPath)
-	resp, body := first.request(t, http.MethodPut, "/v1/projects/payments/fields/db-password", `{"value":"s3cr3t-value"}`, testToken)
+	first.createProject(t, "payments")
+	resp, body := first.request(t, http.MethodPut, fieldPath("payments", testSecret, "db-password"), `{"value":"s3cr3t-value"}`, testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT: %d %s", resp.StatusCode, body)
 	}
@@ -42,7 +43,7 @@ func TestKeySurvivesBackendRestart(t *testing.T) {
 	}
 	second := newEnvWith(t, st, keys)
 
-	resp, body = second.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", testToken)
+	resp, body = second.request(t, http.MethodGet, fieldPath("payments", testSecret, "db-password"), "", testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET after restart: %d %s", resp.StatusCode, body)
 	}

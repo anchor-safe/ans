@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Anchor Safe (`ans`) is a minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, replicates its store with Raft for fault tolerance, and resolves `ans:<name>#<field>` placeholders in Helm values and Kubernetes manifests at render time for Argo CD.
+Anchor Safe (`ans`) is a minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, replicates its store with Raft for fault tolerance, and resolves `<ans:<project>/<secret>#<field>>` placeholders in Helm values and Kubernetes manifests at render time for Argo CD.
 
 It exists for one job: install in minutes, create a secret, reference it, sync. It is not a Vault replacement: no dynamic secrets, no PKI, no manual unseal in the default mode.
 
@@ -24,15 +24,15 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 ### III. Reference in Git, Value Never
 
 - Git `MUST` contain only placeholders and ciphertext. Plaintext secret values `MUST NOT` appear in commits, specs, task notes, logs, or test fixtures.
-- Logs, errors, metrics labels, and audit entries `MUST NOT` contain secret values; field names, project names, and hashes are allowed.
+- Logs, errors, metrics labels, and audit entries `MUST NOT` contain secret values; project, secret, and field names and hashes are allowed.
 - Test fixtures `MUST` use synthetic values explicitly marked as non-secret.
 
 ### IV. Minimum Viable Surface (Scope Discipline)
 
 - MVP is single-tenant.
-- Multiple scoped identities with per-project roles are in scope; the configured root token stays the operator's break-glass admin.
+- Multiple scoped identities with `viewer`/`editor` roles on a project or on a `project/secret` are in scope; the configured root token stays the operator's break-glass admin.
 - Replication is in scope and is delivered by Raft; it is not an optional add-on.
-- Multi-tenancy across installations, per-field authorization, KMS, CRD storage, value versioning, pinning, and dynamic secrets are out of scope until an explicit constitution amendment.
+- Multi-tenancy across installations, per-field authorization (access stops at the secret), KMS, CRD storage, value versioning, pinning, and dynamic secrets are out of scope until an explicit constitution amendment.
 - A new external component or dependency requires an amendment, not a drive-by addition.
 - Prefer the smallest mechanism that satisfies the active spec.
 
@@ -58,7 +58,8 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - Public behavior changes `MUST` be reflected in specs/tasks before merge.
 - If implementation conflicts with this constitution, amend constitution first.
 - Secret plaintext `MUST NOT` be persisted by any component; it exists only in the memory of `ans-backend` for the duration of a request and in the caller's memory for the duration of a render.
-- The placeholder grammar `ans:<name>#<field>[|<op>...]` is a public contract; changing it requires a spec and a constitution amendment.
+- The placeholder grammar `<ans:<project>/<secret>#<field>[|<op>...]>` is a public contract; the bare `ans:` form is an inline alias, and changing either requires a spec and a constitution amendment.
+- Project documents `MUST` use schema 2 with named secrets and their fields; a schema-1 document `MUST` be rejected with an actionable error and no compatibility layer.
 - Every backend endpoint except `/healthz` and `/readyz` `MUST` authenticate the caller and authorize the operation; authorization is deny by default.
 - Token secrets `MUST` be stored only as hashes; no endpoint may return a token after creation.
 - `ans-backend` `MUST` run as non-root with a read-only root filesystem and satisfy PSA `restricted`.
@@ -75,13 +76,13 @@ It exists for one job: install in minutes, create a secret, reference it, sync. 
 - Raft transport `MUST` use TLS between peers; peer discovery `MUST` use the headless Service DNS names.
 - The cluster identifier and store identifier `MUST` be replicated state, generated once at bootstrap, and included in the encryption `AAD`.
 - Cryptography: Tink (`github.com/tink-crypto/tink-go/v2`) keyset with AES-256-GCM. Hand-rolled primitives and custom envelope wire formats are forbidden.
-- Authenticated data (`AAD`) `MUST` bind the store identifier, project name, and revision.
+- Authenticated data (`AAD`) `MUST` bind the store identifier, project name, and revision; secret and field names stay inside the ciphertext of the project document.
 - Key material at rest: a Tink keyset file on a dedicated volume (PVC) mounted into the backend, mode `0600`, read at startup. A Kubernetes `Secret` may replace the volume later. Key material `MUST NOT` be supplied through environment variables and `MUST NOT` be written to the Raft log.
 - HTTP routes `MUST` be registered through `go-chi/chi`; the process `MUST NOT` use `http.DefaultServeMux` for application routes.
 - Configuration `MUST` be resolved by `spf13/viper` with the precedence: flags > environment > config file > defaults. A configuration key `MUST NOT` be read directly from `os.Getenv` in feature code.
 - CLI commands `MUST` be built with `spf13/cobra`.
 - Value-bearing responses `MUST` send `Cache-Control: no-store`.
-- Supported placeholder operations are exactly: `b64`, `url`, `json`, `int`, `float`, `bool`.
+- Supported placeholder operations are exactly: `b64`, `url`, `json`, `int`, `float`, `bool`, `sha256sum`, `jsonParse`, `jsonPath(...)`, `yamlPath(...)`, and `split(sep).N`.
 - Identity tokens `MUST` be opaque random secrets; only a SHA-256 hash is persisted. The root credential comes from configuration and is never persisted.
 - No CRDs in MVP.
 
@@ -110,9 +111,9 @@ Components:
 
 Write path:
 
-1. Caller (UI/CLI) submits a field value to any pod.
+1. Caller (UI/CLI) submits a secret field value to any pod.
 2. A follower forwards the request to the leader; it never writes locally.
-3. Leader decrypts the current project document, applies the change, encrypts the new envelope with `AAD = clusterID | project | revision`.
+3. Leader decrypts the current project document, applies the secret/field change, encrypts the new envelope with `AAD = clusterID | project | revision`.
 4. Leader calls `raft.Apply` with the ciphertext envelope; the FSM writes the blob to bbolt on every node.
 5. The request returns success only after quorum acknowledgement.
 
@@ -120,15 +121,18 @@ Read path: a follower forwards to the leader; the leader serves from its FSM aft
 
 Resolve path: the CMP batches all placeholders from one render into a single `POST /v1/resolve`; the leader decrypts and returns values plus the revision.
 
-Storage layout (bbolt FSM): `projects` (project -> envelope), `meta` (cluster ID, format version). Raft log and stable store live in `raft-boltdb` files; snapshots use the Raft file snapshot store. Every node stores ciphertext only.
+Storage layout (bbolt FSM): `projects` (project -> envelope; the envelope contains schema-2 secrets and fields), `identities`, `meta` (cluster ID, format version). Raft log and stable store live in `raft-boltdb` files; snapshots use the Raft file snapshot store. Every node stores ciphertext only.
 
 API surface (MVP):
 
 - `GET /healthz`, `GET /readyz`
-- `GET /v1/projects`
-- `GET /v1/projects/{name}`
-- `PUT /v1/projects/{name}/fields/{field}`
-- `DELETE /v1/projects/{name}/fields/{field}`
+- `GET /v1/projects`, `POST /v1/projects`
+- `GET /v1/projects/{name}`, `DELETE /v1/projects/{name}`
+- `POST /v1/projects/{name}/secrets`
+- `GET /v1/projects/{name}/secrets/{secret}`
+- `PUT /v1/projects/{name}/secrets/{secret}`, `DELETE /v1/projects/{name}/secrets/{secret}`
+- `PUT|GET|DELETE /v1/projects/{name}/secrets/{secret}/fields/{field}`
+- `GET /v1/me`, `/v1/identities`
 - `POST /v1/resolve`
 
 Placeholder pipeline: substitution is post-render and YAML-aware; a string that is valid base64 and decodes to text containing a placeholder is substituted and re-encoded, so `{{ .Values.x | b64enc }}` works.
@@ -139,11 +143,11 @@ In scope:
 
 - Install via one Helm command; auto-generated key; no unseal.
 - 3-node Raft cluster with automatic leader election, write forwarding, and failover; tolerates one node loss.
-- Create, read, update, and delete fields through CLI and minimal UI.
-- Scoped identities with per-project `viewer`/`editor` roles, a root admin, and identity management through the API and CLI.
+- Create, read, update, and delete secrets and their fields through CLI and the embedded UI.
+- Scoped identities with `viewer`/`editor` roles on a project or a `project/secret`, a root admin, and identity management through the API and CLI.
 - Resolve placeholders in Helm values and plain manifests through the Argo CMP.
 - Operations: `b64`, `url`, `json`, `int`, `float`, `bool`.
-- Audit events (caller, project, field, decision) as JSON on stdout.
+- Audit events (caller, project, secret, field, decision) as JSON on stdout, never containing values.
 - Backup and restore of the Raft snapshot, PVCs, and key volume.
 
 Out of scope: multi-tenancy across installations, per-field authorization, KMS, CRD storage, value versioning and `@N` pinning, opaque field identifiers, reveal approval workflow, dynamic secrets, PKI, CSI projection, runtime secretless access.
@@ -162,7 +166,7 @@ Not protected against:
 - An attacker holding both the data volumes and the key `Secret`.
 - A compromised `ans-backend` pod or its service account; every replica holds the key and can decrypt.
 - A caller holding the root credential can read every project.
-- A caller holding a scoped token can read and reveal only the projects bound to it.
+- A caller holding a scoped token can read and reveal only the projects or secrets bound to it.
 - Loss of two nodes: quorum is lost and the cluster fails closed.
 
 ## Language Policy
@@ -209,7 +213,7 @@ Not protected against:
 
 ## Constitution Metadata
 
-- Version: 1.3.0
+- Version: 1.4.0
 - Ratified: 2026-11-26
 - Last Amended: 2026-11-26
 

@@ -19,6 +19,8 @@ type Event struct {
 	Caller           string   `json:"caller,omitempty"`
 	CallerID         string   `json:"caller_id,omitempty"`
 	Project          string   `json:"project,omitempty"`
+	Secret           string   `json:"secret,omitempty"`
+	Secrets          []string `json:"secrets,omitempty"`
 	Field            string   `json:"field,omitempty"`
 	Fields           []string `json:"fields,omitempty"`
 	Decision         string   `json:"decision"`

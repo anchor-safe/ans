@@ -50,10 +50,29 @@ func start(t *testing.T, dataDir, keyPath string) *harness {
 	return &harness{srv: httptest.NewServer(server), store: st}
 }
 
+func createProject(t *testing.T, base string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, base+"/v1/projects", strings.NewReader(`{"name":"payments"}`))
+	if err != nil {
+		t.Fatalf("build project: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("create project status = %d: %s", resp.StatusCode, raw)
+	}
+}
+
 func put(t *testing.T, base, field, value string) {
 	t.Helper()
 	body := `{"value":` + quote(value) + `}`
-	req, err := http.NewRequest(http.MethodPut, base+"/v1/projects/payments/fields/"+field, strings.NewReader(body))
+	req, err := http.NewRequest(http.MethodPut, base+"/v1/projects/payments/secrets/main/fields/"+field, strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("build PUT: %v", err)
 	}
@@ -72,7 +91,7 @@ func put(t *testing.T, base, field, value string) {
 
 func get(t *testing.T, base, field string) (int, []byte) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, base+"/v1/projects/payments/fields/"+field, nil)
+	req, err := http.NewRequest(http.MethodGet, base+"/v1/projects/payments/secrets/main/fields/"+field, nil)
 	if err != nil {
 		t.Fatalf("build GET: %v", err)
 	}
@@ -130,6 +149,7 @@ func TestRestoreDrill(t *testing.T) {
 	srcKey := filepath.Join(t.TempDir(), "master.key")
 
 	source := start(t, srcData, srcKey)
+	createProject(t, source.srv.URL)
 	put(t, source.srv.URL, "db-password", "s3cr3t-value")
 	source.Close()
 

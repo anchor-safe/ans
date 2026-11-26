@@ -159,6 +159,17 @@ func (s *Store) GetProject(_ context.Context, project string) (model.Record, err
 	return rec, nil
 }
 
+// DeleteProject removes a project record.
+func (s *Store) DeleteProject(_ context.Context, project string) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte(projectsBucket))
+		if b.Get([]byte(project)) == nil {
+			return store.ErrNotFound
+		}
+		return b.Delete([]byte(project))
+	})
+}
+
 // PutProject stores rec when the stored revision matches ifRevision.
 func (s *Store) PutProject(_ context.Context, project string, rec model.Record, ifRevision uint64) error {
 	raw, err := json.Marshal(rec)

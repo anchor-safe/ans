@@ -50,11 +50,11 @@ func execute(t *testing.T, args []string, stdin string) (string, string, error) 
 }
 
 func TestResolveCommandEndToEnd(t *testing.T) {
-	srv := stubBackend(t, map[string]string{"payments#db-password": "s3cr3t"}, http.StatusOK, nil)
+	srv := stubBackend(t, map[string]string{"payments/main#db-password": "s3cr3t"}, http.StatusOK, nil)
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  password: ans:payments#db-password\n")
+		"data:\n  password: ans:payments/main#db-password\n")
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -64,11 +64,11 @@ func TestResolveCommandEndToEnd(t *testing.T) {
 }
 
 func TestResolveCommandFailureEmitsNothing(t *testing.T) {
-	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments#missing"})
+	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments/main#missing"})
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  a: ans:payments#missing\n")
+		"data:\n  a: ans:payments/main#missing\n")
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -79,7 +79,7 @@ func TestResolveCommandFailureEmitsNothing(t *testing.T) {
 	if !errors.As(err, &typed) || typed.Code != resolve.CodeReferenceNotFound {
 		t.Fatalf("got %v", err)
 	}
-	if len(typed.Missing) != 1 || typed.Missing[0] != "payments#missing" {
+	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/main#missing" {
 		t.Fatalf("missing = %v", typed.Missing)
 	}
 }
@@ -89,7 +89,7 @@ func TestResolveCommandRejectsUnauthenticated(t *testing.T) {
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  a: ans:payments#f\n")
+		"data:\n  a: ans:payments/main#f\n")
 	if err == nil || out != "" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}

@@ -44,7 +44,7 @@ func TestAnnotationProjectInvalid(t *testing.T) {
 }
 
 func TestCheckKeysRejectsReferences(t *testing.T) {
-	raw := []byte("ans:p#f: value\n")
+	raw := []byte("ans:p/main#f: value\n")
 	_, err := inspectDocument(raw)
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeInvalidReference {
@@ -53,7 +53,7 @@ func TestCheckKeysRejectsReferences(t *testing.T) {
 }
 
 func TestCheckKeysRejectsGenericInAnnotatedDoc(t *testing.T) {
-	raw := []byte("metadata:\n  annotations:\n    anchor-safe.github.io/project: payments\n<db-password>: x\n")
+	raw := []byte("metadata:\n  annotations:\n    anchor-safe.github.io/project: payments\n<main#db-password>: x\n")
 	_, err := inspectDocument(raw)
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeInvalidReference {

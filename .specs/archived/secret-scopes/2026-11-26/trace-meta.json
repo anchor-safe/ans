@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "secret-scopes",
+  "base_sha": "698ab502f9bc7059a63adc940216648d9182e467",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-11-26T12:55:32Z",
+  "head_sha": "e08f150e9d419f2ee9ba34340dbd8d96bad2f65d",
+  "branch": "feature/secret-scopes"
+}

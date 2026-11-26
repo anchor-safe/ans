@@ -43,6 +43,8 @@ type Store interface {
 	GetProject(ctx context.Context, project string) (model.Record, error)
 	// PutProject stores rec if the stored revision matches ifRevision.
 	PutProject(ctx context.Context, project string, rec model.Record, ifRevision uint64) error
+	// DeleteProject removes a project and its record.
+	DeleteProject(ctx context.Context, project string) error
 	// Close releases resources held by the store.
 	Close() error
 }

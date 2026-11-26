@@ -103,6 +103,33 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		}
 	})
 
+	t.Run("delete project", func(t *testing.T) {
+		s := open(t)
+		if err := s.PutProject(ctx, "alpha", record(1, "one"), 0); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if err := s.DeleteProject(ctx, "alpha"); err != nil {
+			t.Fatalf("DeleteProject: %v", err)
+		}
+		if _, err := s.GetProject(ctx, "alpha"); err != store.ErrNotFound {
+			t.Fatalf("expected ErrNotFound after delete, got %v", err)
+		}
+		list, err := s.ListProjects(ctx)
+		if err != nil {
+			t.Fatalf("ListProjects: %v", err)
+		}
+		if len(list) != 0 {
+			t.Fatalf("project still listed: %+v", list)
+		}
+	})
+
+	t.Run("delete missing project", func(t *testing.T) {
+		s := open(t)
+		if err := s.DeleteProject(ctx, "missing"); err != store.ErrNotFound {
+			t.Fatalf("expected ErrNotFound, got %v", err)
+		}
+	})
+
 	t.Run("list is sorted", func(t *testing.T) {
 		s := open(t)
 		for _, name := range []string{"beta", "alpha", "gamma"} {
@@ -181,6 +208,16 @@ func (m *memory) GetProject(_ context.Context, project string) (model.Record, er
 		return model.Record{}, store.ErrNotFound
 	}
 	return rec, nil
+}
+
+func (m *memory) DeleteProject(_ context.Context, project string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.projects[project]; !ok {
+		return store.ErrNotFound
+	}
+	delete(m.projects, project)
+	return nil
 }
 
 func (m *memory) PutProject(_ context.Context, project string, rec model.Record, ifRevision uint64) error {

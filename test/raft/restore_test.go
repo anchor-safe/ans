@@ -2,6 +2,7 @@ package raft_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	hraft "github.com/hashicorp/raft"
 
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store"
 	raftstore "github.com/anchor-safe/ans/internal/store/raft"
 )
 
@@ -99,6 +101,12 @@ func TestRestoreNodeDataDirectory(t *testing.T) {
 	if err := storeClient.PutProject(ctx, "payments", record, 0); err != nil {
 		t.Fatalf("PutProject: %v", err)
 	}
+	if err := storeClient.PutProject(ctx, "billing", record, 0); err != nil {
+		t.Fatalf("PutProject billing: %v", err)
+	}
+	if err := storeClient.DeleteProject(ctx, "billing"); err != nil {
+		t.Fatalf("DeleteProject: %v", err)
+	}
 	if err := node.Shutdown(); err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
@@ -129,5 +137,8 @@ func TestRestoreNodeDataDirectory(t *testing.T) {
 	}
 	if _, err := raftstore.NewStore(restored).StoreID(ctx); err != nil {
 		t.Fatalf("StoreID after restore: %v", err)
+	}
+	if _, err := raftstore.NewStore(restored).GetProject(ctx, "billing"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("deleted project came back after restore: %v", err)
 	}
 }

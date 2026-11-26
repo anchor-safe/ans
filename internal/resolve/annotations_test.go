@@ -29,24 +29,24 @@ func annotatedStream(t *testing.T, body string) []byte {
 }
 
 func TestGenericPlaceholderResolves(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <db-password>\n"))
+	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password>\n"))
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	if !strings.Contains(string(out), "password: s3cr3t") {
 		t.Fatalf("output:\n%s", out)
 	}
-	if len(backend.refs) != 1 || backend.refs[0].Key() != "payments#db-password" {
+	if len(backend.refs) != 1 || backend.refs[0].Key() != "payments/main#db-password" {
 		t.Fatalf("refs = %+v", backend.refs)
 	}
 }
 
 func TestGenericPlaceholderWithOp(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <db-password|b64>\n"))
+	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password|b64>\n"))
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -56,9 +56,9 @@ func TestGenericPlaceholderWithOp(t *testing.T) {
 }
 
 func TestGenericPlaceholderIgnoredWithoutAnnotation(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	input := []byte("data:\n  password: <db-password>\n")
+	input := []byte("data:\n  password: <main#db-password>\n")
 	out, err := resolver.Process(context.Background(), input)
 	if err != nil {
 		t.Fatalf("Process: %v", err)
@@ -72,15 +72,15 @@ func TestGenericPlaceholderIgnoredWithoutAnnotation(t *testing.T) {
 }
 
 func TestGenericEscapeAndNonMatching(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	body := "data:\n  literal: \\<db-password>\n  prose: <not a placeholder>\n  resolved: <db-password>\n"
+	body := "data:\n  literal: \\<main#db-password>\n  prose: <not a placeholder>\n  resolved: <main#db-password>\n"
 	out, err := resolver.Process(context.Background(), annotatedStream(t, body))
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
 	text := string(out)
-	if !strings.Contains(text, "literal: <db-password>") {
+	if !strings.Contains(text, "literal: <main#db-password>") {
 		t.Fatalf("escape not honored:\n%s", text)
 	}
 	if !strings.Contains(text, "prose: <not a placeholder>") {
@@ -92,9 +92,9 @@ func TestGenericEscapeAndNonMatching(t *testing.T) {
 }
 
 func TestGenericBadOperationFails(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	_, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <db-password|nope>\n"))
+	_, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password|nope>\n"))
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeUnsupportedOp {
 		t.Fatalf("got %v", err)
@@ -104,7 +104,7 @@ func TestGenericBadOperationFails(t *testing.T) {
 func TestGenericMissingValueFails(t *testing.T) {
 	backend := &stubBackend{values: map[string]string{}}
 	resolver := &Resolver{Backend: backend}
-	_, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <db-password>\n"))
+	_, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password>\n"))
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeReferenceNotFound {
 		t.Fatalf("got %v", err)

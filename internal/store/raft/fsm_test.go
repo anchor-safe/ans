@@ -102,6 +102,34 @@ func TestPutProjectCAS(t *testing.T) {
 	}
 }
 
+func TestDeleteProject(t *testing.T) {
+	fsm := newTestFSM(t)
+	for _, name := range []string{"alpha", "beta"} {
+		if r := applyRaw(t, fsm, command{Op: opPutProject, Project: name, Record: ptr(testRecord(1, name))}); r.Code != "" {
+			t.Fatalf("create %s: %+v", name, r)
+		}
+	}
+	if r := applyRaw(t, fsm, command{Op: opDeleteProject, Project: "alpha"}); r.Code != "" {
+		t.Fatalf("delete: %+v", r)
+	}
+	if _, err := fsm.GetProject("alpha"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("deleted project still readable: %v", err)
+	}
+	if r := applyRaw(t, fsm, command{Op: opDeleteProject, Project: "alpha"}); r.Code != codeNotFound {
+		t.Fatalf("second delete: %+v", r)
+	}
+	if r := applyRaw(t, fsm, command{Op: opDeleteProject}); r.Code != codeInvalid {
+		t.Fatalf("empty project: %+v", r)
+	}
+	list, err := fsm.ListProjects()
+	if err != nil {
+		t.Fatalf("ListProjects: %v", err)
+	}
+	if len(list) != 1 || list[0].Name != "beta" {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
 func TestUnknownCommandIsRejected(t *testing.T) {
 	fsm := newTestFSM(t)
 	result := applyRaw(t, fsm, command{Op: "delete_everything"})

@@ -83,7 +83,8 @@ for _ in $(seq 1 60); do
   if curl -sf http://127.0.0.1:18080/readyz >/dev/null; then break; fi
   sleep 0.5
 done
-/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo value --value "$MARKER"
+/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" project create demo
+/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo/main#value --value "$MARKER"
 kill "$PF" 2>/dev/null || true
 
 cat <<YAML | kubectl apply -f -

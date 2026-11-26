@@ -6,8 +6,12 @@ import { EmptyState, ErrorState, Loading } from '../components/States'
 import { useApi } from '../hooks/useApi'
 import { describeBindings } from '../permissions'
 
+type Scope = 'project' | 'secret'
+
 interface BindingRow {
+  scope: Scope
   project: string
+  secret: string
   role: 'viewer' | 'editor'
 }
 
@@ -17,11 +21,34 @@ interface FormError {
   action: string
 }
 
+function rowsFromBindings(bindings: Record<string, string>): BindingRow[] {
+  return Object.entries(bindings)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([scope, role]) => {
+      const slash = scope.indexOf('/')
+      if (slash >= 0) {
+        return {
+          scope: 'secret' as const,
+          project: scope.slice(0, slash),
+          secret: scope.slice(slash + 1),
+          role: role === 'editor' ? ('editor' as const) : ('viewer' as const),
+        }
+      }
+      return {
+        scope: 'project' as const,
+        project: scope,
+        secret: '',
+        role: role === 'editor' ? ('editor' as const) : ('viewer' as const),
+      }
+    })
+}
+
 export default function Access() {
   const { data, error, loading, reload } = useApi(() => api.identities(), [])
   const [name, setName] = useState('')
   const [admin, setAdmin] = useState(false)
   const [rows, setRows] = useState<BindingRow[]>([])
+  const [editing, setEditing] = useState<Identity | null>(null)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<FormError | null>(null)
   const [created, setCreated] = useState<CreatedIdentity | null>(null)
@@ -30,7 +57,7 @@ export default function Access() {
   const [revokeError, setRevokeError] = useState<string | null>(null)
 
   function addRow() {
-    setRows((current) => [...current, { project: '', role: 'viewer' }])
+    setRows((current) => [...current, { scope: 'project', project: '', secret: '', role: 'viewer' }])
   }
 
   function updateRow(index: number, patch: Partial<BindingRow>) {
@@ -41,32 +68,72 @@ export default function Access() {
     setRows((current) => current.filter((_, i) => i !== index))
   }
 
+  function resetForm() {
+    setName('')
+    setAdmin(false)
+    setRows([])
+    setEditing(null)
+    setFormError(null)
+  }
+
+  function startEdit(identity: Identity) {
+    setName(identity.name)
+    setAdmin(identity.admin)
+    setRows(rowsFromBindings(identity.bindings))
+    setEditing(identity)
+    setFormError(null)
+    setCreated(null)
+  }
+
   function bindingsObject(): Record<string, string> {
     const out: Record<string, string> = {}
     for (const row of rows) {
       const project = row.project.trim()
-      if (project !== '') {
-        out[project] = row.role
+      const secret = row.secret.trim()
+      if (project === '' && secret === '') {
+        continue
       }
+      if (project === '') {
+        throw new Error('Every binding needs a project.')
+      }
+      if (row.scope === 'secret' && secret === '') {
+        throw new Error(`Binding ${project} needs a secret name.`)
+      }
+      const key = row.scope === 'secret' ? `${project}/${secret}` : project
+      if (Object.prototype.hasOwnProperty.call(out, key)) {
+        throw new Error(`Binding ${key} is duplicated.`)
+      }
+      out[key] = row.role
     }
     return out
   }
 
-  async function create(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
     if (name.trim() === '') {
       setFormError({ code: 'invalid_argument', message: 'Enter an identity name.', action: '' })
       return
     }
+    let bindings: Record<string, string>
+    try {
+      bindings = bindingsObject()
+    } catch (reason) {
+      setFormError({ code: 'invalid_argument', message: reason instanceof Error ? reason.message : 'Invalid binding.', action: '' })
+      return
+    }
     setBusy(true)
     setFormError(null)
     try {
-      const identity = await api.createIdentity(name.trim(), admin, bindingsObject())
-      setCreated(identity)
-      setName('')
-      setAdmin(false)
-      setRows([])
-      reload()
+      if (editing !== null) {
+        await api.updateIdentity(editing.id, name.trim(), admin, bindings)
+        resetForm()
+        reload()
+      } else {
+        const identity = await api.createIdentity(name.trim(), admin, bindings)
+        setCreated(identity)
+        resetForm()
+        reload()
+      }
     } catch (reason) {
       const described = describeError(reason)
       setFormError({
@@ -107,13 +174,23 @@ export default function Access() {
     <section>
       <h1 className="text-xl font-semibold text-slate-900">Access</h1>
       <p className="mt-1 text-sm text-slate-600">
-        Issue scoped tokens and revoke them. Each token is shown once; identities never expose token material afterwards.
+        Bind an identity to a whole project or to one secret. A secret binding wins only by adding access; the stronger
+        role wins. Tokens are shown once.
       </p>
 
       {created !== null && <TokenPanel token={created.token} name={created.name} onDismiss={() => setCreated(null)} />}
 
-      <form onSubmit={create} className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
-        <h2 className="text-sm font-medium text-slate-900">New identity</h2>
+      <form onSubmit={submit} className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-medium text-slate-900">
+            {editing !== null ? `Edit identity ${editing.name}` : 'New identity'}
+          </h2>
+          {editing !== null && (
+            <button type="button" onClick={resetForm} className="text-sm text-slate-600 underline">
+              Cancel edit
+            </button>
+          )}
+        </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="identity-name" className="block text-sm font-medium text-slate-700">
@@ -135,7 +212,7 @@ export default function Access() {
 
         <div className="mt-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-700">Project bindings</span>
+            <span className="text-sm font-medium text-slate-700">Bindings</span>
             <button type="button" onClick={addRow} className="text-sm text-slate-700 underline">
               Add binding
             </button>
@@ -143,6 +220,20 @@ export default function Access() {
           {rows.length === 0 && <p className="mt-1 text-xs text-slate-500">No bindings; the identity can only sign in.</p>}
           {rows.map((row, index) => (
             <div key={index} className="mt-2 flex flex-wrap items-center gap-2">
+              <label htmlFor={`binding-scope-${index}`} className="sr-only">
+                Scope
+              </label>
+              <select
+                id={`binding-scope-${index}`}
+                value={row.scope}
+                onChange={(event) =>
+                  updateRow(index, { scope: event.target.value === 'secret' ? 'secret' : 'project' })
+                }
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-slate-500"
+              >
+                <option value="project">project</option>
+                <option value="secret">secret</option>
+              </select>
               <label htmlFor={`binding-project-${index}`} className="sr-only">
                 Project
               </label>
@@ -151,8 +242,22 @@ export default function Access() {
                 value={row.project}
                 onChange={(event) => updateRow(index, { project: event.target.value })}
                 placeholder="payments"
-                className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-slate-500"
+                className="w-48 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm focus:border-slate-500"
               />
+              {row.scope === 'secret' && (
+                <>
+                  <label htmlFor={`binding-secret-${index}`} className="sr-only">
+                    Secret
+                  </label>
+                  <input
+                    id={`binding-secret-${index}`}
+                    value={row.secret}
+                    onChange={(event) => updateRow(index, { secret: event.target.value })}
+                    placeholder="database"
+                    className="w-48 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-sm focus:border-slate-500"
+                  />
+                </>
+              )}
               <label htmlFor={`binding-role-${index}`} className="sr-only">
                 Role
               </label>
@@ -181,13 +286,15 @@ export default function Access() {
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-        >
-          {busy ? 'Creating…' : 'Create identity'}
-        </button>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+          >
+            {busy ? 'Saving…' : editing !== null ? 'Save changes' : 'Create identity'}
+          </button>
+        </div>
       </form>
 
       <div className="mt-6 flex items-center justify-between">
@@ -203,9 +310,7 @@ export default function Access() {
       </div>
 
       {error !== null && <ErrorState error={error} onRetry={reload} />}
-
       {loading && data === null && <Loading />}
-
       {data !== null && data.length === 0 && !loading && (
         <EmptyState>No scoped identities yet. Create one above.</EmptyState>
       )}
@@ -226,18 +331,27 @@ export default function Access() {
             {data.map((identity) => (
               <tr key={identity.id} className="border-t border-slate-100">
                 <td className="px-4 py-2 font-medium text-slate-900">{identity.name}</td>
-                <td className="px-4 py-2 text-slate-600">
+                <td className="px-4 py-2 font-mono text-xs text-slate-600">
                   {identity.admin ? 'global admin' : describeBindings(identity.bindings)}
                 </td>
                 <td className="px-4 py-2 text-slate-500">{new Date(identity.created_at).toLocaleString()}</td>
                 <td className="px-4 py-2 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setRevoking(identity)}
-                    className="rounded-md border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                  >
-                    Revoke
-                  </button>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(identity)}
+                      className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevoking(identity)}
+                      className="rounded-md border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                    >
+                      Revoke
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

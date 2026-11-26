@@ -73,8 +73,9 @@ for _ in $(seq 1 60); do OLD=$(leader || true); [[ -n "$OLD" ]] && break; sleep 
 printf 'leader: %s\n' "$OLD"
 
 say "writing through any node"
-ans_cli set demo value --value "$MARKER"
-GOT=$(ans_cli get demo value)
+ans_cli project create demo
+ans_cli set demo/main#value --value "$MARKER"
+GOT=$(ans_cli get demo/main#value)
 [[ "$GOT" == "$MARKER" ]] || fail "read before failover: got '$GOT'"
 printf 'read: %s\n' "$GOT"
 
@@ -90,9 +91,9 @@ done
 printf 'new leader: %s\n' "$NEW"
 
 say "reading after failover"
-GOT=$(ans_cli get demo value)
+GOT=$(ans_cli get demo/main#value)
 [[ "$GOT" == "$MARKER" ]] || fail "read after failover: got '$GOT'"
-ans_cli set demo value --value "${MARKER}-after"
+ans_cli set demo/main#value --value "${MARKER}-after"
 printf 'write after failover: ok\n'
 
 say "leak scan of data directories and logs"

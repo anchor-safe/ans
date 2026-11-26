@@ -25,11 +25,11 @@ func TestGolden(t *testing.T) {
 	}
 
 	resolver := &resolve.Resolver{Backend: mapBackend{
-		"payments#db-password": "s3cr3t",
-		"payments#db-host":     "db.internal",
-		"payments#token":       "abc",
-		"payments#bundle":      `{"db":{"host":"h"}}`,
-		"payments#dsn":         "a;b;c",
+		"payments/main#db-password": "s3cr3t",
+		"payments/main#db-host":     "db.internal",
+		"payments/main#token":       "abc",
+		"payments/main#bundle":      `{"db":{"host":"h"}}`,
+		"payments/main#dsn":         "a;b;c",
 	}}
 	got, err := resolver.Process(context.Background(), input)
 	if err != nil {
