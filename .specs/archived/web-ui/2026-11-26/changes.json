@@ -1,0 +1,443 @@
+{
+  "version": 1,
+  "slug": "web-ui",
+  "base_sha": "addb8fb9ea376378cf4e1ddd7284c66ecdd996ef",
+  "head_sha": "da266830f79443a50280e7425d5c9773a8b45cbc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T12:31:44Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "da266830f79443a50280e7425d5c9773a8b45cbc",
+      "subject": "feat(web-ui): embedded React UI with scoped-token access"
+    }
+  ],
+  "files": [
+    {
+      "path": ".dockerignore",
+      "status": "A",
+      "additions": 10,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": ".gitignore",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 19,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T4.3"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 7,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/backend/Dockerfile",
+      "status": "M",
+      "additions": 12,
+      "deletions": 1,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "A",
+      "additions": 85,
+      "tasks": [
+        "T4.1",
+        "T4.2",
+        "T4.3",
+        "T4.4"
+      ]
+    },
+    {
+      "path": "docs/ui/admin-access.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "docs/ui/admin-project.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "docs/ui/editor-project.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "docs/ui/viewer-project.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "New"
+      ]
+    },
+    {
+      "path": "internal/api/router_ui_test.go",
+      "status": "A",
+      "additions": 93,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestUIRouting"
+      ]
+    },
+    {
+      "path": "ui/CONTEXT.md",
+      "status": "A",
+      "additions": 52,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/embed.go",
+      "status": "A",
+      "additions": 26,
+      "tasks": [
+        "T1.2",
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/handler.go",
+      "status": "A",
+      "additions": 85,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "NewHandler"
+      ]
+    },
+    {
+      "path": "ui/handler_test.go",
+      "status": "A",
+      "additions": 113,
+      "tasks": [
+        "T1.2",
+        "T4.4"
+      ],
+      "anchors": [
+        "TestDeepLinkReturnsAppShell"
+      ]
+    },
+    {
+      "path": "ui/index.html",
+      "status": "A",
+      "additions": 12,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/package-lock.json",
+      "status": "A",
+      "additions": 2496,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/package.json",
+      "status": "A",
+      "additions": 28,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "A",
+      "additions": 54,
+      "tasks": [
+        "T2.3",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "A",
+      "additions": 92,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "A",
+      "additions": 175,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "describeError"
+      ]
+    },
+    {
+      "path": "ui/src/auth.test.ts",
+      "status": "A",
+      "additions": 32,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/src/auth.ts",
+      "status": "A",
+      "additions": 30,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/ConfirmDialog.tsx",
+      "status": "A",
+      "additions": 94,
+      "tasks": [
+        "T3.2",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/FieldForm.tsx",
+      "status": "A",
+      "additions": 99,
+      "tasks": [
+        "T3.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "A",
+      "additions": 65,
+      "tasks": [
+        "T2.3",
+        "T3.3",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/RequireAdmin.tsx",
+      "status": "A",
+      "additions": 14,
+      "tasks": [
+        "T3.3",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretField.tsx",
+      "status": "A",
+      "additions": 78,
+      "tasks": [
+        "T2.5",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/States.tsx",
+      "status": "A",
+      "additions": 45,
+      "tasks": [
+        "T4.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenPanel.tsx",
+      "status": "A",
+      "additions": 51,
+      "tasks": [
+        "T3.4",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useApi.ts",
+      "status": "A",
+      "additions": 51,
+      "tasks": [
+        "T2.2",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/index.css",
+      "status": "A",
+      "additions": 15,
+      "tasks": [
+        "T1.1",
+        "T4.2"
+      ],
+      "anchors": [
+        "focus-visible"
+      ]
+    },
+    {
+      "path": "ui/src/main.tsx",
+      "status": "A",
+      "additions": 15,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "A",
+      "additions": 260,
+      "tasks": [
+        "T3.4",
+        "T4.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Login.tsx",
+      "status": "A",
+      "additions": 67,
+      "tasks": [
+        "T2.3",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "A",
+      "additions": 140,
+      "tasks": [
+        "T2.5",
+        "T3.1",
+        "T3.2",
+        "T4.1",
+        "T4.2"
+      ],
+      "anchors": [
+        "confirmDelete"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "A",
+      "additions": 85,
+      "tasks": [
+        "T2.4",
+        "T4.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.test.ts",
+      "status": "A",
+      "additions": 44,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.ts",
+      "status": "A",
+      "additions": 39,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/test/setup.ts",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/stub.go",
+      "status": "A",
+      "additions": 14,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/tsconfig.json",
+      "status": "A",
+      "additions": 20,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/vite.config.ts",
+      "status": "A",
+      "additions": 21,
+      "tasks": [
+        "T1.1",
+        "T2.1"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/web-ui/plan.md",
+    ".specs/active/web-ui/spec.md",
+    ".specs/active/web-ui/tasks.md",
+    ".specs/active/web-ui/trace-meta.json"
+  ]
+}
