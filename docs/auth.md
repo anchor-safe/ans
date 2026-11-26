@@ -1,17 +1,17 @@
 # Authentication and Authorization
 
-Every `/v1` call carries a bearer token. The token resolves to a principal: the root credential from configuration or a replicated identity with project bindings. The backend authorizes each operation; the UI and CLI only reflect the result.
+Every `/v1` call carries a bearer token. The token resolves to a principal: the root credential from configuration or a replicated identity with project or `project/secret` bindings. The backend authorizes each operation; the UI and CLI only reflect the result.
 
 ## Roles
 
 | Role | Scope | Allows |
 |---|---|---|
-| `viewer` | one project | list, read, reveal, resolve |
-| `editor` | one project | viewer, plus create, replace and delete fields |
+| `viewer` | one project or one `project/secret` | list, read, reveal, resolve |
+| `editor` | one project or one `project/secret` | viewer, plus create/replace/delete secrets and fields |
 | `admin` | global | everything, including identity management |
 | root | global | everything; comes from config, cannot be revoked through the API |
 
-A project without a binding is invisible to a non-admin: it is absent from `GET /v1/projects` and direct access returns `403 forbidden`.
+A project without a binding is invisible to a non-admin: it is absent from `GET /v1/projects` and direct access returns `403 forbidden`. A secret binding makes the project visible but returns only that secret. Project and secret grants are additive: the stronger role wins, so a secret viewer never downgrades a project editor. Access stops at the secret; there is no per-field role.
 
 ## Tokens
 
@@ -29,11 +29,11 @@ export ANS_TOKEN=$(kubectl -n argocd get secret ans-anchor-safe-token -o jsonpat
 # a viewer for one team
 ans token create --name alice --project payments:viewer
 
-# an editor for another
-ans token create --name bob --project billing:editor
+# an editor for one secret
+ans token create --name bob --secret payments/database:editor
 
-# a service token for the Argo CD plugin (read-only, only the projects it renders)
-ans token create --name argocd-plugin --project payments:viewer --project billing:viewer
+# a service token for the Argo CD plugin (read-only, only what it renders)
+ans token create --name argocd-plugin --project payments:viewer --secret billing/database:viewer
 
 ans token list
 ans token revoke <id>
@@ -43,24 +43,25 @@ Give each person their own token. Do not hand out the root token: it can read ev
 
 ## The Argo CD plugin
 
-- Use a service identity with `viewer` on the projects that Argo instance renders; `resolve` only needs read access.
+- Use a service identity with `viewer` on the projects or secrets that Argo instance renders; `resolve` only needs read access.
 - Do not give the plugin an admin token: an admin can write, delete and mint tokens.
 - If one Argo instance renders projects from several teams, either run separate Argo instances or scope the token to the union and accept that the repo-server can read them all. Per-application scoping is a follow-up feature.
 
 ## Upgrade order
 
-Identity commands are new to the Raft log. Manage identities only after every pod runs the new version:
+This release changes the document schema and the placeholder grammar. It has no migration path:
 
-1. Upgrade the StatefulSet and wait for all pods to be ready.
-2. Verify the root token still works.
-3. Create scoped identities.
+1. Back up `data/` and `devkeys/`.
+2. Stop the old stack, start the new version with a fresh data directory, and recreate projects/secrets.
+3. Update manifests to `ans:<project>/<secret>#<field>` before syncing.
+4. Verify the root token, then create scoped identities. Manage identities only after every pod runs the new version.
 
 ## Residual risks
 
-- A scoped token that leaks exposes only its bound projects; a leaked root token exposes everything.
-- Roles are per project, not per field; a viewer sees every field of a project.
+- A scoped token that leaks exposes only its bound projects or secrets; a leaked root token exposes everything.
+- Roles are per project or per secret, not per field; a viewer sees every field of a bound secret.
 - There is no expiry or automatic rotation in this version; revoke and recreate.
-- The plugin's values pass through Argo's renderer and cache; authorization limits which projects it can read, not what Argo does with them.
+- The plugin's values pass through Argo's renderer and cache; authorization limits which projects or secrets it can read, not what Argo does with them.
 
 ## Failure codes
 
@@ -69,3 +70,5 @@ Identity commands are new to the Raft log. Manage identities only after every po
 | `unauthenticated` | missing, unknown or revoked token | reissue the token |
 | `forbidden` | authenticated, wrong role or project | ask an admin for a binding |
 | `not_ready` | identity state unavailable (no quorum) | retry |
+| `schema_unsupported` | a schema-1 project is present | start with a fresh store; old data is not migrated |
+| `schema_unsupported` | a schema-1 project is present | start with a fresh store; old data is not migrated |

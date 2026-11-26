@@ -1,5 +1,6 @@
-// Package resolve turns `ans:<project>#<field>` references and annotation-scoped
-// `<field>` tokens into values using one batch call to a backend.
+// Package resolve turns `ans:<project>/<secret>#<field>` references and
+// annotation-scoped `<secret#field>` tokens into values using one batch call to
+// a backend.
 package resolve
 
 import (
@@ -17,16 +18,17 @@ type Op struct {
 	HasSel   bool
 }
 
-// Ref is one project/field reference with its operations.
+// Ref is one project/secret/field reference with its operations.
 type Ref struct {
 	Project string
+	Secret  string
 	Field   string
 	Ops     []Op
 }
 
 // Key is the batch identity of a reference: operations are applied per
 // occurrence, so they are not part of the key.
-func (r Ref) Key() string { return r.Project + "#" + r.Field }
+func (r Ref) Key() string { return r.Project + "/" + r.Secret + "#" + r.Field }
 
 type token struct {
 	start, end int
@@ -40,6 +42,7 @@ var (
 )
 
 func validProject(s string) bool { return projectPattern.MatchString(s) }
+func validSecret(s string) bool  { return fieldPattern.MatchString(s) }
 func validField(s string) bool   { return fieldPattern.MatchString(s) }
 
 func isProjectChar(c byte) bool {
@@ -61,12 +64,25 @@ func scanText(s []byte, annotated bool, project string) ([]token, error) {
 	var out []token
 	for i := 0; i < len(s); {
 		switch {
+		case s[i] == '\\' && bytes.HasPrefix(s[i+1:], []byte("<ans:")):
+			out = append(out, token{start: i, end: i + 6, literal: "<ans:"})
+			i += 6
 		case s[i] == '\\' && bytes.HasPrefix(s[i+1:], []byte("ans:")):
 			out = append(out, token{start: i, end: i + 5, literal: "ans:"})
 			i += 5
 		case s[i] == '\\' && annotated && i+1 < len(s) && s[i+1] == '<':
 			out = append(out, token{start: i, end: i + 2, literal: "<"})
 			i += 2
+		case s[i] == '<' && bytes.HasPrefix(s[i+1:], []byte("ans:")):
+			ref, end, err := parseReference(s, i+1)
+			if err != nil {
+				return nil, err
+			}
+			if end >= len(s) || s[end] != '>' {
+				return nil, newError(CodeInvalidReference, "reference is missing '>'", tokenExcerpt(s, i))
+			}
+			out = append(out, token{start: i, end: end + 1, ref: ref})
+			i = end + 1
 		case bytes.HasPrefix(s[i:], []byte("ans:")):
 			ref, end, err := parseReference(s, i)
 			if err != nil {
@@ -102,8 +118,20 @@ func parseReference(s []byte, start int) (*Ref, int, error) {
 	if !validProject(project) {
 		return nil, 0, newError(CodeInvalidReference, "invalid project in reference", tokenExcerpt(s, start))
 	}
+	if j >= len(s) || s[j] != '/' {
+		return nil, 0, newError(CodeInvalidReference, "reference is missing '/' after the project", tokenExcerpt(s, start))
+	}
+	j++
+	secretStart := j
+	for j < len(s) && isFieldChar(s[j]) {
+		j++
+	}
+	secret := string(s[secretStart:j])
+	if !validSecret(secret) {
+		return nil, 0, newError(CodeInvalidReference, "invalid secret in reference", tokenExcerpt(s, start))
+	}
 	if j >= len(s) || s[j] != '#' {
-		return nil, 0, newError(CodeInvalidReference, "reference is missing '#'", tokenExcerpt(s, start))
+		return nil, 0, newError(CodeInvalidReference, "reference is missing '#' after the secret", tokenExcerpt(s, start))
 	}
 	j++
 	fieldStart := j
@@ -118,7 +146,7 @@ func parseReference(s []byte, start int) (*Ref, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return &Ref{Project: project, Field: field, Ops: ops}, end, nil
+	return &Ref{Project: project, Secret: secret, Field: field, Ops: ops}, end, nil
 }
 
 func parseOps(s []byte, j int) ([]Op, int, error) {

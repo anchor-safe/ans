@@ -3,19 +3,20 @@
 ## Entry Points
 
 - `cmd/ans-backend` — HTTP API process: config, key bootstrap, bbolt store, chi router
-- `cmd/ans` — CLI: `set`, `get`, `delete`, `projects`, `fields`, `resolve`, `generate`
+- `cmd/ans` — CLI: `set`, `get`, `delete`, `projects`, `secrets`, `fields`, `project`, `secret`, `token`, `resolve`, `generate`
 
 ## Top-Level Code
 
-- `internal/model` — persisted record, plaintext document, validation rules, AAD derivation
+- `internal/model` — persisted record, schema-2 project document with secrets and fields, validation, AAD
 - `internal/store` — `Store` contract and sentinel errors
 - `internal/store/storetest` — reusable `Store` contract suite and an in-memory reference store
 - `internal/store/bbolt` — bbolt adapter with the file lock and store metadata
 - `internal/store/raft` — replicated FSM, Raft node wrapper and Store adapter
 - `internal/crypto` — Tink keyset lifecycle and encrypt/decrypt with AAD
 - `internal/config` — viper precedence and redacted startup summary
+- `internal/authz` — scoped identities, project/secret roles and authorization decisions
 - `internal/audit` — JSON audit events and token fingerprinting
-- `internal/api` — chi router, auth, error model, handlers
+- `internal/api` — chi router, auth, project/secret/field handlers, resolve, error model
 - `internal/client` — typed HTTP client shared by the CLI and the filter
 - `internal/resolve` — reference grammar, operations, YAML validation, annotation scope, batch resolution
 - `internal/generate` — source detection and rendering (Helm, Kustomize, plain YAML)
@@ -28,16 +29,18 @@
 - `test/raft` — node data-directory restore drill for the replicated store
 - `test/filter` — filter golden files, stub-backend integration, plugin discovery guard
 - `test/e2e-kind` — manual kind + Argo CD end-to-end script and demo app
+- `examples/cli` — runnable `project/secret#field` substitution demo
 
 ## Key Paths
 
-- `internal/model/model.go` — `Record`, `Document`, `FieldEntry`, name regexes, size limits, `AAD`
+- `internal/model/model.go` — `Record`, `Document`, `Secret`, `FieldEntry`, name regexes, size limits, `AAD`
 - `internal/store/bbolt/bbolt.go` — `Open`, lock handling, `meta`/`projects` buckets
 - `internal/store/raft/fsm.go` — replicated commands, meta and CAS apply
 - `internal/store/raft/node.go` — Raft node, TLS stream layer, snapshots
 - `internal/store/raft/store.go` — `Store` adapter with quorum-verified reads
 - `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
 - `internal/api/router.go` — `Options`, `New`, route table
+- `internal/api/projects.go`, `internal/api/secrets.go` — project and secret lifecycle, filtered reads, atomic secret save
 - `internal/resolve/parse.go` — scanner, reference grammar, operations parsing
 - `internal/resolve/ops.go` — operation registry and application
 - `internal/resolve/resolve.go` — batch orchestration and typed errors
@@ -46,6 +49,7 @@
 - `internal/client/client.go` — `PutField`, `GetField`, `DeleteField`, `ListProjects`, `GetProject`, `Resolve`
 - `cmd/ans/config.go` — CLI configuration precedence
 - `cmd/ans/resolve.go`, `cmd/ans/generate.go` — filter subcommands
+- `cmd/ans/set.go`, `cmd/ans/projects.go` — composite references, project/secret commands
 - `ui/handler.go` — SPA handler: embed, route fallback, CSP and cache headers
 - `ui/src/main.tsx` — SPA entry point
 - `deploy/plugin/plugin.yaml` — CMP definition
@@ -61,6 +65,7 @@
 - Reference grammar, operations, annotation scope — `internal/resolve`
 - Source detection or renderer invocation — `internal/generate`
 - CLI behavior and configuration — `cmd/ans` and `internal/client`
+- Runnable substitution examples — `examples/cli` and `test/filter/testdata`
 - Argo packaging, CMP config or sidecar patch — `deploy/plugin`, `deploy/helm`
 - UI screens, routing or styling — `ui/src`; UI serving and headers — `ui/handler.go`
 - Container images — `deploy/backend`, `deploy/plugin`

@@ -3,15 +3,25 @@ package resolve
 import "regexp"
 
 // ProjectAnnotation names the resource annotation that enables generic
-// `<field>` tokens for the document that carries it.
+// `<secret#field>` tokens for the document that carries it.
 const ProjectAnnotation = "anchor-safe.github.io/project"
 
-var genericKeyPattern = regexp.MustCompile(`^<[a-z0-9][a-z0-9._-]{0,127}(\|[^>]*)?>$`)
+var genericKeyPattern = regexp.MustCompile(`^<[a-z0-9][a-z0-9._-]{0,127}#[a-z0-9][a-z0-9._-]{0,127}(\|[^>]*)?>$`)
 
-// parseGeneric parses `<field>` or `<field|op...>` starting at start. ok is
-// false when the text does not match the generic form and must be left alone.
+// parseGeneric parses `<secret#field>` or `<secret#field|op...>` starting at
+// start. ok is false when the text does not match the generic form and must be
+// left alone.
 func parseGeneric(s []byte, start int, project string) (*Ref, int, bool, error) {
 	j := start + 1
+	secretStart := j
+	for j < len(s) && isFieldChar(s[j]) {
+		j++
+	}
+	secret := string(s[secretStart:j])
+	if !validSecret(secret) || j >= len(s) || s[j] != '#' {
+		return nil, 0, false, nil
+	}
+	j++
 	fieldStart := j
 	for j < len(s) && isFieldChar(s[j]) {
 		j++
@@ -32,7 +42,7 @@ func parseGeneric(s []byte, start int, project string) (*Ref, int, bool, error) 
 	if j >= len(s) || s[j] != '>' {
 		return nil, 0, false, nil
 	}
-	return &Ref{Project: project, Field: field, Ops: ops}, j + 1, true, nil
+	return &Ref{Project: project, Secret: secret, Field: field, Ops: ops}, j + 1, true, nil
 }
 
 func genericInKey(key string) bool { return genericKeyPattern.MatchString(key) }

@@ -97,7 +97,7 @@ func TestFollowerForwardsToLeader(t *testing.T) {
 	defer leader.Close()
 
 	srv := newRoutingEnv(t, stubLeader{info: api.LeaderInfo{URL: leader.URL}}, stubCluster{})
-	resp, body := doRequest(t, srv.URL, http.MethodPut, "/v1/projects/payments/fields/db-password",
+	resp, body := doRequest(t, srv.URL, http.MethodPut, "/v1/projects/payments/secrets/main/fields/db-password",
 		`{"value":"x"}`, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)

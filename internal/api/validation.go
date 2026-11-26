@@ -7,14 +7,33 @@ import (
 	"github.com/anchor-safe/ans/internal/model"
 )
 
-// requireNames writes a 400 response when the project or field name is invalid.
-// An empty field skips the field check, for project-level routes.
-func requireNames(w http.ResponseWriter, project, field string) bool {
+// requireProject writes a 400 response when the project name is invalid.
+func requireProject(w http.ResponseWriter, project string) bool {
 	if !model.ValidProject(project) {
 		writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid project name", nil)
 		return false
 	}
-	if field != "" && !model.ValidField(field) {
+	return true
+}
+
+// requireProjectSecret validates the pair used by secret routes.
+func requireProjectSecret(w http.ResponseWriter, project, secret string) bool {
+	if !requireProject(w, project) {
+		return false
+	}
+	if !model.ValidSecret(secret) {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid secret name", nil)
+		return false
+	}
+	return true
+}
+
+// requireProjectSecretField validates the triple used by field routes.
+func requireProjectSecretField(w http.ResponseWriter, project, secret, field string) bool {
+	if !requireProjectSecret(w, project, secret) {
+		return false
+	}
+	if !model.ValidField(field) {
 		writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid field name", nil)
 		return false
 	}

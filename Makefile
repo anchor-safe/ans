@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build build-embedded test test-race lint vet verify dev helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz e2e-raft clean
+.PHONY: build build-embedded test test-race lint vet verify dev helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz test-scopes e2e-raft clean
 
 build:
 	$(GO) build ./...
@@ -47,6 +47,9 @@ test-raft:
 
 test-authz:
 	$(GO) test -race ./internal/authz/... ./internal/api/... ./internal/store/...
+
+test-scopes:
+	$(GO) test -race ./internal/model ./internal/authz/... ./internal/api/... ./internal/client/... ./internal/resolve/... ./cmd/ans
 
 e2e-raft:
 	test/e2e-kind/raft.sh

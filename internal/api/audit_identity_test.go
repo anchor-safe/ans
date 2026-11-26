@@ -12,15 +12,13 @@ import (
 
 func TestAuditAttributesAllowedRequests(t *testing.T) {
 	env := newAuthEnv(t)
+	env.createProject(t, "payments")
 	const marker = "s3cr3t-audit-marker"
-	resp, body := doAuthRequest(t, env.server.URL, http.MethodPut, "/v1/projects/payments/fields/a", `{"value":"`+marker+`"}`, testToken)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("seed: %d %s", resp.StatusCode, body)
-	}
+	env.putField(t, "payments", testSecret, "a", marker, testToken)
 	const token = "viewer-token-0123456789"
 	identity := env.identity(t, "viewer", token, false, map[string]authz.Role{"payments": authz.RoleViewer})
 
-	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/projects/payments/fields/a", "", token)
+	resp, body := doAuthRequest(t, env.server.URL, http.MethodGet, fieldPath("payments", testSecret, "a"), "", token)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reveal: %d %s", resp.StatusCode, body)
 	}
@@ -34,7 +32,7 @@ func TestAuditAttributesAllowedRequests(t *testing.T) {
 		if event["op"] != "reveal" || event["caller"] != "viewer" {
 			continue
 		}
-		if event["caller_id"] != identity.ID || event["decision"] != "allow" {
+		if event["caller_id"] != identity.ID || event["decision"] != "allow" || event["secret"] != testSecret {
 			t.Fatalf("event = %v", event)
 		}
 		if strings.Contains(string(line), marker) || strings.Contains(string(line), token) {

@@ -43,7 +43,7 @@ type clientBackend struct {
 func (b *clientBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[string]string, error) {
 	request := make([]client.Ref, 0, len(refs))
 	for _, ref := range refs {
-		request = append(request, client.Ref{Project: ref.Project, Field: ref.Field})
+		request = append(request, client.Ref{Project: ref.Project, Secret: ref.Secret, Field: ref.Field})
 	}
 	values, err := b.client.Resolve(ctx, request)
 	if err != nil {
@@ -52,11 +52,17 @@ func (b *clientBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[st
 			switch apiErr.Status {
 			case 401:
 				return nil, &resolve.Error{Code: resolve.CodeUnauthenticated, Message: "the backend rejected the token"}
+			case 403:
+				return nil, &resolve.Error{
+					Code:      resolve.CodeForbidden,
+					Message:   "access to one or more references is denied",
+					Forbidden: stringList(apiErr.Details, "forbidden"),
+				}
 			case 404:
 				return nil, &resolve.Error{
 					Code:    resolve.CodeReferenceNotFound,
 					Message: "one or more references were not found",
-					Missing: missingRefs(apiErr.Details),
+					Missing: stringList(apiErr.Details, "missing"),
 				}
 			}
 		}
@@ -65,8 +71,8 @@ func (b *clientBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[st
 	return values, nil
 }
 
-func missingRefs(details map[string]any) []string {
-	raw, ok := details["missing"]
+func stringList(details map[string]any, key string) []string {
+	raw, ok := details[key]
 	if !ok {
 		return nil
 	}

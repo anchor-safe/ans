@@ -6,18 +6,19 @@ import (
 )
 
 const (
-	codeInvalidArgument = "invalid_argument"
-	codeTooManyRefs     = "too_many_refs"
-	codeUnauthenticated = "unauthenticated"
-	codeNotFound        = "not_found"
-	codePayloadTooLarge = "payload_too_large"
-	codeKeyUnavailable  = "key_unavailable"
-	codeKeyMismatch     = "key_mismatch"
-	codeCorrupt         = "corrupt"
-	codeInternal        = "internal"
-	codeNotReady        = "not_ready"
-	codeForbidden       = "forbidden"
-	codeConflict        = "conflict"
+	codeInvalidArgument   = "invalid_argument"
+	codeTooManyRefs       = "too_many_refs"
+	codeUnauthenticated   = "unauthenticated"
+	codeNotFound          = "not_found"
+	codePayloadTooLarge   = "payload_too_large"
+	codeKeyUnavailable    = "key_unavailable"
+	codeKeyMismatch       = "key_mismatch"
+	codeCorrupt           = "corrupt"
+	codeInternal          = "internal"
+	codeNotReady          = "not_ready"
+	codeForbidden         = "forbidden"
+	codeConflict          = "conflict"
+	codeSchemaUnsupported = "schema_unsupported"
 )
 
 type errorEnvelope struct {

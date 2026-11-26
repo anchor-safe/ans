@@ -1,5 +1,5 @@
-// Package client is the typed HTTP client used by the CLI and, later, by the
-// Argo CD config management plugin.
+// Package client is the typed HTTP client used by the CLI and the Argo CD
+// config management plugin.
 package client
 
 import (
@@ -42,23 +42,44 @@ func IsUnauthenticated(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized
 }
 
-// Ref is one project/field reference.
+// Ref is one project/secret/field reference.
 type Ref struct {
 	Project string
+	Secret  string
 	Field   string
 }
 
+// Key returns the canonical wire key for a reference.
+func (r Ref) Key() string { return r.Project + "/" + r.Secret + "#" + r.Field }
+
 // ProjectSummary is a value-free project listing entry.
 type ProjectSummary struct {
-	Name     string `json:"name"`
-	Revision uint64 `json:"revision"`
+	Name        string `json:"name"`
+	Revision    uint64 `json:"revision"`
+	SecretCount int    `json:"secret_count"`
 }
 
-// Project is a project with all field values revealed.
+// SecretSummary is value-free metadata for one secret.
+type SecretSummary struct {
+	Revision  uint64   `json:"revision"`
+	UpdatedAt string   `json:"updated_at"`
+	Fields    []string `json:"fields"`
+}
+
+// Project is project metadata: secret names and field names, never values.
 type Project struct {
 	Name     string
 	Revision uint64
-	Fields   map[string]string
+	Secrets  map[string]SecretSummary
+}
+
+// Secret is one revealed secret with all its field values.
+type Secret struct {
+	Project         string
+	Secret          string
+	Revision        uint64
+	ProjectRevision uint64
+	Fields          map[string]string
 }
 
 // Client talks to an Anchor Safe backend.
@@ -82,35 +103,20 @@ func New(base, token string) (*Client, error) {
 	}, nil
 }
 
-// PutField stores a value and returns the new project revision.
-func (c *Client) PutField(ctx context.Context, project, field, value string) (uint64, error) {
+// CreateProject allocates an empty project.
+func (c *Client) CreateProject(ctx context.Context, project string) (uint64, error) {
 	var out struct {
 		Revision uint64 `json:"revision"`
 	}
-	path := "/v1/projects/" + url.PathEscape(project) + "/fields/" + url.PathEscape(field)
-	if err := c.do(ctx, http.MethodPut, path, map[string]string{"value": value}, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/v1/projects", map[string]string{"name": project}, &out); err != nil {
 		return 0, err
 	}
 	return out.Revision, nil
 }
 
-// GetField reveals one value.
-func (c *Client) GetField(ctx context.Context, project, field string) (string, uint64, error) {
-	var out struct {
-		Value    string `json:"value"`
-		Revision uint64 `json:"revision"`
-	}
-	path := "/v1/projects/" + url.PathEscape(project) + "/fields/" + url.PathEscape(field)
-	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
-		return "", 0, err
-	}
-	return out.Value, out.Revision, nil
-}
-
-// DeleteField removes a field.
-func (c *Client) DeleteField(ctx context.Context, project, field string) error {
-	path := "/v1/projects/" + url.PathEscape(project) + "/fields/" + url.PathEscape(field)
-	return c.do(ctx, http.MethodDelete, path, nil, nil)
+// DeleteProject removes a project and every secret it owns.
+func (c *Client) DeleteProject(ctx context.Context, project string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/projects/"+url.PathEscape(project), nil, nil)
 }
 
 // ListProjects returns project summaries without values.
@@ -124,30 +130,106 @@ func (c *Client) ListProjects(ctx context.Context) ([]ProjectSummary, error) {
 	return out.Projects, nil
 }
 
-// GetProject reveals a whole project.
+// GetProject returns secret metadata without values.
 func (c *Client) GetProject(ctx context.Context, project string) (Project, error) {
 	var out struct {
-		Project  string            `json:"project"`
-		Revision uint64            `json:"revision"`
-		Fields   map[string]string `json:"fields"`
+		Project  string                   `json:"project"`
+		Revision uint64                   `json:"revision"`
+		Secrets  map[string]SecretSummary `json:"secrets"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/v1/projects/"+url.PathEscape(project), nil, &out); err != nil {
 		return Project{}, err
 	}
-	return Project{Name: out.Project, Revision: out.Revision, Fields: out.Fields}, nil
+	return Project{Name: out.Project, Revision: out.Revision, Secrets: out.Secrets}, nil
+}
+
+// CreateSecret allocates an empty secret.
+func (c *Client) CreateSecret(ctx context.Context, project, secret string) (uint64, uint64, error) {
+	var out struct {
+		Revision        uint64 `json:"revision"`
+		ProjectRevision uint64 `json:"project_revision"`
+	}
+	path := "/v1/projects/" + url.PathEscape(project) + "/secrets"
+	if err := c.do(ctx, http.MethodPost, path, map[string]string{"name": secret}, &out); err != nil {
+		return 0, 0, err
+	}
+	return out.Revision, out.ProjectRevision, nil
+}
+
+// GetSecret reveals all fields of one secret.
+func (c *Client) GetSecret(ctx context.Context, project, secret string) (Secret, error) {
+	var out struct {
+		Project         string            `json:"project"`
+		Secret          string            `json:"secret"`
+		Revision        uint64            `json:"revision"`
+		ProjectRevision uint64            `json:"project_revision"`
+		Fields          map[string]string `json:"fields"`
+	}
+	if err := c.do(ctx, http.MethodGet, secretPath(project, secret), nil, &out); err != nil {
+		return Secret{}, err
+	}
+	return Secret{Project: out.Project, Secret: out.Secret, Revision: out.Revision, ProjectRevision: out.ProjectRevision, Fields: out.Fields}, nil
+}
+
+// PutSecret atomically replaces all fields of a secret.
+func (c *Client) PutSecret(ctx context.Context, project, secret string, ifRevision uint64, fields map[string]string) (uint64, uint64, error) {
+	var out struct {
+		ProjectRevision uint64 `json:"project_revision"`
+		SecretRevision  uint64 `json:"secret_revision"`
+	}
+	body := map[string]any{"if_revision": ifRevision, "fields": fields}
+	if err := c.do(ctx, http.MethodPut, secretPath(project, secret), body, &out); err != nil {
+		return 0, 0, err
+	}
+	return out.ProjectRevision, out.SecretRevision, nil
+}
+
+// DeleteSecret removes a secret and all its fields.
+func (c *Client) DeleteSecret(ctx context.Context, project, secret string) error {
+	return c.do(ctx, http.MethodDelete, secretPath(project, secret), nil, nil)
+}
+
+// PutField stores one value.
+func (c *Client) PutField(ctx context.Context, project, secret, field, value string) (uint64, uint64, error) {
+	var out struct {
+		ProjectRevision uint64 `json:"project_revision"`
+		SecretRevision  uint64 `json:"secret_revision"`
+	}
+	if err := c.do(ctx, http.MethodPut, fieldPath(project, secret, field), map[string]string{"value": value}, &out); err != nil {
+		return 0, 0, err
+	}
+	return out.ProjectRevision, out.SecretRevision, nil
+}
+
+// GetField reveals one field.
+func (c *Client) GetField(ctx context.Context, project, secret, field string) (string, uint64, error) {
+	var out struct {
+		Value    string `json:"value"`
+		Revision uint64 `json:"revision"`
+	}
+	if err := c.do(ctx, http.MethodGet, fieldPath(project, secret, field), nil, &out); err != nil {
+		return "", 0, err
+	}
+	return out.Value, out.Revision, nil
+}
+
+// DeleteField removes one field.
+func (c *Client) DeleteField(ctx context.Context, project, secret, field string) error {
+	return c.do(ctx, http.MethodDelete, fieldPath(project, secret, field), nil, nil)
 }
 
 // Resolve returns all requested values or an error listing the missing ones.
 func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, error) {
 	type wireRef struct {
 		Project string `json:"project"`
+		Secret  string `json:"secret"`
 		Field   string `json:"field"`
 	}
 	body := struct {
 		Refs []wireRef `json:"refs"`
 	}{Refs: make([]wireRef, 0, len(refs))}
 	for _, ref := range refs {
-		body.Refs = append(body.Refs, wireRef{Project: ref.Project, Field: ref.Field})
+		body.Refs = append(body.Refs, wireRef{Project: ref.Project, Secret: ref.Secret, Field: ref.Field})
 	}
 	var out struct {
 		Values map[string]string `json:"values"`
@@ -156,6 +238,14 @@ func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, er
 		return nil, err
 	}
 	return out.Values, nil
+}
+
+func secretPath(project, secret string) string {
+	return "/v1/projects/" + url.PathEscape(project) + "/secrets/" + url.PathEscape(secret)
+}
+
+func fieldPath(project, secret, field string) string {
+	return secretPath(project, secret) + "/fields/" + url.PathEscape(field)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {

@@ -7,7 +7,7 @@ Token:
 
 CLI:
   ans --backend http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }} \
-      --token "$TOKEN" get <project> <field>
+      --token "$TOKEN" get <project>/<secret>#<field>
 
 {{- if .Values.argocd.enabled }}
 

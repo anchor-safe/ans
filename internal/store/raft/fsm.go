@@ -25,6 +25,7 @@ const (
 
 	opInitMeta       = "init_meta"
 	opPutProject     = "put_project"
+	opDeleteProject  = "delete_project"
 	opPutIdentity    = "put_identity"
 	opDeleteIdentity = "delete_identity"
 
@@ -102,6 +103,8 @@ func (f *FSM) Apply(log *hraft.Log) any {
 		return f.applyInitMeta(cmd)
 	case opPutProject:
 		return f.applyPutProject(cmd)
+	case opDeleteProject:
+		return f.applyDeleteProject(cmd)
 	case opPutIdentity:
 		return f.applyPutIdentity(cmd)
 	case opDeleteIdentity:
@@ -171,6 +174,26 @@ func (f *FSM) applyPutProject(cmd command) ApplyResult {
 	})
 	if errors.Is(err, errConflict) {
 		return ApplyResult{Code: codeConflict}
+	}
+	if err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
+	}
+	return ApplyResult{}
+}
+
+func (f *FSM) applyDeleteProject(cmd command) ApplyResult {
+	if cmd.Project == "" {
+		return ApplyResult{Code: codeInvalid, Message: "project is required"}
+	}
+	err := f.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte(projectsBucket))
+		if bucket.Get([]byte(cmd.Project)) == nil {
+			return store.ErrNotFound
+		}
+		return bucket.Delete([]byte(cmd.Project))
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return ApplyResult{Code: codeNotFound}
 	}
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}

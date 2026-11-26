@@ -22,6 +22,79 @@ func TestRolesAndBindings(t *testing.T) {
 	}
 }
 
+func TestSecretScopes(t *testing.T) {
+	viewer := Identity{Bindings: map[string]Role{
+		"payments/database": RoleViewer,
+		"billing":           RoleViewer,
+	}}
+	if !viewer.CanView("payments") {
+		t.Fatal("a secret binding must make the project visible")
+	}
+	if viewer.CanEdit("payments") {
+		t.Fatal("a secret binding must not grant project edit")
+	}
+	if !viewer.CanViewSecret("payments", "database") || viewer.CanEditSecret("payments", "database") {
+		t.Fatal("secret viewer must read but not write its secret")
+	}
+	if viewer.CanViewSecret("payments", "api") {
+		t.Fatal("a sibling secret must stay invisible")
+	}
+
+	secretEditor := Identity{Bindings: map[string]Role{"payments/database": RoleEditor}}
+	if !secretEditor.CanEditSecret("payments", "database") || secretEditor.CanEdit("payments") {
+		t.Fatal("secret editor must write only its secret")
+	}
+
+	additive := Identity{Bindings: map[string]Role{
+		"payments":          RoleViewer,
+		"payments/database": RoleEditor,
+	}}
+	if strongest := additive.RoleForSecret("payments", "database"); strongest != RoleEditor {
+		t.Fatalf("secret editor must win over project viewer: %q", strongest)
+	}
+	if !additive.CanEditSecret("payments", "database") {
+		t.Fatal("additive roles must allow the secret editor")
+	}
+
+	projectEditor := Identity{Bindings: map[string]Role{
+		"payments":          RoleEditor,
+		"payments/database": RoleViewer,
+	}}
+	if projectEditor.RoleForSecret("payments", "database") != RoleEditor {
+		t.Fatal("a secret viewer must not downgrade a project editor")
+	}
+	if !projectEditor.CanEditSecret("payments", "api") {
+		t.Fatal("project editor must edit sibling secrets")
+	}
+}
+
+func TestParseScope(t *testing.T) {
+	tests := []struct {
+		scope   string
+		project string
+		secret  string
+		ok      bool
+	}{
+		{"payments", "payments", "", true},
+		{"payments/database", "payments", "database", true},
+		{"payments/db.v2", "payments", "db.v2", true},
+		{"payments/db/extra", "", "", false},
+		{"payments/", "", "", false},
+		{"/database", "", "", false},
+		{"Payments/database", "", "", false},
+		{"payments/DB", "", "", false},
+		{"", "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.scope, func(t *testing.T) {
+			project, secret, ok := ParseScope(tt.scope)
+			if ok != tt.ok || project != tt.project || secret != tt.secret {
+				t.Fatalf("ParseScope(%q) = (%q, %q, %v), want (%q, %q, %v)", tt.scope, project, secret, ok, tt.project, tt.secret, tt.ok)
+			}
+		})
+	}
+}
+
 func TestPrincipalDecisions(t *testing.T) {
 	viewer := Principal{Identity: Identity{Bindings: map[string]Role{"payments": RoleViewer}}}
 	if !viewer.CanView("payments") || viewer.CanEdit("payments") {
@@ -105,6 +178,18 @@ func TestValidation(t *testing.T) {
 	}
 	if err := ValidateBindings(map[string]Role{"payments": RoleEditor}); err != nil {
 		t.Fatalf("valid bindings rejected: %v", err)
+	}
+	if err := ValidateBindings(map[string]Role{"payments/database": RoleViewer}); err != nil {
+		t.Fatalf("valid secret binding rejected: %v", err)
+	}
+	if err := ValidateBindings(map[string]Role{"payments/database": "owner"}); err == nil {
+		t.Fatal("invalid secret role must be rejected")
+	}
+	if err := ValidateBindings(map[string]Role{"payments/db/extra": RoleViewer}); err == nil {
+		t.Fatal("invalid scope must be rejected")
+	}
+	if err := ValidateBindings(map[string]Role{"payments/": RoleViewer}); err == nil {
+		t.Fatal("empty secret segment must be rejected")
 	}
 }
 

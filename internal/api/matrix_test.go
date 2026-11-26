@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/anchor-safe/ans/internal/authz"
@@ -10,21 +9,20 @@ import (
 
 func TestEndpointRoleMatrix(t *testing.T) {
 	env := newAuthEnv(t)
-	// Seed two projects with the root token.
-	for _, ref := range []string{"payments/a", "payments/del", "billing/a"} {
-		parts := strings.SplitN(ref, "/", 2)
-		path := "/v1/projects/" + parts[0] + "/fields/" + parts[1]
-		resp, body := doAuthRequest(t, env.server.URL, http.MethodPut, path, `{"value":"one"}`, testToken)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("seed %s: %d %s", ref, resp.StatusCode, body)
-		}
+	for _, project := range []string{"payments", "billing"} {
+		env.createProject(t, project)
 	}
+	env.putField(t, "payments", testSecret, "a", "one", testToken)
+	env.putField(t, "payments", testSecret, "del", "two", testToken)
+	env.putField(t, "billing", testSecret, "a", "three", testToken)
+
 	const viewerToken = "viewer-token-0123456789"
 	const editorToken = "editor-token-0123456789"
+	const secretViewerToken = "secret-viewer-token-0123456789"
 	const adminToken = "admin-token-0123456789"
-	bindings := map[string]authz.Role{"payments": authz.RoleViewer}
-	env.identity(t, "viewer", viewerToken, false, bindings)
+	env.identity(t, "viewer", viewerToken, false, map[string]authz.Role{"payments": authz.RoleViewer})
 	env.identity(t, "editor", editorToken, false, map[string]authz.Role{"payments": authz.RoleEditor})
+	env.identity(t, "secret-viewer", secretViewerToken, false, map[string]authz.Role{"payments/main": authz.RoleViewer})
 	env.identity(t, "admin", adminToken, true, nil)
 
 	cases := []struct {
@@ -39,16 +37,37 @@ func TestEndpointRoleMatrix(t *testing.T) {
 		{"unknown token list", http.MethodGet, "/v1/projects", "", "unknown-token-0123456789", http.StatusUnauthorized},
 		{"viewer list", http.MethodGet, "/v1/projects", "", viewerToken, http.StatusOK},
 		{"editor list", http.MethodGet, "/v1/projects", "", editorToken, http.StatusOK},
+		{"secret viewer list", http.MethodGet, "/v1/projects", "", secretViewerToken, http.StatusOK},
 		{"admin list", http.MethodGet, "/v1/projects", "", adminToken, http.StatusOK},
 		{"root list", http.MethodGet, "/v1/projects", "", testToken, http.StatusOK},
-		{"viewer read bound", http.MethodGet, "/v1/projects/payments/fields/a", "", viewerToken, http.StatusOK},
-		{"viewer read foreign", http.MethodGet, "/v1/projects/billing", "", viewerToken, http.StatusForbidden},
-		{"viewer write", http.MethodPut, "/v1/projects/payments/fields/x", `{"value":"x"}`, viewerToken, http.StatusForbidden},
-		{"editor write", http.MethodPut, "/v1/projects/payments/fields/x", `{"value":"x"}`, editorToken, http.StatusOK},
-		{"viewer delete", http.MethodDelete, "/v1/projects/payments/fields/del", "", viewerToken, http.StatusForbidden},
-		{"editor delete", http.MethodDelete, "/v1/projects/payments/fields/del", "", editorToken, http.StatusNoContent},
-		{"viewer resolve bound", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","field":"a"}]}`, viewerToken, http.StatusOK},
-		{"viewer resolve foreign", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"billing","field":"a"}]}`, viewerToken, http.StatusForbidden},
+		{"viewer project", http.MethodGet, "/v1/projects/payments", "", viewerToken, http.StatusOK},
+		{"viewer foreign project", http.MethodGet, "/v1/projects/billing", "", viewerToken, http.StatusForbidden},
+		{"viewer read field", http.MethodGet, fieldPath("payments", testSecret, "a"), "", viewerToken, http.StatusOK},
+		{"viewer reveal secret", http.MethodGet, secretPath("payments", testSecret), "", viewerToken, http.StatusOK},
+		{"viewer write field", http.MethodPut, fieldPath("payments", testSecret, "x"), `{"value":"x"}`, viewerToken, http.StatusForbidden},
+		{"viewer delete field", http.MethodDelete, fieldPath("payments", testSecret, "del"), "", viewerToken, http.StatusForbidden},
+		{"editor write field", http.MethodPut, fieldPath("payments", testSecret, "x"), `{"value":"x"}`, editorToken, http.StatusOK},
+		{"editor delete field", http.MethodDelete, fieldPath("payments", testSecret, "del"), "", editorToken, http.StatusNoContent},
+		{"secret viewer own", http.MethodGet, secretPath("payments", testSecret), "", secretViewerToken, http.StatusOK},
+		{"secret viewer sibling", http.MethodGet, secretPath("payments", "other"), "", secretViewerToken, http.StatusForbidden},
+		{"secret viewer project", http.MethodGet, "/v1/projects/payments", "", secretViewerToken, http.StatusOK},
+		{"secret viewer write", http.MethodPut, fieldPath("payments", testSecret, "x"), `{"value":"x"}`, secretViewerToken, http.StatusForbidden},
+		{"viewer create project", http.MethodPost, "/v1/projects", `{"name":"viewer-project"}`, viewerToken, http.StatusForbidden},
+		{"editor create project", http.MethodPost, "/v1/projects", `{"name":"editor-project"}`, editorToken, http.StatusForbidden},
+		{"admin create project", http.MethodPost, "/v1/projects", `{"name":"admin-project"}`, adminToken, http.StatusCreated},
+		{"root create project", http.MethodPost, "/v1/projects", `{"name":"root-project"}`, testToken, http.StatusCreated},
+		{"viewer create secret", http.MethodPost, "/v1/projects/payments/secrets", `{"name":"blocked"}`, viewerToken, http.StatusForbidden},
+		{"editor create secret", http.MethodPost, "/v1/projects/payments/secrets", `{"name":"settings"}`, editorToken, http.StatusCreated},
+		{"viewer put secret", http.MethodPut, secretPath("payments", "settings"), `{"if_revision":1,"fields":{"a":"b"}}`, viewerToken, http.StatusForbidden},
+		{"editor put secret", http.MethodPut, secretPath("payments", "settings"), `{"if_revision":1,"fields":{"a":"b"}}`, editorToken, http.StatusOK},
+		{"viewer delete secret", http.MethodDelete, secretPath("payments", "settings"), "", viewerToken, http.StatusForbidden},
+		{"editor delete secret", http.MethodDelete, secretPath("payments", "settings"), "", editorToken, http.StatusNoContent},
+		{"viewer delete project", http.MethodDelete, "/v1/projects/admin-project", "", viewerToken, http.StatusForbidden},
+		{"admin delete project", http.MethodDelete, "/v1/projects/admin-project", "", adminToken, http.StatusNoContent},
+		{"viewer resolve bound", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","secret":"main","field":"a"}]}`, viewerToken, http.StatusOK},
+		{"viewer resolve foreign", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"billing","secret":"main","field":"a"}]}`, viewerToken, http.StatusForbidden},
+		{"secret viewer resolve own", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","secret":"main","field":"a"}]}`, secretViewerToken, http.StatusOK},
+		{"secret viewer resolve sibling", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","secret":"other","field":"a"}]}`, secretViewerToken, http.StatusForbidden},
 		{"viewer identities", http.MethodGet, "/v1/identities", "", viewerToken, http.StatusForbidden},
 		{"admin identities", http.MethodGet, "/v1/identities", "", adminToken, http.StatusOK},
 		{"admin create identity", http.MethodPost, "/v1/identities", `{"name":"new-admin"}`, adminToken, http.StatusCreated},

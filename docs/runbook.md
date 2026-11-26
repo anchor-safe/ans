@@ -1,6 +1,6 @@
 # Anchor Safe Runbook
 
-Operational procedures for the `secret-core` build: a single backend process, one bbolt data file, one Tink keyset file. Raft replication, Helm packaging and the Argo CD plugin are not part of this build; do not apply this runbook to a replicated deployment without updating it.
+Operational procedures for the current build: a backend process backed by bbolt or a three-node Raft cluster, one Tink keyset, scoped identities and the embedded UI. Commands that differ between compose and Kubernetes are called out; use the chart namespace in place of the compose project where relevant.
 
 ## Health endpoints
 
@@ -78,8 +78,9 @@ Negative drill: restore `data/` **without** the key and confirm reads fail with 
 
 1. Run the restore drill against the current backup.
 2. Stop the backend.
-3. Replace the binary and start it. The on-disk format is `schema_version=1`; no migration exists in this build.
-4. Check `/readyz` and read one value.
+3. Back up `data/` and `devkeys/`. This release uses document schema 2 and has no migration path; start with a fresh data directory and recreate projects/secrets.
+4. Update manifests to `ans:<project>/<secret>#<field>`; old references fail the render.
+5. Replace the binary, start it, check `/readyz`, and read one secret.
 
 A downgrade is not supported. Keep the previous binary until the new one has served reads successfully.
 
@@ -106,12 +107,14 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 Identity and role management are documented in `docs/auth.md`.
 
 - The root token is the break-glass admin. It comes from the chart Secret (`ans-anchor-safe-token`) and cannot be revoked through the API.
-- Create one scoped token per person: `ans --token "$ROOT" token create --name alice --project payments:viewer`.
+- Create one scoped token per person, for a project or a single secret:
+  `ans --token "$ROOT" token create --name alice --project payments:viewer`
+  or `ans --token "$ROOT" token create --name bob --secret payments/database:viewer`.
 - The token is printed once; hand it over and never store it in Git or a ticket.
 - Revoke with `ans token revoke <id>`; it takes effect immediately on every node.
-- The Argo plugin gets a `viewer` service token for the projects it renders, never an admin token.
+- The Argo plugin gets a `viewer` service token for the projects or secrets it renders, never an admin token.
 - Rotate the root by changing the Secret value and restarting the StatefulSet; scoped identities are unaffected.
-- Upgrade order: upgrade every pod first, then create identities, because the identity commands are new to the Raft log.
+- Upgrade order: this release changes the schema and grammar; back up, recreate the store, update manifests, then create identities.
 - Lockout check: if every scoped admin is revoked, the root token still works.
 
 ## Raft cluster
@@ -146,15 +149,16 @@ The automated version is `go test -race ./test/raft/`.
 | `readyz` = `key_mismatch` | wrong key loaded, or data restored from another installation | restore the matching key; do not delete data |
 | every call returns `401` | token mismatch | compare `--token` / `ANS_TOKEN` with the backend value |
 | `413 payload_too_large` | value > 64 KiB, document > 1 MiB, body > 1 MiB | split the project or shorten the value |
-| `400 invalid_argument` | invalid name or empty value | projects `^[a-z0-9][a-z0-9.-]{0,62}$`, fields `^[a-z0-9][a-z0-9._-]{0,127}$` |
-| `404 not_found` | missing project or field | `ans projects`, `ans fields <project>` |
+| `400 invalid_argument` | invalid name, binding scope or empty value | project `^[a-z0-9][a-z0-9.-]{0,62}$`; secret/field `^[a-z0-9][a-z0-9._-]{0,127}$` |
+| `404 not_found` | missing project, secret or field | `ans projects`, `ans secrets <project>`, `ans fields <project>/<secret>` |
+| `422 schema_unsupported` | a schema-1 document is present | back up, start with a fresh data directory, recreate data |
 | `500 corrupt` | record failed consistency checks | restore from backup; do not edit the data file |
 | `500 key_mismatch` | ciphertext cannot be authenticated | restore the matching key; check for tampering |
 
 ## Audit
 
 - One JSON event per operation on **stdout**; server logs go to **stderr**.
-- Fields: `ts`, `request_id`, `op`, `caller` (token fingerprint), `project`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
+- Fields: `ts`, `request_id`, `op`, `caller` (token fingerprint), `project`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
 - Values are never logged. `ciphertext_sha256` is a digest of the ciphertext, not of the secret.
 - Ship stdout to your log system (Loki, Vector, Filebeat). Correlate with server logs through `request_id`, which is also returned as `X-Request-ID`.
 - Decide retention with your security team; this build writes no audit file of its own.
@@ -169,11 +173,11 @@ The automated version is `go test -race ./test/raft/`.
 | references per resolve | 256 |
 | writers per data directory | 1 |
 
-Every field write re-encrypts and rewrites the whole project document. A project with many large fields approaches the 1 MiB cap; split projects before that.
+Every field or secret write re-encrypts and rewrites the whole project document. A project with many large secrets approaches the 1 MiB cap; split projects or secrets before that.
 
 ## Security posture
 
-- One shared bearer token, minimum 16 bytes. Anyone holding it can read every project. This build has no per-project authorization.
+- Scoped identities carry `viewer`/`editor` roles on a project or a single secret; the root token is the break-glass admin. Deny by default, and every value operation is authorized server-side.
 - Only the backend holds the key. It never creates plaintext Kubernetes `Secret` objects.
 - The API speaks plain HTTP. Put it behind TLS termination and keep it on a private network; do not expose it to the internet.
 - The data file contains ciphertext; a copy without the key is useless.

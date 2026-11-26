@@ -3,4 +3,4 @@ kind: ConfigMap
 metadata:
   name: ans-demo
 data:
-  value: ans:demo#value
+  value: <ans:demo/main#value>

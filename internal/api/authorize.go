@@ -32,6 +32,24 @@ func (s *Server) requireEdit(w http.ResponseWriter, r *http.Request, op, project
 	return false
 }
 
+func (s *Server) requireViewSecret(w http.ResponseWriter, r *http.Request, op, project, secret string) bool {
+	if s.authorizer.ViewSecret(principalFrom(r.Context()), project, secret) {
+		return true
+	}
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Secret: secret, Decision: "deny"})
+	writeError(w, http.StatusForbidden, codeForbidden, "access to this secret is denied", nil)
+	return false
+}
+
+func (s *Server) requireEditSecret(w http.ResponseWriter, r *http.Request, op, project, secret string) bool {
+	if s.authorizer.EditSecret(principalFrom(r.Context()), project, secret) {
+		return true
+	}
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Secret: secret, Decision: "deny"})
+	writeError(w, http.StatusForbidden, codeForbidden, "write access to this secret is denied", nil)
+	return false
+}
+
 func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request, op string) bool {
 	if s.authorizer.Admin(principalFrom(r.Context())) {
 		return true

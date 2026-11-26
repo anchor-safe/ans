@@ -58,11 +58,13 @@ Remote Helm chart repositories are not supported in this version.
 ## Grammar
 
 ```
-ans:<project>#<field>
-ans:<project>#<field>|<op>[|<op>...]
-<field>                       # only in a document carrying the project annotation
-<field>|<op>...
+<ans:<project>/<secret>#<field>>
+<ans:<project>/<secret>#<field>|<op>[|<op>...]
+<secret#field>                 # only in a document carrying the project annotation
+<secret#field>|<op>...
 ```
+
+The angle brackets delimit the token, which is useful inside a larger scalar. The bare `ans:<project>/<secret>#<field>` form is still accepted as an inline alias. This release replaces the old `ans:<project>#<field>` and `<field>` forms; old references are parse errors, so update manifests before upgrading.
 
 Operations apply left to right and may take an argument and a selector:
 
@@ -78,20 +80,20 @@ Operations apply left to right and may take an argument and a selector:
 | `yamlPath(.a.b)` | evaluate a dot path against a YAML value |
 | `split(;).1` | split on a non-empty separator and take a zero-based element |
 
-Escapes: `\ans:` and `\<` produce a literal `ans:` and `<`.
+Escapes: `\ans:` produces a literal `ans:` anywhere; `\<ans:` produces a literal `<ans:` anywhere; `\<` produces a literal `<` inside an annotated document.
 
 ```yaml
 data:
-  password: ans:payments#db-password
-  dsn: postgres://app:ans:payments#db-password@db:5432/app
-  hashed: ans:payments#token|sha256sum
-  host: ans:payments#bundle|jsonPath(.db.host)
-  second: ans:payments#dsn|split(;).1
+  password: <ans:payments/database#password>
+  dsn: postgres://app:<ans:payments/database#password>@db:5432/app
+  hashed: <ans:payments/database#token|sha256sum>
+  host: <ans:payments/config#bundle|jsonPath(.db.host)>
+  second: <ans:payments/database#dsn|split(;).1>
 ```
 
 ### Annotation-scoped placeholders
 
-A resource annotated with the project may use short tokens:
+A resource annotated with the project may use short `<secret#field>` tokens:
 
 ```yaml
 apiVersion: v1
@@ -100,11 +102,11 @@ metadata:
   annotations:
     anchor-safe.github.io/project: payments
 data:
-  password: <db-password|b64>
-  host: <db-host>
+  password: <database#password|b64>
+  host: <database#host>
 ```
 
-The annotation applies only to its own document; `<...>` text that does not match a field name is left untouched. The annotation domain is provisional until the product owns a domain.
+The annotation applies only to its own document; `<...>` text that does not match `<secret#field>` is left untouched. The annotation domain is provisional until the product owns a domain.
 
 Base64-aware substitution: a string that is valid base64 and decodes to text containing `ans:` is resolved and re-encoded, so charts that apply `b64enc` before the plugin still work.
 
@@ -131,12 +133,13 @@ The plugin is fail-closed: any failure emits nothing and fails the sync.
 
 | Code | Cause | Fix |
 |---|---|---|
-| `invalid_reference` | malformed `ans:` token or a reference in a mapping key | fix the token |
+| `invalid_reference` | malformed `<ans:...>`/`ans:` token, an unclosed wrapper, or a reference in a mapping key | fix the token |
 | `unsupported_op` | unknown operation | use a supported operation |
 | `invalid_op_argument` | missing, extra or unbalanced argument | fix the operation |
 | `index_out_of_range` | `split` selector beyond the produced elements | fix the index |
 | `too_many_references` | more than 256 distinct references | split the application |
-| `reference_not_found` | backend does not have the project/field | create it or fix the name |
+| `reference_not_found` | backend does not have the project, secret or field | create it or fix the name |
+| `forbidden` | the token has no binding for the project/secret | grant access or fix the token |
 | `unauthenticated` | token rejected | align the sidecar Secret with the backend |
 | `backend_unavailable` | backend down or unreachable | check the Service and `/readyz` |
 | `invalid_yaml` | the rendered source is not YAML | fix the chart or manifest |

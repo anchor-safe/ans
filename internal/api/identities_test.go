@@ -20,7 +20,7 @@ func TestIdentityCRUD(t *testing.T) {
 	env := newAuthEnv(t)
 
 	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities",
-		`{"name":"alice","bindings":{"payments":"viewer"}}`, testToken)
+		`{"name":"alice","bindings":{"payments":"viewer","payments/database":"editor"}}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d %s", resp.StatusCode, body)
 	}
@@ -28,7 +28,7 @@ func TestIdentityCRUD(t *testing.T) {
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.ID == "" || created.Token == "" || created.Name != "alice" || created.Bindings["payments"] != "viewer" {
+	if created.ID == "" || created.Token == "" || created.Name != "alice" || created.Bindings["payments"] != "viewer" || created.Bindings["payments/database"] != "editor" {
 		t.Fatalf("created = %+v", created)
 	}
 	if len(created.Token) < 40 {
@@ -70,6 +70,11 @@ func TestIdentityCRUD(t *testing.T) {
 		`{"name":"bad","bindings":{"Payments":"viewer"}}`, testToken)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid bindings: %d %s", resp.StatusCode, body)
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities",
+		`{"name":"bad-scope","bindings":{"payments/db/extra":"viewer"}}`, testToken)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid scope: %d %s", resp.StatusCode, body)
 	}
 
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodDelete, "/v1/identities/"+created.ID, "", testToken)

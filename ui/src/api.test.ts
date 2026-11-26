@@ -69,11 +69,22 @@ describe('api client', () => {
     await expect(request<void>('/v1/x', { method: 'DELETE' })).resolves.toBeUndefined()
   })
 
+  it('sends the secret revision on save', async () => {
+    respond(200, { project_revision: 4, secret_revision: 3 })
+    await api.putSecret('payments', 'main', 2, { user: 'app', pass: 'one' })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/secrets/main')
+    expect(call[1]?.method).toBe('PUT')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ if_revision: 2, fields: { user: 'app', pass: 'one' } })
+  })
+
   it('maps status codes to an action', () => {
     expect(describeError(new ApiError(401, 'unauthenticated')).action).toBe('Sign in again.')
     expect(describeError(new ApiError(403, 'forbidden')).action).toContain('administrator')
     expect(describeError(new ApiError(404, 'not_found')).action).toContain('Refresh')
+    expect(describeError(new ApiError(409, 'conflict')).action).toContain('Reload')
     expect(describeError(new ApiError(413, 'too_large')).action).toContain('smaller')
+    expect(describeError(new ApiError(422, 'schema_unsupported')).action).toContain('fresh store')
     expect(describeError(new ApiError(503, 'not_ready')).action).toContain('Retry')
     expect(describeError(new Error('boom')).code).toBe('network')
   })

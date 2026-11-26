@@ -1,18 +1,19 @@
 # Anchor Safe
 
-Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, and is built to resolve `ans:<name>#<field>` placeholders at render time for Argo CD.
+Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, and resolves `<ans:<project>/<secret>#<field>>` placeholders at render time for Argo CD.
 
-> Status: early. This tree implements the encrypted local core (`secret-core`): projects, fields, encryption at rest, CLI, HTTP API and audit. Raft replication, Helm packaging, the Argo CD plugin and the web UI are planned features.
+> Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 2 changed the model to projects → secrets → fields; this is a hard break with no migration path.
 
 ## What works today
 
-- Projects hold named fields; each project is stored as one encrypted document.
+- Projects hold named secrets; each secret holds named fields. A project is one encrypted schema-2 document.
 - A Tink AES-256-GCM keyset is generated on first start and reused afterwards.
 - The Helm chart runs a three-node Raft cluster: one leader, automatic failover, shared key, ciphertext-only log. Compose stays single-node.
-- `ans set`, `ans get`, `ans delete`, `ans projects` and `ans fields` over HTTP; raw bytes on stdout for scripting.
-- `POST /v1/resolve` returns many values in one all-or-nothing call for future renderers.
-- Every value operation requires a bearer token that maps to an identity with per-project roles.
+- `ans project create`, `ans secret create`, `ans set`, `ans get`, `ans delete`, `ans projects`, `ans secrets` and `ans fields` over HTTP.
+- `POST /v1/resolve` returns many values in one all-or-nothing call; references are `project/secret#field`.
+- Every value operation requires a bearer token with a viewer/editor role on a project or a `project/secret`.
 - One JSON audit event per operation on stdout; values never appear in logs or audit.
+- The embedded React UI edits a secret as a whole: masked by default, one Reveal, Fields/JSON, atomic save.
 - The data file contains ciphertext only.
 
 ## Quickstart with Docker
@@ -24,13 +25,16 @@ ANS_UID=$(id -u) ANS_GID=$(id -g) \
 
 go build -o bin/ans ./cmd/ans
 
-ANS_TOKEN=dev-token-0123456789 ./bin/ans --token dev-token-0123456789 \
-  set payments db-password --value 's3cr3t-value'
-
-./bin/ans --token dev-token-0123456789 get payments db-password; echo
+export ANS_TOKEN=dev-token-0123456789
+./bin/ans project create payments
+./bin/ans secret create payments/database
+./bin/ans set payments/database#db-password --value 's3cr3t-value'
+./bin/ans get payments/database#db-password; echo
 ```
 
 The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
+
+This release does not migrate schema-1 data. If `data/` comes from an older build, back it up, stop the stack, remove `data/` and `devkeys/`, and recreate the projects and secrets. GitOps manifests must use `<ans:<project>/<secret>#<field>>`; the old `ans:<project>#<field>` form fails the render.
 
 ## Quickstart without Docker
 
@@ -45,8 +49,11 @@ go build -o bin/ans ./cmd/ans
   --token dev-token-0123456789
 
 # in another terminal
-./bin/ans --token dev-token-0123456789 set payments db-password --value 's3cr3t-value'
-./bin/ans --token dev-token-0123456789 get payments db-password
+export ANS_TOKEN=dev-token-0123456789
+./bin/ans project create payments
+./bin/ans secret create payments/database
+./bin/ans set payments/database#db-password --value 's3cr3t-value'
+./bin/ans get payments/database#db-password
 ```
 
 ## Prove nothing leaked
@@ -81,15 +88,16 @@ The root token from configuration is the break-glass admin. Issue one scoped tok
 
 ```bash
 ans --token "$ROOT" token create --name alice --project payments:editor
+ans --token "$ROOT" token create --name bob --secret payments/database:viewer
 ans --token "$ROOT" token list
 ans --token "$ROOT" token revoke <id>
 ```
 
-`viewer` can list, reveal and resolve bound projects; `editor` can also write and delete; admins manage identities. A project without a binding is invisible. See [docs/auth.md](docs/auth.md).
+`viewer` can list, reveal and resolve a bound project or secret; `editor` can also create, replace and delete secrets and fields; admins manage identities. A project without a binding is invisible; a secret binding exposes only that secret. Project and secret grants are additive. See [docs/auth.md](docs/auth.md).
 
 ## Web UI
 
-The backend also serves a browser interface at `/`. Sign in by pasting a scoped token; the UI lists only the projects that token can access, reveals fields on demand, and lets editors add, replace and delete values. Admins get an Access screen to issue and revoke identities, with each new token shown once.
+The backend also serves a browser interface at `/`. Sign in by pasting a scoped token; the UI lists only the projects and secrets that token can access, reveals a whole secret on demand, and lets editors switch between field rows and a JSON object before saving atomically. Admins get an Access screen for project and secret bindings, with each new token shown once.
 
 ```bash
 make build-embedded  # build ui/dist and embed it (-tags ui)
@@ -99,11 +107,15 @@ make ui-check        # rebuild ui/dist and run the UI tests
 
 `ui/dist` is generated and ignored by git. The embedded interface requires the `ui` build tag, which `make build-embedded` and the Docker image set; a plain `go build` produces an API-only binary. There is no CDN or external origin. The token is kept in `sessionStorage` for the tab session only, and secret values are never written to browser storage. See [docs/ui.md](docs/ui.md) for the security model, development workflow and the manual browser checklist.
 
+## Upgrading from the field model
+
+Schema 1 (`project → fields`) is not readable by this build and there is no migration command. Back up `data/` and `devkeys/`, stop the old stack, start with a fresh data directory, and recreate projects and secrets. Update every manifest from `ans:<project>#<field>` to `<ans:<project>/<secret>#<field>>`; the resolver rejects the old form.
+
 ## Security notes
 
 - **Losing the key loses the data.** Back up `devkeys/master.key` separately from `data/store.db`; either alone is useless, both together are the secret store.
 - The keyset file must not be readable by group or others. The backend refuses to start with a looser mode.
-- This build uses one shared token and has no per-project authorization. Run it for one team, or wait for the `AccessPolicy` feature.
+- Scoped identities use viewer/editor roles on a project or a `project/secret`; the root token remains the break-glass admin.
 - The backend never writes plaintext Kubernetes Secrets; values exist in memory only.
 
 ## Backup and restore

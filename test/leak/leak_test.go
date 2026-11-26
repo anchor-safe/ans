@@ -51,7 +51,23 @@ func TestMarkerNeverReachesDiskLogsOrAudit(t *testing.T) {
 	hs := httptest.NewServer(server)
 	defer hs.Close()
 
-	put, err := http.NewRequest(http.MethodPut, hs.URL+"/v1/projects/payments/fields/db-password",
+	create, err := http.NewRequest(http.MethodPost, hs.URL+"/v1/projects",
+		strings.NewReader(`{"name":"payments"}`))
+	if err != nil {
+		t.Fatalf("build project: %v", err)
+	}
+	create.Header.Set("Authorization", "Bearer "+token)
+	create.Header.Set("Content-Type", "application/json")
+	created, err := hs.Client().Do(create)
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	_ = created.Body.Close()
+	if created.StatusCode != http.StatusCreated {
+		t.Fatalf("create project status = %d", created.StatusCode)
+	}
+
+	put, err := http.NewRequest(http.MethodPut, hs.URL+"/v1/projects/payments/secrets/main/fields/db-password",
 		strings.NewReader(`{"value":"`+marker+`"}`))
 	if err != nil {
 		t.Fatalf("build PUT: %v", err)
@@ -67,7 +83,7 @@ func TestMarkerNeverReachesDiskLogsOrAudit(t *testing.T) {
 		t.Fatalf("PUT status = %d", resp.StatusCode)
 	}
 
-	get, err := http.NewRequest(http.MethodGet, hs.URL+"/v1/projects/payments/fields/db-password", nil)
+	get, err := http.NewRequest(http.MethodGet, hs.URL+"/v1/projects/payments/secrets/main/fields/db-password", nil)
 	if err != nil {
 		t.Fatalf("build GET: %v", err)
 	}

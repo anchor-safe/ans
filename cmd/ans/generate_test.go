@@ -10,14 +10,14 @@ import (
 
 func TestGenerateCommandPlainSource(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("data:\n  password: ans:payments#db-password\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("data:\n  password: ans:payments/main#db-password\n"), 0o600); err != nil {
 		t.Fatalf("write manifest: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "ans.yaml"), []byte("marker: true\n"), 0o600); err != nil {
 		t.Fatalf("write marker: %v", err)
 	}
 
-	srv := stubBackend(t, map[string]string{"payments#db-password": "s3cr3t"}, http.StatusOK, nil)
+	srv := stubBackend(t, map[string]string{"payments/main#db-password": "s3cr3t"}, http.StatusOK, nil)
 	defer srv.Close()
 
 	out, errOut, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, "")

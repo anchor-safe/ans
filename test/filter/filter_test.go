@@ -22,7 +22,7 @@ type httpBackend struct {
 func (b httpBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[string]string, error) {
 	request := make([]client.Ref, 0, len(refs))
 	for _, ref := range refs {
-		request = append(request, client.Ref{Project: ref.Project, Field: ref.Field})
+		request = append(request, client.Ref{Project: ref.Project, Secret: ref.Secret, Field: ref.Field})
 	}
 	values, err := b.client.Resolve(ctx, request)
 	if err != nil {
@@ -31,8 +31,10 @@ func (b httpBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[strin
 			switch apiErr.Status {
 			case http.StatusUnauthorized:
 				return nil, &resolve.Error{Code: resolve.CodeUnauthenticated}
+			case http.StatusForbidden:
+				return nil, &resolve.Error{Code: resolve.CodeForbidden, Forbidden: details(apiErr.Details, "forbidden")}
 			case http.StatusNotFound:
-				return nil, &resolve.Error{Code: resolve.CodeReferenceNotFound, Missing: details(apiErr.Details)}
+				return nil, &resolve.Error{Code: resolve.CodeReferenceNotFound, Missing: details(apiErr.Details, "missing")}
 			}
 		}
 		return nil, &resolve.Error{Code: resolve.CodeBackendUnavailable, Message: err.Error()}
@@ -40,8 +42,8 @@ func (b httpBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[strin
 	return values, nil
 }
 
-func details(raw map[string]any) []string {
-	items, ok := raw["missing"].([]any)
+func details(raw map[string]any, key string) []string {
+	items, ok := raw[key].([]any)
 	if !ok {
 		return nil
 	}
@@ -72,14 +74,14 @@ func newBackend(t *testing.T, status int, body any) (*httptest.Server, *int32) {
 func TestOneCallForManyReferences(t *testing.T) {
 	srv, calls := newBackend(t, http.StatusOK, map[string]any{
 		"revisions": map[string]uint64{"payments": 3},
-		"values":    map[string]string{"payments#a": "one", "payments#b": "two"},
+		"values":    map[string]string{"payments/main#a": "one", "payments/main#b": "two"},
 	})
 	c, err := client.New(srv.URL, token)
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
 	}
 	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
-	out, err := resolver.Process(context.Background(), []byte("x: ans:payments#a\ny: ans:payments#b\nz: ans:payments#a\n"))
+	out, err := resolver.Process(context.Background(), []byte("x: ans:payments/main#a\ny: ans:payments/main#b\nz: ans:payments/main#a\n"))
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
@@ -93,14 +95,14 @@ func TestOneCallForManyReferences(t *testing.T) {
 
 func TestMissingReferenceMapsToNotFound(t *testing.T) {
 	srv, _ := newBackend(t, http.StatusNotFound, map[string]any{
-		"error": map[string]any{"code": "not_found", "details": map[string]any{"missing": []string{"payments#missing"}}},
+		"error": map[string]any{"code": "not_found", "details": map[string]any{"missing": []string{"payments/main#missing"}}},
 	})
 	c, err := client.New(srv.URL, token)
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
 	}
 	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
-	out, err := resolver.Process(context.Background(), []byte("a: ans:payments#missing\n"))
+	out, err := resolver.Process(context.Background(), []byte("a: ans:payments/main#missing\n"))
 	if out != nil {
 		t.Fatalf("output must be nil, got %q", out)
 	}
@@ -108,7 +110,7 @@ func TestMissingReferenceMapsToNotFound(t *testing.T) {
 	if !errors.As(err, &typed) || typed.Code != resolve.CodeReferenceNotFound {
 		t.Fatalf("got %v", err)
 	}
-	if len(typed.Missing) != 1 || typed.Missing[0] != "payments#missing" {
+	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/main#missing" {
 		t.Fatalf("missing = %v", typed.Missing)
 	}
 }
@@ -122,7 +124,7 @@ func TestUnauthenticatedMapsToTypedError(t *testing.T) {
 		t.Fatalf("client.New: %v", err)
 	}
 	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
-	_, err = resolver.Process(context.Background(), []byte("a: ans:payments#f\n"))
+	_, err = resolver.Process(context.Background(), []byte("a: ans:payments/main#f\n"))
 	var typed *resolve.Error
 	if !errors.As(err, &typed) || typed.Code != resolve.CodeUnauthenticated {
 		t.Fatalf("got %v", err)
@@ -138,7 +140,7 @@ func TestUnreachableBackendFailsClosed(t *testing.T) {
 		t.Fatalf("client.New: %v", err)
 	}
 	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
-	out, err := resolver.Process(context.Background(), []byte("a: ans:payments#f\n"))
+	out, err := resolver.Process(context.Background(), []byte("a: ans:payments/main#f\n"))
 	if out != nil {
 		t.Fatalf("output = %q", out)
 	}
@@ -155,7 +157,7 @@ func TestInvalidOperationNeverCallsBackend(t *testing.T) {
 		t.Fatalf("client.New: %v", err)
 	}
 	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
-	out, err := resolver.Process(context.Background(), []byte("a: ans:payments#f|nope\n"))
+	out, err := resolver.Process(context.Background(), []byte("a: ans:payments/main#f|nope\n"))
 	if out != nil {
 		t.Fatalf("output = %q", out)
 	}
@@ -165,5 +167,31 @@ func TestInvalidOperationNeverCallsBackend(t *testing.T) {
 	}
 	if atomic.LoadInt32(calls) != 0 {
 		t.Fatalf("backend was called %d times", *calls)
+	}
+}
+
+func TestForbiddenMapsToTypedError(t *testing.T) {
+	srv, _ := newBackend(t, http.StatusForbidden, map[string]any{
+		"error": map[string]any{
+			"code":    "forbidden",
+			"message": "access to one or more references is denied",
+			"details": map[string]any{"forbidden": []string{"payments/private#a"}},
+		},
+	})
+	c, err := client.New(srv.URL, token)
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	resolver := &resolve.Resolver{Backend: httpBackend{client: c}}
+	out, err := resolver.Process(context.Background(), []byte("a: ans:payments/private#a\n"))
+	if out != nil {
+		t.Fatalf("output must be nil, got %q", out)
+	}
+	var typed *resolve.Error
+	if !errors.As(err, &typed) || typed.Code != resolve.CodeForbidden {
+		t.Fatalf("got %v", err)
+	}
+	if len(typed.Forbidden) != 1 || typed.Forbidden[0] != "payments/private#a" {
+		t.Fatalf("forbidden = %v", typed.Forbidden)
 	}
 }

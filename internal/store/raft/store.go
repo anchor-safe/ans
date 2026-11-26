@@ -53,6 +53,22 @@ func (s *Store) GetProject(_ context.Context, project string) (model.Record, err
 	return s.node.FSM().GetProject(project)
 }
 
+// DeleteProject applies a delete_project command through Raft.
+func (s *Store) DeleteProject(_ context.Context, project string) error {
+	result, err := s.node.ApplyCommand(command{Op: opDeleteProject, Project: project})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	switch result.Code {
+	case "":
+		return nil
+	case codeNotFound:
+		return store.ErrNotFound
+	default:
+		return fmt.Errorf("fsm rejected command: %s", result.Message)
+	}
+}
+
 // PutProject applies a put_project command through Raft.
 func (s *Store) PutProject(_ context.Context, project string, record model.Record, ifRevision uint64) error {
 	result, err := s.node.ApplyCommand(command{

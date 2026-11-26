@@ -6,7 +6,7 @@ import (
 )
 
 func TestScanFindsReferencesAndEscapes(t *testing.T) {
-	input := []byte(`a: ans:payments#db-password|b64|split(,).1 b: \ans:payments#x c: ans:payments#port|int`)
+	input := []byte(`a: ans:payments/main#db-password|b64|split(,).1 b: \ans:payments/main#x c: ans:payments/main#port|int`)
 	tokens, err := scanText(input, false, "")
 	if err != nil {
 		t.Fatalf("scanText: %v", err)
@@ -14,7 +14,7 @@ func TestScanFindsReferencesAndEscapes(t *testing.T) {
 	if len(tokens) != 3 {
 		t.Fatalf("tokens = %d, want 3", len(tokens))
 	}
-	if tokens[0].ref == nil || tokens[0].ref.Key() != "payments#db-password" {
+	if tokens[0].ref == nil || tokens[0].ref.Key() != "payments/main#db-password" {
 		t.Fatalf("first token = %+v", tokens[0])
 	}
 	if len(tokens[0].ref.Ops) != 2 || tokens[0].ref.Ops[0].Name != "b64" || tokens[0].ref.Ops[1].Selector != 1 {
@@ -23,7 +23,7 @@ func TestScanFindsReferencesAndEscapes(t *testing.T) {
 	if tokens[1].ref != nil || tokens[1].literal != "ans:" {
 		t.Fatalf("escape token = %+v", tokens[1])
 	}
-	if tokens[2].ref == nil || tokens[2].ref.Key() != "payments#port" {
+	if tokens[2].ref == nil || tokens[2].ref.Key() != "payments/main#port" {
 		t.Fatalf("third token = %+v", tokens[2])
 	}
 }
@@ -35,16 +35,19 @@ func TestScanRejectsMalformed(t *testing.T) {
 		code  string
 	}{
 		{"no hash", `ans:payments`, CodeInvalidReference},
-		{"uppercase project", `ans:Payments#field`, CodeInvalidReference},
-		{"no field", `ans:payments#`, CodeInvalidReference},
-		{"unknown op", `ans:p#f|nope`, CodeUnsupportedOp},
-		{"arg on no-arg op", `ans:p#f|b64(x)`, CodeInvalidOpArgument},
-		{"selector on no-arg op", `ans:p#f|b64.1`, CodeInvalidOpArgument},
-		{"split without selector", `ans:p#f|split(,)`, CodeInvalidOpArgument},
-		{"split without separator", `ans:p#f|split().0`, CodeInvalidOpArgument},
-		{"empty selector", `ans:p#f|split(,).`, CodeInvalidOpArgument},
-		{"unbalanced arg", `ans:p#f|jsonPath(.a`, CodeInvalidOpArgument},
-		{"path without arg", `ans:p#f|jsonPath`, CodeInvalidOpArgument},
+		{"old syntax", `ans:payments#field`, CodeInvalidReference},
+		{"missing secret", `ans:payments/#field`, CodeInvalidReference},
+		{"missing field hash", `ans:payments/main`, CodeInvalidReference},
+		{"uppercase project", `ans:Payments/main#field`, CodeInvalidReference},
+		{"no field", `ans:payments/main#`, CodeInvalidReference},
+		{"unknown op", `ans:p/main#f|nope`, CodeUnsupportedOp},
+		{"arg on no-arg op", `ans:p/main#f|b64(x)`, CodeInvalidOpArgument},
+		{"selector on no-arg op", `ans:p/main#f|b64.1`, CodeInvalidOpArgument},
+		{"split without selector", `ans:p/main#f|split(,)`, CodeInvalidOpArgument},
+		{"split without separator", `ans:p/main#f|split().0`, CodeInvalidOpArgument},
+		{"empty selector", `ans:p/main#f|split(,).`, CodeInvalidOpArgument},
+		{"unbalanced arg", `ans:p/main#f|jsonPath(.a`, CodeInvalidOpArgument},
+		{"path without arg", `ans:p/main#f|jsonPath`, CodeInvalidOpArgument},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,8 +60,33 @@ func TestScanRejectsMalformed(t *testing.T) {
 	}
 }
 
+func TestScanAcceptsWrappedReference(t *testing.T) {
+	input := []byte(`a: <ans:payments/config#bundle|jsonPath(.db.port)> b: \<ans:payments/config#literal>`)
+	tokens, err := scanText(input, false, "")
+	if err != nil {
+		t.Fatalf("scanText: %v", err)
+	}
+	if len(tokens) != 2 {
+		t.Fatalf("tokens = %d, want 2", len(tokens))
+	}
+	if tokens[0].ref == nil || tokens[0].ref.Key() != "payments/config#bundle" || len(tokens[0].ref.Ops) != 1 {
+		t.Fatalf("first token = %+v", tokens[0])
+	}
+	if tokens[1].ref != nil || tokens[1].literal != "<ans:" {
+		t.Fatalf("escape token = %+v", tokens[1])
+	}
+}
+
+func TestScanRejectsUnclosedWrappedReference(t *testing.T) {
+	_, err := scanText([]byte(`a: <ans:payments/config#bundle`), false, "")
+	var typed *Error
+	if !errors.As(err, &typed) || typed.Code != CodeInvalidReference {
+		t.Fatalf("got %v, want %v", err, CodeInvalidReference)
+	}
+}
+
 func TestScanAcceptsArguments(t *testing.T) {
-	input := []byte(`v: ans:p#f|jsonPath(.db.host)|split(;).0`)
+	input := []byte(`v: ans:p/main#f|jsonPath(.db.host)|split(;).0`)
 	tokens, err := scanText(input, false, "")
 	if err != nil {
 		t.Fatalf("scanText: %v", err)

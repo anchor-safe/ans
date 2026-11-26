@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/anchor-safe/ans/internal/client"
+	"github.com/anchor-safe/ans/internal/model"
 )
 
 const (
@@ -67,9 +69,12 @@ func newRootCommand() *cobra.Command {
 		newGetCommand(g),
 		newDeleteCommand(g),
 		newProjectsCommand(g),
+		newSecretsCommand(g),
 		newFieldsCommand(g),
 		newResolveCommand(g),
 		newGenerateCommand(g),
+		newProjectCommand(g),
+		newSecretCommand(g),
 		newTokenCommand(g),
 	)
 	return root
@@ -86,6 +91,37 @@ type usageError struct{ err error }
 
 func (u usageError) Error() string { return u.err.Error() }
 func (u usageError) Unwrap() error { return u.err }
+
+// parseFieldRef parses project/secret#field.
+func parseFieldRef(arg string) (project, secret, field string, err error) {
+	scope, field, ok := strings.Cut(arg, "#")
+	if !ok || field == "" || strings.Contains(field, "/") || !model.ValidField(field) {
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+	}
+	project, secret, ok = strings.Cut(scope, "/")
+	if !ok || project == "" || secret == "" || strings.Contains(secret, "/") {
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+	}
+	if !model.ValidProject(project) || !model.ValidSecret(secret) {
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+	}
+	return project, secret, field, nil
+}
+
+// parseSecretRef parses project/secret without a field.
+func parseSecretRef(arg string) (project, secret string, err error) {
+	if strings.Contains(arg, "#") {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+	}
+	project, secret, ok := strings.Cut(arg, "/")
+	if !ok || project == "" || secret == "" || strings.Contains(secret, "/") {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+	}
+	if !model.ValidProject(project) || !model.ValidSecret(secret) {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+	}
+	return project, secret, nil
+}
 
 func exactArgs(n int) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {

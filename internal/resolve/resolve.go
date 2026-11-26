@@ -16,6 +16,7 @@ const (
 	CodeIndexOutOfRange    = "index_out_of_range"
 	CodeTooManyReferences  = "too_many_references"
 	CodeReferenceNotFound  = "reference_not_found"
+	CodeForbidden          = "forbidden"
 	CodeUnauthenticated    = "unauthenticated"
 	CodeBackendUnavailable = "backend_unavailable"
 	CodeInvalidYAML        = "invalid_yaml"
@@ -26,10 +27,11 @@ const DefaultMaxRefs = 256
 
 // Error is a render failure with a machine-readable code.
 type Error struct {
-	Code    string
-	Message string
-	Ref     string
-	Missing []string
+	Code      string
+	Message   string
+	Ref       string
+	Missing   []string
+	Forbidden []string
 }
 
 func (e *Error) Error() string {
@@ -42,6 +44,9 @@ func (e *Error) Error() string {
 	}
 	if len(e.Missing) > 0 {
 		msg += " missing " + fmt.Sprint(e.Missing)
+	}
+	if len(e.Forbidden) > 0 {
+		msg += " forbidden " + fmt.Sprint(e.Forbidden)
 	}
 	return msg
 }
@@ -140,7 +145,7 @@ func collectRefs(docs []document) ([]Ref, error) {
 	seen := make(map[string]Ref)
 	add := func(ref Ref) {
 		if _, ok := seen[ref.Key()]; !ok {
-			seen[ref.Key()] = Ref{Project: ref.Project, Field: ref.Field}
+			seen[ref.Key()] = Ref{Project: ref.Project, Secret: ref.Secret, Field: ref.Field}
 		}
 	}
 	for _, doc := range docs {
