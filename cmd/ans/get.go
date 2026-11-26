@@ -1,0 +1,27 @@
+package main
+
+import (
+	"io"
+
+	"github.com/spf13/cobra"
+)
+
+func newGetCommand(g *globals) *cobra.Command {
+	return &cobra.Command{
+		Use:   "get <project> <field>",
+		Short: "Reveal a secret field on stdout",
+		Args:  exactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := g.client()
+			if err != nil {
+				return err
+			}
+			value, _, err := c.GetField(cmd.Context(), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(cmd.OutOrStdout(), value)
+			return err
+		},
+	}
+}

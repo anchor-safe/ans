@@ -13,7 +13,7 @@ Stack/Architecture:
 - 3-node StatefulSet; hashicorp/raft + raft-boltdb; bbolt FSM; TLS peer transport.
 - Writes through the leader only; encrypt before raft.Apply; ciphertext-only log.
 - ans-backend = API + crypto + storage + embedded UI; ans CLI = client + CMP resolver.
-- Install = one Helm chart: StatefulSet, 3 PVCs, headless Service, auto key Secret, sidecar.
+- Install = one Helm chart: StatefulSet, 3 PVCs, headless Service, auto key volume, sidecar.
 
 Workflow/DoD:
 - Spec before implementation; tasks derived from the spec.

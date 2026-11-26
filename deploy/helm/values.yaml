@@ -1,0 +1,41 @@
+image:
+  repository: anchor-safe/ans-backend
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# The backend listens on this address inside the container.
+listen: ":8080"
+logLevel: info
+
+# Bearer token used by the CLI, the plugin and the API.
+# When empty, Helm generates 32 random characters and preserves them on upgrade.
+token: ""
+
+persistence:
+  dataSize: 1Gi
+  keySize: 64Mi
+  storageClass: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+argocd:
+  # Enable to create the CMP ConfigMap and the repo-server patch.
+  # Install this chart into the Argo CD namespace so the sidecar can use the token Secret.
+  enabled: false
+  repoServerName: argocd-repo-server
+  pluginImage:
+    repository: anchor-safe/ans-plugin
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent

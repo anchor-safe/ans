@@ -1,0 +1,15 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ConfigManagementPlugin
+metadata:
+  name: ans
+spec:
+  version: v0.1.0
+  allowConcurrency: true
+  lockRepo: false
+  discover:
+    find:
+      glob: "**/ans.yaml"
+  generate:
+    command:
+      - ans
+      - generate

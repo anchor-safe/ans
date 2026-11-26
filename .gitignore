@@ -1,0 +1,13 @@
+# Anchor Safe local artifacts
+
+/bin/
+/data/
+/devkeys/
+
+# Local binaries
+/ans
+/ans-backend
+
+# Local config and stores
+*.db
+ans.yaml

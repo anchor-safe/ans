@@ -1,0 +1,47 @@
+# cmd — Anchor Safe binaries
+
+## Purpose
+
+Two entrypoints: the backend process and the operator CLI. They contain wiring and presentation only; all behavior lives in `internal/`.
+
+## Responsibilities
+
+- `ans-backend`: parse configuration, open the store, load or create the key, build the API server, serve HTTP, shut down gracefully.
+- `ans`: build an HTTP client from flags/environment, run one command, map errors to exit codes.
+- Does not own: validation rules, crypto, storage, HTTP semantics — those are in `internal/`.
+
+## How it works
+
+- `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, and passes everything to `api.New`.
+- A key load failure does not stop the process: the server starts with a nil keyring, `readyz` reports `key_missing`, and value endpoints return `503 key_unavailable`.
+- Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout.
+- `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
+- `set` reads `--value` or stdin (one trailing newline stripped); `get` writes the raw value to stdout without a newline; `projects`/`fields` print one entry per line.
+
+## Key files
+
+- `cmd/ans-backend/main.go` — process wiring, logging, graceful shutdown.
+- `cmd/ans/main.go` — root command, flags, exit-code mapping.
+- `cmd/ans/set.go`, `cmd/ans/get.go` — value commands.
+- `cmd/ans/delete.go` — delete command.
+- `cmd/ans/projects.go` — `projects` and `fields` commands.
+
+## Public contracts
+
+- Exit codes: `0` ok, `1` error, `2` usage, `4` not found, `5` unauthenticated.
+- Environment: `ANS_BACKEND`, `ANS_TOKEN`, `ANS_TOKEN_FILE` for the CLI; `ANS_*` configuration for the backend.
+- `ans get` output is byte-exact and has no trailing newline, so it is safe to pipe.
+
+## Dependencies
+
+`internal/api`, `internal/client`, `internal/config`, `internal/crypto`, `internal/audit`, `internal/store/bbolt`, `spf13/cobra`.
+
+## Consumed by
+
+Operators, `deploy/compose/docker-compose.yml`, and future Kubernetes manifests.
+
+## Gotchas
+
+- New CLI commands must be registered in `cmd/ans/main.go`; cobra will not discover them otherwise.
+- The CLI has no retry logic: a network failure is a non-zero exit, not a silent success.
+- Logs go to stderr; audit events go to stdout. Do not merge them in the backend.

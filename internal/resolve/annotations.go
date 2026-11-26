@@ -1,0 +1,38 @@
+package resolve
+
+import "regexp"
+
+// ProjectAnnotation names the resource annotation that enables generic
+// `<field>` tokens for the document that carries it.
+const ProjectAnnotation = "anchor-safe.github.io/project"
+
+var genericKeyPattern = regexp.MustCompile(`^<[a-z0-9][a-z0-9._-]{0,127}(\|[^>]*)?>$`)
+
+// parseGeneric parses `<field>` or `<field|op...>` starting at start. ok is
+// false when the text does not match the generic form and must be left alone.
+func parseGeneric(s []byte, start int, project string) (*Ref, int, bool, error) {
+	j := start + 1
+	fieldStart := j
+	for j < len(s) && isFieldChar(s[j]) {
+		j++
+	}
+	field := string(s[fieldStart:j])
+	if !validField(field) {
+		return nil, 0, false, nil
+	}
+	var ops []Op
+	if j < len(s) && s[j] == '|' {
+		parsed, next, err := parseOps(s, j)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		ops = parsed
+		j = next
+	}
+	if j >= len(s) || s[j] != '>' {
+		return nil, 0, false, nil
+	}
+	return &Ref{Project: project, Field: field, Ops: ops}, j + 1, true, nil
+}
+
+func genericInKey(key string) bool { return genericKeyPattern.MatchString(key) }

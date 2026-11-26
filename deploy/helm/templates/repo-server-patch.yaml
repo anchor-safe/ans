@@ -1,0 +1,50 @@
+{{- if .Values.argocd.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "anchor-safe.fullname" . }}-repo-server-patch
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+data:
+  patch.yaml: |
+    spec:
+      template:
+        spec:
+          containers:
+            - name: ans-plugin
+              image: "{{ .Values.argocd.pluginImage.repository }}:{{ .Values.argocd.pluginImage.tag }}"
+              imagePullPolicy: {{ .Values.argocd.pluginImage.pullPolicy }}
+              command: ["/var/run/argocd/argocd-cmp-server"]
+              env:
+                - name: ANS_BACKEND
+                  value: "http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
+                - name: ANS_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "anchor-safe.fullname" . }}-token
+                      key: token
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 999
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: var-files
+                  mountPath: /var/run/argocd
+                - name: plugins
+                  mountPath: /home/argocd/cmp-server/plugins
+                - name: ans-cmp-config
+                  mountPath: /home/argocd/cmp-server/config
+                - name: ans-cmp-tmp
+                  mountPath: /tmp
+          volumes:
+            - name: plugins
+              emptyDir: {}
+            - name: ans-cmp-config
+              configMap:
+                name: {{ include "anchor-safe.fullname" . }}-cmp
+            - name: ans-cmp-tmp
+              emptyDir: {}
+{{- end }}

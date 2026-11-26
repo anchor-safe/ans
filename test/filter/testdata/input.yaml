@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app
+data:
+  password: ans:payments#db-password
+  dsn: postgres://app:ans:payments#db-password@db/app
+  escaped: \ans:payments#db-password
+  hash: ans:payments#token|sha256sum
+  host: ans:payments#bundle|jsonPath(.db.host)
+  second: ans:payments#dsn|split(;).1
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+  annotations:
+    anchor-safe.github.io/project: payments
+data:
+  host: <db-host>
+  host64: <db-host|b64>
+  literal: \<db-host>

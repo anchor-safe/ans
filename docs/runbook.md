@@ -1,0 +1,153 @@
+# Anchor Safe Runbook
+
+Operational procedures for the `secret-core` build: a single backend process, one bbolt data file, one Tink keyset file. Raft replication, Helm packaging and the Argo CD plugin are not part of this build; do not apply this runbook to a replicated deployment without updating it.
+
+## Health endpoints
+
+| Endpoint | Auth | Meaning |
+|---|---|---|
+| `GET /healthz` | none | process is alive; never checks dependencies |
+| `GET /readyz` | none | `200 ready` or `503 not_ready` with a `reason` |
+
+| `reason` | Meaning | Action |
+|---|---|---|
+| `key_missing` | keyset could not be loaded | fix path or permissions; restore the key backup if lost |
+| `key_mismatch` | loaded key cannot decrypt stored data | restore the matching key; never delete the data file |
+| `store_unavailable` | data file cannot be read | check the volume and file permissions |
+
+## Backup
+
+The store is useless without its key, and the key is useless without the store. Back them up **separately**.
+
+```bash
+# 1. stop writes so the bbolt file is consistent
+docker compose -f deploy/compose/docker-compose.yml stop backend
+
+# 2. data: keep in the normal backup system
+tar -czf "ans-data-$(date +%F).tgz" data/
+
+# 3. key: keep in a different system (password manager, offline media, KMS escrow)
+tar -czf "ans-key-$(date +%F).tgz" devkeys/master.key
+
+docker compose -f deploy/compose/docker-compose.yml start backend
+```
+
+Notes:
+
+- Do not copy `data/store.db` while the backend is running and writing. Stop it first; downtime is seconds and the API fails closed meanwhile.
+- Never commit the key. `devkeys/` is git-ignored; keep it that way.
+- Storing the data backup and the key backup in the same bucket makes both encryption and backup pointless.
+
+## Restore drill (required)
+
+Run this before every upgrade and at least quarterly. The automated version is `go test -race ./test/restore`.
+
+```bash
+R=/srv/ans-restore
+mkdir -p "$R"
+tar -xzf ans-data-YYYY-MM-DD.tgz -C "$R"
+tar -xzf ans-key-YYYY-MM-DD.tgz -C "$R"
+
+./bin/ans-backend \
+  --listen 127.0.0.1:18080 \
+  --data-dir "$R/data" \
+  --key-file "$R/devkeys/master.key" \
+  --token "$ANS_TOKEN"
+
+./bin/ans --backend http://127.0.0.1:18080 --token "$ANS_TOKEN" get <project> <field>
+```
+
+Pass criteria:
+
+1. The value is readable and byte-identical to what you expect.
+2. `grep -r '<known-value>' "$R/data"` returns nothing.
+3. `/readyz` returns `ready`.
+
+Record the date, the backup names and the operator in the change log. A restore that was never rehearsed is not a backup.
+
+Negative drill: restore `data/` **without** the key and confirm reads fail with `key_mismatch` and no value is returned.
+
+## Key management
+
+- The keyset must be mode `0600`; the backend refuses looser permissions.
+- **Losing the key loses every stored value.** There is no recovery path and no backdoor.
+- Do not rotate or delete the key file in this build: rotation is not implemented. The keyset format supports multiple keys, so a future `ans rotate` will not require rewriting data.
+- Keep the key out of Git, out of CI logs and out of the same backup destination as the data.
+
+## Upgrades
+
+1. Run the restore drill against the current backup.
+2. Stop the backend.
+3. Replace the binary and start it. The on-disk format is `schema_version=1`; no migration exists in this build.
+4. Check `/readyz` and read one value.
+
+A downgrade is not supported. Keep the previous binary until the new one has served reads successfully.
+
+## Argo CD plugin
+
+The plugin runs as an `argocd-repo-server` sidecar and resolves references at render time. Full guide: `docs/argo.md`.
+
+- Install the chart into the Argo CD namespace with `argocd.enabled=true` so the sidecar can read the token Secret.
+- The sidecar is applied with a patch, not owned by Helm. **Re-apply it after every Argo CD upgrade**:
+
+```bash
+kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
+  -o jsonpath='{.data.patch\.yaml}' \
+  | kubectl -n argocd patch deployment argocd-repo-server --patch-file /dev/stdin
+```
+
+- Verify the sidecar: `kubectl -n argocd get deploy argocd-repo-server -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\n"}{end}' | grep -x ans-plugin`.
+- Failures are fail-closed: the sync message names the code (`reference_not_found`, `unauthenticated`, `backend_unavailable`, ...). See the table in `docs/argo.md`.
+- The plugin holds no key and never logs values. To confirm: `kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin | grep -F '<known-value>'` must return nothing.
+- A repository without `ans.yaml` is rendered natively; the plugin does not touch it.
+
+## Incident playbook
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| start fails with `store ... is locked by another process` | two backends on one data directory | stop the extra process; never run two writers |
+| `readyz` = `key_missing` | key path wrong, file unreadable, permissions too open | fix path/permissions; restore the key backup |
+| `readyz` = `key_mismatch` | wrong key loaded, or data restored from another installation | restore the matching key; do not delete data |
+| every call returns `401` | token mismatch | compare `--token` / `ANS_TOKEN` with the backend value |
+| `413 payload_too_large` | value > 64 KiB, document > 1 MiB, body > 1 MiB | split the project or shorten the value |
+| `400 invalid_argument` | invalid name or empty value | projects `^[a-z0-9][a-z0-9.-]{0,62}$`, fields `^[a-z0-9][a-z0-9._-]{0,127}$` |
+| `404 not_found` | missing project or field | `ans projects`, `ans fields <project>` |
+| `500 corrupt` | record failed consistency checks | restore from backup; do not edit the data file |
+| `500 key_mismatch` | ciphertext cannot be authenticated | restore the matching key; check for tampering |
+
+## Audit
+
+- One JSON event per operation on **stdout**; server logs go to **stderr**.
+- Fields: `ts`, `request_id`, `op`, `caller` (token fingerprint), `project`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
+- Values are never logged. `ciphertext_sha256` is a digest of the ciphertext, not of the secret.
+- Ship stdout to your log system (Loki, Vector, Filebeat). Correlate with server logs through `request_id`, which is also returned as `X-Request-ID`.
+- Decide retention with your security team; this build writes no audit file of its own.
+
+## Capacity and limits
+
+| Limit | Value |
+|---|---|
+| value size | 64 KiB |
+| project document | 1 MiB |
+| request body | 1 MiB |
+| references per resolve | 256 |
+| writers per data directory | 1 |
+
+Every field write re-encrypts and rewrites the whole project document. A project with many large fields approaches the 1 MiB cap; split projects before that.
+
+## Security posture
+
+- One shared bearer token, minimum 16 bytes. Anyone holding it can read every project. This build has no per-project authorization.
+- Only the backend holds the key. It never creates plaintext Kubernetes `Secret` objects.
+- The API speaks plain HTTP. Put it behind TLS termination and keep it on a private network; do not expose it to the internet.
+- The data file contains ciphertext; a copy without the key is useless.
+- Treat the backend namespace as sensitive: no shared `exec`, no broad `get secrets`, no debug sidecars.
+
+## Pre-deployment checklist
+
+- [ ] restore drill passed today, with the backup you intend to rely on
+- [ ] key backup stored separately and readable by the on-call operator
+- [ ] token is random, at least 16 bytes, and stored in your secret manager
+- [ ] audit stdout shipped to a durable sink
+- [ ] TLS termination and network policy in place
+- [ ] one backend instance per data directory

@@ -1,0 +1,24 @@
+{{- if .Values.argocd.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "anchor-safe.fullname" . }}-cmp
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+data:
+  plugin.yaml: |
+    apiVersion: argoproj.io/v1alpha1
+    kind: ConfigManagementPlugin
+    metadata:
+      name: ans
+    spec:
+      version: v0.1.0
+      allowConcurrency: true
+      lockRepo: false
+      discover:
+        find:
+          glob: "**/ans.yaml"
+      generate:
+        command: ["ans", "generate"]
+{{- end }}

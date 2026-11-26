@@ -1,0 +1,66 @@
+# Repository Map
+
+## Entry Points
+
+- `cmd/ans-backend` — HTTP API process: config, key bootstrap, bbolt store, chi router
+- `cmd/ans` — CLI: `set`, `get`, `delete`, `projects`, `fields`, `resolve`, `generate`
+
+## Top-Level Code
+
+- `internal/model` — persisted record, plaintext document, validation rules, AAD derivation
+- `internal/store` — `Store` contract and sentinel errors
+- `internal/store/storetest` — reusable `Store` contract suite and an in-memory reference store
+- `internal/store/bbolt` — bbolt adapter with the file lock and store metadata
+- `internal/crypto` — Tink keyset lifecycle and encrypt/decrypt with AAD
+- `internal/config` — viper precedence and redacted startup summary
+- `internal/audit` — JSON audit events and token fingerprinting
+- `internal/api` — chi router, auth, error model, handlers
+- `internal/client` — typed HTTP client shared by the CLI and the filter
+- `internal/resolve` — reference grammar, operations, YAML validation, annotation scope, batch resolution
+- `internal/generate` — source detection and rendering (Helm, Kustomize, plain YAML)
+- `deploy/helm` — chart: backend, PVCs, token Secret, CMP ConfigMap, repo-server patch
+- `deploy/plugin` — CMP definition and the multi-target image (backend + plugin)
+- `test/leak` — proof that plaintext never reaches disk, logs or audit
+- `test/restore` — backup/restore drill
+- `test/filter` — filter golden files, stub-backend integration, plugin discovery guard
+- `test/e2e-kind` — manual kind + Argo CD end-to-end script and demo app
+
+## Key Paths
+
+- `internal/model/model.go` — `Record`, `Document`, `FieldEntry`, name regexes, size limits, `AAD`
+- `internal/store/bbolt/bbolt.go` — `Open`, lock handling, `meta`/`projects` buckets
+- `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
+- `internal/api/router.go` — `Options`, `New`, route table
+- `internal/resolve/parse.go` — scanner, reference grammar, operations parsing
+- `internal/resolve/ops.go` — operation registry and application
+- `internal/resolve/resolve.go` — batch orchestration and typed errors
+- `internal/resolve/annotations.go` — annotation-scoped generic tokens
+- `internal/generate/generate.go` — `Detect`, `Render`
+- `internal/client/client.go` — `PutField`, `GetField`, `DeleteField`, `ListProjects`, `GetProject`, `Resolve`
+- `cmd/ans/config.go` — CLI configuration precedence
+- `cmd/ans/resolve.go`, `cmd/ans/generate.go` — filter subcommands
+- `deploy/plugin/plugin.yaml` — CMP definition
+- `deploy/helm/templates/repo-server-patch.yaml` — sidecar patch rendered as a ConfigMap
+
+## Where To Edit
+
+- On-disk format, validation or AAD — `internal/model`
+- Storage backend — `internal/store` (contract) and `internal/store/<adapter>`
+- Key handling or encryption — `internal/crypto`
+- HTTP contract, status codes, error codes — `internal/api`
+- Reference grammar, operations, annotation scope — `internal/resolve`
+- Source detection or renderer invocation — `internal/generate`
+- CLI behavior and configuration — `cmd/ans` and `internal/client`
+- Argo packaging, CMP config or sidecar patch — `deploy/plugin`, `deploy/helm`
+- Audit event schema — `internal/audit`
+
+## Modules & Context
+
+- `internal/` — backend packages, data flow and contracts — see `internal/CONTEXT.md`
+- `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
+- `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
+- `internal/resolve`, `internal/generate`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
+
+## Excluded
+
+- `.speckeep/**`, `.specs/**`, `.git/**`, `bin/**`, `data/**`, `devkeys/**`, `docs/**` — excluded from indexing
