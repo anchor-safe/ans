@@ -1,0 +1,53 @@
+# internal/store/raft — replicated store
+
+## Purpose
+
+Implements `store.Store` on top of a three-node Raft group. The FSM persists ciphertext records in bbolt; the Raft log carries only already-encrypted commands. The package owns consensus, leadership, bootstrap and snapshots, and nothing about HTTP.
+
+## Responsibilities
+
+- Owns: command set (`init_meta`, `put_project`), deterministic apply, CAS by revision, FSM snapshots, the Raft node wrapper, TLS peer transport, bootstrap/join, `Status()`.
+- Does not own: encryption, the API, forwarding between nodes, key provisioning. The API forwards non-leader requests before calling this store.
+
+## How it works
+
+- `FSM` applies JSON commands into buckets `meta` and `projects` of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch.
+- `put_project` is compare-and-swap on `revision` (`if_revision == 0` means create); outcomes go in `ApplyResult.Code`, not in a Raft error.
+- `Snapshot`/`Restore` serialize `meta` plus all records as `schema: 1` JSON; restore replaces the whole state.
+- `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores.
+- `BootstrapIfNeeded` bootstraps at most once: skipped when local state exists, skipped when a peer probe reports an existing cluster, single-node mode for dev.
+- `Store` exposes the contract: `StoreID` reads replicated meta locally; `ListProjects` and `GetProject` run `VerifyLeader` first; `PutProject` proposes through `raft.Apply`.
+- `Status()` returns identity, leader, term, applied index and members for `/v1/cluster`.
+
+## Key files
+
+- `internal/store/raft/fsm.go` — commands, apply, meta, CAS, read helpers.
+- `internal/store/raft/snapshot.go` — export, persist, restore.
+- `internal/store/raft/node.go` — Raft wrapper, stream layer, ownership, `Status`, `InitMeta`.
+- `internal/store/raft/bootstrap.go` — one-time bootstrap and peer probe contract.
+- `internal/store/raft/store.go` — `store.Store` adapter and error mapping.
+
+## Public contracts
+
+- `store.Store` unchanged; leadership failures surface as `store.ErrUnavailable`, missing identity as `store.ErrNotInitialized`.
+- `Node.Status()` feeds `api.ClusterInfo` in `cmd/ans-backend`; `Node.InitMeta` is the only way to create identity from outside.
+- `Options` injection points: `Transport`, `LogStore`, `StableStore`, `SnapshotStore`, `FSM`, `Timeouts`.
+- Persisted layout per node: `store.db`, `raft.db`, `snapshots/`.
+
+## Dependencies
+
+`hashicorp/raft`, `raft-boltdb/v2`, `go.etcd.io/bbolt`, `internal/model`, `internal/store`.
+
+## Consumed by
+
+`cmd/ans-backend` (wiring, bootstrap probe, adapters), `internal/api` through `store.Store` and the cluster adapter, `test/raft` (restore drill).
+
+## Gotchas
+
+- The FSM must stay deterministic: no clock, no randomness; encrypt before `raft.Apply` so every node applies identical bytes.
+- Never put plaintext in commands or snapshots; the log is replicated to every node's disk.
+- Reads on a non-leader fail with `ErrUnavailable`; forwarding is the API's job, not this package's.
+- Bootstrapping a fresh ordinal 0 while peers hold state creates a second cluster — always probe; if no peer is reachable, defer.
+- `New` closes only the resources it created; injected transports and stores belong to the caller.
+- A restored node with existing state must never bootstrap; `HasExistingState` guards this.
+- Snapshot schema changes require a migration; restore rejects unknown schemas.

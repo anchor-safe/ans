@@ -67,7 +67,8 @@
 - `internal/` — backend packages, data flow and contracts — see `internal/CONTEXT.md`
 - `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
 - `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
-- `internal/resolve`, `internal/generate`, `internal/store/raft`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
+- `internal/store/raft` — replicated FSM, node and store adapter — see `internal/store/raft/CONTEXT.md`
+- `internal/resolve`, `internal/generate`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
 
 ## Excluded
 
