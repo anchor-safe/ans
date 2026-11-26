@@ -1,0 +1,420 @@
+{
+  "version": 1,
+  "slug": "s3-backups",
+  "base_sha": "8da8c1f5afb359861a6d05e73a09a614ff6415b8",
+  "head_sha": "bac61245d6681de93289d9775751c9d89128e17f",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-26T21:24:31Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "bac61245d6681de93289d9775751c9d89128e17f",
+      "subject": "feat(s3-backups): encrypted logical snapshots with S3 upload and offline restore"
+    }
+  ],
+  "files": [
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 120,
+      "deletions": 4,
+      "tasks": [
+        "T3.1",
+        "T4.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/compose/docker-compose.yml",
+      "status": "M",
+      "additions": 46,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 54,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 22,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 45,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/ui/backups.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "go.mod",
+      "status": "M",
+      "additions": 21,
+      "deletions": 5,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "go.sum",
+      "status": "M",
+      "additions": 53,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/CONTEXT.md",
+      "status": "M",
+      "additions": 20,
+      "deletions": 10
+    },
+    {
+      "path": "internal/api/backups.go",
+      "status": "A",
+      "additions": 83,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/backups_test.go",
+      "status": "A",
+      "additions": 185,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/backup/archive.go",
+      "status": "A",
+      "additions": 85,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/backup/archive_test.go",
+      "status": "A",
+      "additions": 86,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/backup/document.go",
+      "status": "A",
+      "additions": 70,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/backup/document_test.go",
+      "status": "A",
+      "additions": 121,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/backup/manifest.go",
+      "status": "A",
+      "additions": 83,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/backup/s3.go",
+      "status": "A",
+      "additions": 151,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/backup/s3_test.go",
+      "status": "A",
+      "additions": 155,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/backup/scheduler.go",
+      "status": "A",
+      "additions": 107,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/backup/scheduler_test.go",
+      "status": "A",
+      "additions": 82,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service.go",
+      "status": "A",
+      "additions": 318,
+      "tasks": [
+        "T2.3",
+        "T3.1",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service_test.go",
+      "status": "A",
+      "additions": 199,
+      "tasks": [
+        "T2.3",
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/backup/verify.go",
+      "status": "A",
+      "additions": 101,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/backup/verify_test.go",
+      "status": "A",
+      "additions": 89,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 157,
+      "deletions": 11,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 123,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/restore/restore.go",
+      "status": "A",
+      "additions": 146,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/restore/restore_test.go",
+      "status": "A",
+      "additions": 178,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export.go",
+      "status": "A",
+      "additions": 187,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "A",
+      "additions": 111,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_test.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 3,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/restore.go",
+      "status": "A",
+      "additions": 79,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/restore_test.go",
+      "status": "A",
+      "additions": 43,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 25,
+      "deletions": 30,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 5,
+      "deletions": 3,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "test/restore/s3_test.go",
+      "status": "A",
+      "additions": 118,
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 22,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 33,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 6,
+      "deletions": 1,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Backups.tsx",
+      "status": "A",
+      "additions": 248,
+      "tasks": [
+        "T3.2",
+        "T5.3"
+      ]
+    }
+  ],
+  "unmapped": [
+    "REPOSITORY_MAP.md",
+    "internal/CONTEXT.md"
+  ],
+  "declared_not_changed": [
+    "test/restore/restore_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/s3-backups/contracts/backup.md",
+    ".specs/active/s3-backups/plan.md",
+    ".specs/active/s3-backups/spec.md",
+    ".specs/active/s3-backups/tasks.md",
+    ".specs/active/s3-backups/trace-meta.json"
+  ]
+}
