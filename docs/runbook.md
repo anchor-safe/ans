@@ -101,6 +101,29 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 - The plugin holds no key and never logs values. To confirm: `kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin | grep -F '<known-value>'` must return nothing.
 - A repository without `ans.yaml` is rendered natively; the plugin does not touch it.
 
+## Raft cluster
+
+The three-node chart runs one Raft group; see `docs/raft.md` for architecture and bootstrap.
+
+- Health: `kubectl -n argocd get statefulset ans-anchor-safe`; `curl /v1/cluster` shows the leader, term and members.
+- Failover is automatic: a killed leader is replaced within the election timeout. Requests during the window return `503 not_ready`; retry them.
+- Quorum: two healthy nodes are enough. With fewer, the API fails closed. Do not "fix" this by restarting pods until the surviving nodes agree.
+- Node with a lost PVC: restore the volume from the node's backup, then delete the pod so it restarts on the restored volume. It rejoins and catches up.
+- Key: all nodes mount the same `ans-anchor-safe-key` Secret. Back it up separately; losing it loses the data.
+- Peer TLS: the certificate lives in `ans-anchor-safe-peer-tls`. To rotate, delete the Secret, run `helm upgrade`, then roll the StatefulSet (`kubectl rollout restart statefulset/ans-anchor-safe`).
+- Upgrades roll one pod at a time; watch `/v1/cluster` and the application health between steps.
+
+### Node restore drill
+
+1. Note the volume: `kubectl -n argocd get pvc | grep data-ans-anchor-safe`.
+2. Back up the volume with a CSI `VolumeSnapshot` (or a helper pod that tars the directory) and back up the key Secret separately.
+3. Stop the node: `kubectl -n argocd delete pod ans-anchor-safe-<n>`.
+4. Delete the PVC `data-ans-anchor-safe-<n>` and recreate it from the snapshot or a copy.
+5. The StatefulSet recreates the pod; it mounts the restored volume and rejoins.
+6. Verify `kubectl -n argocd get pods`, `/v1/cluster`, and read one value.
+
+The automated version is `go test -race ./test/raft/`.
+
 ## Incident playbook
 
 | Symptom | Likely cause | Action |

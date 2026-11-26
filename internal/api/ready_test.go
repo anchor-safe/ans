@@ -1,14 +1,19 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/store"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
+	"github.com/anchor-safe/ans/internal/store/storetest"
 )
 
 // TestKeySurvivesBackendRestart proves AC-008 for the whole stack: a backend
@@ -72,5 +77,64 @@ func TestReadyIsUnauthenticatedAndValueFree(t *testing.T) {
 		if strings.Contains(string(body), forbidden) {
 			t.Fatalf("readyz body exposes %q: %s", forbidden, body)
 		}
+	}
+}
+
+type readyStore struct {
+	store.Store
+	err error
+}
+
+func (s readyStore) StoreID(context.Context) (string, error) {
+	if s.err != nil {
+		return "", s.err
+	}
+	return "store-1", nil
+}
+
+func TestReadyReportsRaftStates(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		reason string
+	}{
+		{"bootstrapping", store.ErrNotInitialized, "raft_bootstrapping"},
+		{"unavailable", store.ErrUnavailable, "raft_unavailable"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			keys, err := crypto.Create(filepath.Join(t.TempDir(), "keys", "master.key"))
+			if err != nil {
+				t.Fatalf("create key: %v", err)
+			}
+			server, err := api.New(api.Options{
+				Store: readyStore{Store: storetest.NewMemory(), err: tt.err},
+				Keys:  keys,
+				Token: testToken,
+			})
+			if err != nil {
+				t.Fatalf("api.New: %v", err)
+			}
+			hs := httptest.NewServer(server)
+			defer hs.Close()
+
+			resp, err := http.Get(hs.URL + "/readyz")
+			if err != nil {
+				t.Fatalf("GET readyz: %v", err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d", resp.StatusCode)
+			}
+			var body struct {
+				Reason string `json:"reason"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if body.Reason != tt.reason {
+				t.Fatalf("reason = %q, want %q", body.Reason, tt.reason)
+			}
+		})
 	}
 }

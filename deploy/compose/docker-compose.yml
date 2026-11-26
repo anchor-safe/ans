@@ -2,24 +2,34 @@ name: anchor-safe
 
 services:
   backend:
-    image: golang:1.26
-    working_dir: /src
-    command: ["go", "run", "./cmd/ans-backend"]
+    build:
+      context: ../..
+      dockerfile: deploy/backend/Dockerfile
+    # Prebuilt images are used when present; otherwise compose builds the
+    # Dockerfile above. Run with --build to force a rebuild after code changes.
+    image: ${ANS_BACKEND_IMAGE:-anchor-safe/ans-backend:dev}
     user: "${ANS_UID:-1000}:${ANS_GID:-1000}"
+    command:
+      - --listen=:8080
+      - --data-dir=/data
+      - --key-file=/keys/master.key
+      - --log-level=info
+      - --raft-enabled
+      - --raft-single
+      - --raft-id=dev
+      - --raft-bind=0.0.0.0:8300
+      - --raft-advertise=127.0.0.1:8300
     environment:
-      HOME: /tmp
-      GOCACHE: /tmp/go-cache
-      GOMODCACHE: /tmp/go-mod
-      GOTOOLCHAIN: local
-      ANS_LISTEN: ":8080"
-      ANS_DATA_DIR: /data
-      ANS_KEY_FILE: /keys/master.key
       ANS_TOKEN: "dev-token-0123456789"
-      ANS_LOG_LEVEL: "info"
     ports:
       - "8080:8080"
+      - "8300:8300"
     volumes:
-      - ../..:/src
       - ../../data:/data
       - ../../devkeys:/keys
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
     restart: unless-stopped

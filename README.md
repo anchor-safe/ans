@@ -8,6 +8,7 @@ Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret val
 
 - Projects hold named fields; each project is stored as one encrypted document.
 - A Tink AES-256-GCM keyset is generated on first start and reused afterwards.
+- The Helm chart runs a three-node Raft cluster: one leader, automatic failover, shared key, ciphertext-only log. Compose stays single-node.
 - `ans set`, `ans get`, `ans delete`, `ans projects` and `ans fields` over HTTP; raw bytes on stdout for scripting.
 - `POST /v1/resolve` returns many values in one all-or-nothing call for future renderers.
 - Every value operation requires a bearer token.
@@ -19,7 +20,7 @@ Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret val
 ```bash
 mkdir -p data devkeys   # host directories must exist and be owned by you
 ANS_UID=$(id -u) ANS_GID=$(id -g) \
-  docker compose -f deploy/compose/docker-compose.yml up -d
+  docker compose -f deploy/compose/docker-compose.yml up -d --build
 
 go build -o bin/ans ./cmd/ans
 
@@ -29,7 +30,7 @@ ANS_TOKEN=dev-token-0123456789 ./bin/ans --token dev-token-0123456789 \
 ./bin/ans --token dev-token-0123456789 get payments db-password; echo
 ```
 
-The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`.
+The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
 
 ## Quickstart without Docker
 

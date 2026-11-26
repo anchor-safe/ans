@@ -82,7 +82,12 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
-		if _, err := s.store.StoreID(ctx); err != nil {
+		switch _, err := s.store.StoreID(ctx); {
+		case errors.Is(err, store.ErrNotInitialized):
+			reason = "raft_bootstrapping"
+		case errors.Is(err, store.ErrUnavailable):
+			reason = "raft_unavailable"
+		case err != nil:
 			s.logger.Error("readiness check failed", "error", err)
 			reason = "store_unavailable"
 		}
@@ -459,6 +464,11 @@ func (s *Server) emit(ctx context.Context, event audit.Event) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrUnavailable) {
+		s.logger.Warn("store cannot serve the request", "error", err)
+		writeError(w, http.StatusServiceUnavailable, codeNotReady, "the cluster cannot serve this request; retry", nil)
+		return
+	}
 	s.logger.Error("request failed", "error", err)
 	writeError(w, http.StatusInternalServerError, codeInternal, "internal error", nil)
 }

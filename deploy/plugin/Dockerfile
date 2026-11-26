@@ -1,24 +1,12 @@
 # syntax=docker/dockerfile:1
-# Two targets share one build stage:
-#   docker build --target backend -t anchor-safe/ans-backend:0.1.0 .
-#   docker build --target plugin  -t anchor-safe/ans-plugin:0.1.0  .
+# CMP sidecar image: the `ans` filter plus pinned helm and kustomize.
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ans ./cmd/ans \
- && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ans-backend ./cmd/ans-backend
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ans ./cmd/ans
 
-# Backend runtime: no helm, no kustomize, non-root, no shell dependencies.
-FROM alpine:3.22 AS backend
-RUN apk add --no-cache ca-certificates && adduser -D -u 65532 ans
-COPY --from=build /out/ans-backend /usr/local/bin/ans-backend
-USER 65532
-ENTRYPOINT ["ans-backend"]
-
-# Plugin runtime: the CMP executes `ans generate`, which shells out to helm and
-# kustomize. Versions are pinned here and recorded in versions.env.
 FROM alpine:3.22 AS plugin
 ARG HELM_VERSION=v3.18.4
 ARG KUSTOMIZE_VERSION=v5.6.0

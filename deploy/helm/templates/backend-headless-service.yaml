@@ -1,0 +1,23 @@
+{{- if .Values.raft.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $headless := include "anchor-safe.headless" . }}
+{{- $keySecret := default (printf "%s-key" $fullname) .Values.keySecret.name }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headless }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "anchor-safe.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: raft
+      port: {{ .Values.raft.port }}
+      targetPort: raft
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

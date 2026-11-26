@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build test test-race lint vet verify dev helm-lint test-e2e-kind clean
+.PHONY: build test test-race lint vet verify dev helm-lint test-e2e-kind test-raft e2e-raft clean
 
 build:
 	$(GO) build ./...
@@ -23,6 +23,12 @@ helm-lint:
 
 test-e2e-kind:
 	test/e2e-kind/run.sh
+
+test-raft:
+	$(GO) test -race ./internal/store/raft/... ./test/raft/...
+
+e2e-raft:
+	test/e2e-kind/raft.sh
 
 dev:
 	mkdir -p data devkeys

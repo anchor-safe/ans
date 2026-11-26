@@ -1,0 +1,155 @@
+{{- if .Values.raft.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $headless := include "anchor-safe.headless" . }}
+{{- $keySecret := default (printf "%s-key" $fullname) .Values.keySecret.name }}
+{{- $tlsSecret := printf "%s-peer-tls" $fullname }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $headless }}
+  replicas: {{ .Values.raft.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "anchor-safe.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "anchor-safe.selectorLabels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    {{- include "anchor-safe.selectorLabels" . | nindent 20 }}
+                topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: copy-key
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - cp /key-src/master.key /keys/master.key && chmod 0600 /keys/master.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: key-src
+              mountPath: /key-src
+              readOnly: true
+            - name: keys
+              mountPath: /keys
+      containers:
+        - name: backend
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              ordinal="${HOSTNAME##*-}"
+              extra=""
+              if [ "$ordinal" = "0" ]; then extra="--raft-bootstrap"; fi
+              exec /usr/local/bin/ans-backend \
+                --listen={{ .Values.listen | quote }} \
+                --data-dir=/data \
+                --key-file=/keys/master.key \
+                --log-level={{ .Values.logLevel | quote }} \
+                --raft-enabled \
+                --raft-id="$HOSTNAME" \
+                --raft-bind="0.0.0.0:{{ .Values.raft.port }}" \
+                --raft-advertise="$HOSTNAME.{{ $headless }}.{{ .Release.Namespace }}.svc:{{ .Values.raft.port }}" \
+                --raft-peers="{{ include "anchor-safe.raftPeers" . }}" \
+                --raft-probe-urls="{{ include "anchor-safe.raftProbeURLs" . }}" \
+                {{- if .Values.raft.tls.enabled }}
+                --raft-tls-cert=/raft-tls/tls.crt \
+                --raft-tls-key=/raft-tls/tls.key \
+                --raft-tls-ca=/raft-tls/ca.crt \
+                {{- end }}
+                $extra
+          env:
+            - name: ANS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "anchor-safe.fullname" . }}-token
+                  key: token
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: raft
+              containerPort: {{ .Values.raft.port }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: keys
+              mountPath: /keys
+            {{- if .Values.raft.tls.enabled }}
+            - name: raft-tls
+              mountPath: /raft-tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: key-src
+          secret:
+            secretName: {{ $keySecret }}
+            defaultMode: 0440
+        - name: keys
+          emptyDir: {}
+        {{- if .Values.raft.tls.enabled }}
+        - name: raft-tls
+          secret:
+            secretName: {{ $tlsSecret }}
+            defaultMode: 0440
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.dataSize }}
+{{- end }}

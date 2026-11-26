@@ -120,3 +120,59 @@ func TestRedactedHidesToken(t *testing.T) {
 		t.Fatalf("unset token summary = %q", summary["token"])
 	}
 }
+
+func TestRaftConfiguration(t *testing.T) {
+	t.Setenv("ANS_RAFT_ENABLED", "true")
+	t.Setenv("ANS_RAFT_ID", "n0")
+	t.Setenv("ANS_RAFT_ADVERTISE", "n0.ans-headless:8300")
+	cfg, err := load(t, map[string]string{"raft-peers": "n0@n0:8300,n1@n1:8300"})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.RaftEnabled || cfg.RaftID != "n0" || cfg.RaftAdvertise != "n0.ans-headless:8300" {
+		t.Fatalf("config = %+v", cfg)
+	}
+	if cfg.RaftPeers != "n0@n0:8300,n1@n1:8300" {
+		t.Fatalf("peers = %q", cfg.RaftPeers)
+	}
+	if cfg.RaftBind != "0.0.0.0:8300" {
+		t.Fatalf("raft bind = %q", cfg.RaftBind)
+	}
+}
+
+func TestRaftValidation(t *testing.T) {
+	cfg := Config{
+		Listen:        ":8080",
+		DataDir:       "/data",
+		KeyFile:       "/keys/master.key",
+		Token:         "0123456789abcdef",
+		RaftEnabled:   true,
+		RaftID:        "n0",
+		RaftAdvertise: "",
+	}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected advertise to be required")
+	}
+	cfg.RaftAdvertise = "n0:8300"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid raft config rejected: %v", err)
+	}
+	cfg.RaftTLSCert = "/cert"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected partial TLS to be rejected")
+	}
+	cfg.RaftTLSKey = "/key"
+	cfg.RaftTLSCA = "/ca"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("complete TLS rejected: %v", err)
+	}
+}
+
+func TestInitKeyValidation(t *testing.T) {
+	if err := (Config{InitKey: true}).Validate(); err == nil {
+		t.Fatal("expected key-file to be required")
+	}
+	if err := (Config{InitKey: true, KeyFile: "/keys/master.key"}).Validate(); err != nil {
+		t.Fatalf("init-key config rejected: %v", err)
+	}
+}

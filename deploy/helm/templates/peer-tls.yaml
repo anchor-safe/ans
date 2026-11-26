@@ -1,0 +1,31 @@
+{{- if and .Values.raft.enabled .Values.raft.tls.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $headless := include "anchor-safe.headless" . }}
+{{- $namespace := .Release.Namespace }}
+{{- $name := printf "%s-peer-tls" $fullname }}
+{{- $existing := lookup "v1" "Secret" $namespace $name }}
+{{- $ca := genCA "anchor-safe-peer-ca" 3650 }}
+{{- $dns := list
+      (printf "*.%s.%s.svc" $headless $namespace)
+      (printf "%s.%s.svc" $headless $namespace)
+      $headless
+      "localhost" }}
+{{- $cert := genSignedCert (printf "%s-peer" $fullname) nil $dns 3650 $ca }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- if $existing }}
+  ca.crt: {{ index $existing.data "ca.crt" }}
+  tls.crt: {{ index $existing.data "tls.crt" }}
+  tls.key: {{ index $existing.data "tls.key" }}
+  {{- else }}
+  ca.crt: {{ $ca.Cert | b64enc }}
+  tls.crt: {{ $cert.Cert | b64enc }}
+  tls.key: {{ $cert.Key | b64enc }}
+  {{- end }}
+{{- end }}

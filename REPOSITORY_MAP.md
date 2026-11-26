@@ -11,6 +11,7 @@
 - `internal/store` — `Store` contract and sentinel errors
 - `internal/store/storetest` — reusable `Store` contract suite and an in-memory reference store
 - `internal/store/bbolt` — bbolt adapter with the file lock and store metadata
+- `internal/store/raft` — replicated FSM, Raft node wrapper and Store adapter
 - `internal/crypto` — Tink keyset lifecycle and encrypt/decrypt with AAD
 - `internal/config` — viper precedence and redacted startup summary
 - `internal/audit` — JSON audit events and token fingerprinting
@@ -19,9 +20,11 @@
 - `internal/resolve` — reference grammar, operations, YAML validation, annotation scope, batch resolution
 - `internal/generate` — source detection and rendering (Helm, Kustomize, plain YAML)
 - `deploy/helm` — chart: backend, PVCs, token Secret, CMP ConfigMap, repo-server patch
-- `deploy/plugin` — CMP definition and the multi-target image (backend + plugin)
+- `deploy/backend` — backend image (API, Raft node, FSM)
+- `deploy/plugin` — CMP definition and the plugin image (ans + helm + kustomize)
 - `test/leak` — proof that plaintext never reaches disk, logs or audit
 - `test/restore` — backup/restore drill
+- `test/raft` — node data-directory restore drill for the replicated store
 - `test/filter` — filter golden files, stub-backend integration, plugin discovery guard
 - `test/e2e-kind` — manual kind + Argo CD end-to-end script and demo app
 
@@ -29,6 +32,9 @@
 
 - `internal/model/model.go` — `Record`, `Document`, `FieldEntry`, name regexes, size limits, `AAD`
 - `internal/store/bbolt/bbolt.go` — `Open`, lock handling, `meta`/`projects` buckets
+- `internal/store/raft/fsm.go` — replicated commands, meta and CAS apply
+- `internal/store/raft/node.go` — Raft node, TLS stream layer, snapshots
+- `internal/store/raft/store.go` — `Store` adapter with quorum-verified reads
 - `internal/crypto/crypto.go` — `LoadOrCreate`, `Load`, `Create`, `Encrypt`, `Decrypt`
 - `internal/api/router.go` — `Options`, `New`, route table
 - `internal/resolve/parse.go` — scanner, reference grammar, operations parsing
@@ -45,13 +51,15 @@
 ## Where To Edit
 
 - On-disk format, validation or AAD — `internal/model`
-- Storage backend — `internal/store` (contract) and `internal/store/<adapter>`
+- Storage backend — `internal/store` (contract), `internal/store/bbolt` (single node) and `internal/store/raft` (replicated)
+- Replication, leadership or snapshots — `internal/store/raft`
 - Key handling or encryption — `internal/crypto`
 - HTTP contract, status codes, error codes — `internal/api`
 - Reference grammar, operations, annotation scope — `internal/resolve`
 - Source detection or renderer invocation — `internal/generate`
 - CLI behavior and configuration — `cmd/ans` and `internal/client`
 - Argo packaging, CMP config or sidecar patch — `deploy/plugin`, `deploy/helm`
+- Container images — `deploy/backend`, `deploy/plugin`
 - Audit event schema — `internal/audit`
 
 ## Modules & Context
@@ -59,7 +67,7 @@
 - `internal/` — backend packages, data flow and contracts — see `internal/CONTEXT.md`
 - `cmd/` — binary entrypoints, flags and exit codes — see `cmd/CONTEXT.md`
 - `test/` — cross-package leak and restore proofs — see `test/CONTEXT.md`
-- `internal/resolve`, `internal/generate`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
+- `internal/resolve`, `internal/generate`, `internal/store/raft`, `deploy/helm`, `deploy/plugin` — newer modules without `CONTEXT.md` yet (run `/spk-module-context <path>`)
 
 ## Excluded
 

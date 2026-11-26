@@ -1,0 +1,67 @@
+{{- if .Values.raft.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $keySecret := default (printf "%s-key" $fullname) .Values.keySecret.name }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-keygen
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "anchor-safe.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fullname }}-keygen
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: keygen
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/ans-backend", "--init-key", "--key-file=/keys/master.key"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+      containers:
+        - name: publish
+          image: {{ .Values.keySecret.kubectlImage }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if kubectl get secret {{ $keySecret }} >/dev/null 2>&1; then
+                echo "key secret {{ $keySecret }} already exists; leaving it untouched"
+                exit 0
+              fi
+              kubectl create secret generic {{ $keySecret }} --from-file=master.key=/keys/master.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+      volumes:
+        - name: keys
+          emptyDir: {}
+{{- end }}

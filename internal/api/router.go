@@ -19,12 +19,15 @@ import (
 
 // Options configures a Server.
 type Options struct {
-	Store  store.Store
-	Keys   *crypto.KeyRing
-	Audit  *audit.Logger
-	Token  string
-	Logger *slog.Logger
-	Now    func() time.Time
+	Store      store.Store
+	Keys       *crypto.KeyRing
+	Audit      *audit.Logger
+	Token      string
+	Logger     *slog.Logger
+	Now        func() time.Time
+	Leader     LeaderResolver
+	Cluster    ClusterInfo
+	HTTPClient *http.Client
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -37,8 +40,11 @@ type Server struct {
 	logger *slog.Logger
 	now    func() time.Time
 
-	mu       sync.Mutex
-	degraded atomic.Value
+	mu          sync.Mutex
+	degraded    atomic.Value
+	leader      LeaderResolver
+	clusterInfo ClusterInfo
+	httpClient  *http.Client
 
 	handler http.Handler
 }
@@ -52,13 +58,15 @@ func New(opts Options) (*Server, error) {
 		return nil, errors.New("api: token is required")
 	}
 	s := &Server{
-		store:  opts.Store,
-		keys:   opts.Keys,
-		audit:  opts.Audit,
-		token:  []byte(opts.Token),
-		caller: audit.Fingerprint(opts.Token),
-		logger: opts.Logger,
-		now:    opts.Now,
+		store:       opts.Store,
+		keys:        opts.Keys,
+		audit:       opts.Audit,
+		token:       []byte(opts.Token),
+		caller:      audit.Fingerprint(opts.Token),
+		logger:      opts.Logger,
+		now:         opts.Now,
+		leader:      opts.Leader,
+		clusterInfo: opts.Cluster,
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -68,6 +76,11 @@ func New(opts Options) (*Server, error) {
 	}
 	if s.now == nil {
 		s.now = time.Now
+	}
+	if opts.HTTPClient != nil {
+		s.httpClient = opts.HTTPClient
+	} else {
+		s.httpClient = &http.Client{Timeout: 60 * time.Second}
 	}
 	s.degraded.Store("")
 
@@ -80,12 +93,16 @@ func New(opts Options) (*Server, error) {
 		r.Use(noStore)
 		r.Use(s.authenticate)
 		r.Use(s.requireKey)
-		r.Put("/projects/{project}/fields/{field}", s.putField)
-		r.Get("/projects/{project}/fields/{field}", s.getField)
-		r.Delete("/projects/{project}/fields/{field}", s.deleteField)
-		r.Get("/projects", s.listProjects)
-		r.Get("/projects/{project}", s.getProject)
-		r.Post("/resolve", s.resolve)
+		r.Get("/cluster", s.cluster)
+		r.Group(func(r chi.Router) {
+			r.Use(s.forward)
+			r.Put("/projects/{project}/fields/{field}", s.putField)
+			r.Get("/projects/{project}/fields/{field}", s.getField)
+			r.Delete("/projects/{project}/fields/{field}", s.deleteField)
+			r.Get("/projects", s.listProjects)
+			r.Get("/projects/{project}", s.getProject)
+			r.Post("/resolve", s.resolve)
+		})
 	})
 	s.handler = r
 	return s, nil

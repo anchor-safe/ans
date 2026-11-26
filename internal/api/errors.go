@@ -15,6 +15,7 @@ const (
 	codeKeyMismatch     = "key_mismatch"
 	codeCorrupt         = "corrupt"
 	codeInternal        = "internal"
+	codeNotReady        = "not_ready"
 )
 
 type errorEnvelope struct {
