@@ -1,0 +1,318 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	// ErrBusy is returned when a backup is already running.
+	ErrBusy = errors.New("backup already running")
+	// ErrDisabled is returned when backups are not configured.
+	ErrDisabled = errors.New("backup is disabled")
+)
+
+// SnapshotSource produces a consistent document and its applied index (0 for
+// a single-node bbolt store).
+type SnapshotSource interface {
+	Snapshot(ctx context.Context) (Document, uint64, error)
+}
+
+// SnapshotSourceFunc adapts a function to SnapshotSource.
+type SnapshotSourceFunc func(context.Context) (Document, uint64, error)
+
+func (f SnapshotSourceFunc) Snapshot(ctx context.Context) (Document, uint64, error) {
+	return f(ctx)
+}
+
+// RunStatus is the outcome of one backup attempt.
+type RunStatus struct {
+	StartedAt   time.Time `json:"started_at"`
+	FinishedAt  time.Time `json:"finished_at"`
+	OK          bool      `json:"ok"`
+	Error       string    `json:"error,omitempty"`
+	ObjectKey   string    `json:"object_key,omitempty"`
+	ManifestKey string    `json:"manifest_key,omitempty"`
+	Size        int64     `json:"size,omitempty"`
+	SHA256      string    `json:"sha256,omitempty"`
+}
+
+// Status is the current service state exposed by the admin API.
+type Status struct {
+	Enabled  bool       `json:"enabled"`
+	Bucket   string     `json:"bucket,omitempty"`
+	Prefix   string     `json:"prefix,omitempty"`
+	Schedule string     `json:"schedule,omitempty"`
+	Running  bool       `json:"running"`
+	Last     *RunStatus `json:"last,omitempty"`
+	NextRun  *time.Time `json:"next_run,omitempty"`
+}
+
+// ServiceOptions configures the backup service.
+type ServiceOptions struct {
+	Enabled    bool
+	Source     SnapshotSource
+	Objects    ObjectStore
+	Bucket     string
+	Prefix     string
+	KeyFile    string
+	AppVersion string
+	SSE        string
+	Schedule   string
+	Timeout    time.Duration
+	TempDir    string
+	Now        func() time.Time
+	NewRunID   func() string
+	Logger     *slog.Logger
+}
+
+// Service coordinates snapshot, archive and upload runs.
+type Service struct {
+	opts ServiceOptions
+	now  func() time.Time
+	id   func() string
+
+	mu        sync.Mutex
+	running   bool
+	runCancel context.CancelFunc
+	last      *RunStatus
+	next      *time.Time
+}
+
+// NewService returns a backup service. Disabled services expose status but
+// refuse Run/List.
+func NewService(opts ServiceOptions) *Service {
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	id := opts.NewRunID
+	if id == nil {
+		id = randomID
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	opts.Logger = logger
+	return &Service{opts: opts, now: now, id: id}
+}
+
+// Status returns a copy safe for the API to serialize.
+func (s *Service) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	status := Status{
+		Enabled:  s.opts.Enabled,
+		Bucket:   s.opts.Bucket,
+		Prefix:   s.opts.Prefix,
+		Schedule: s.opts.Schedule,
+		Running:  s.running,
+	}
+	if s.last != nil {
+		copy := *s.last
+		status.Last = &copy
+	}
+	if s.next != nil {
+		copy := *s.next
+		status.NextRun = &copy
+	}
+	return status
+}
+
+// SetNextRun records the scheduler's next planned run.
+func (s *Service) SetNextRun(next time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next = &next
+}
+
+// List returns objects under the configured prefix.
+func (s *Service) List(ctx context.Context) ([]Object, error) {
+	if !s.opts.Enabled || s.opts.Objects == nil {
+		return nil, ErrDisabled
+	}
+	return s.opts.Objects.List(ctx, s.opts.Prefix)
+}
+
+// Run takes one snapshot and uploads it with a manifest. It refuses concurrent
+// runs and leaves the previous status intact when the service is busy.
+func (s *Service) Run(ctx context.Context) (*RunStatus, error) {
+	if err := s.reserve(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+	return s.run(ctx)
+}
+
+// Start reserves a run and executes it asynchronously. The API uses it to
+// return 202 without holding the request open.
+func (s *Service) Start(ctx context.Context) error {
+	if err := s.reserve(); err != nil {
+		return err
+	}
+	go func() {
+		ctx, cancel := s.withTimeout(ctx)
+		s.mu.Lock()
+		s.runCancel = cancel
+		s.mu.Unlock()
+		defer func() {
+			cancel()
+			s.mu.Lock()
+			s.runCancel = nil
+			s.mu.Unlock()
+		}()
+		_, _ = s.run(ctx)
+	}()
+	return nil
+}
+
+// Cancel stops the current asynchronous run, if any. The HTTP-triggered path
+// is detached from the request context, so leadership loss can use this.
+func (s *Service) Cancel() {
+	s.mu.Lock()
+	cancel := s.runCancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// Running reports whether a run is active.
+func (s *Service) Running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
+}
+
+func (s *Service) reserve() error {
+	if !s.opts.Enabled || s.opts.Source == nil || s.opts.Objects == nil {
+		return ErrDisabled
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		return ErrBusy
+	}
+	s.running = true
+	return nil
+}
+
+func (s *Service) withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if s.opts.Timeout > 0 {
+		return context.WithTimeout(ctx, s.opts.Timeout)
+	}
+	return context.WithCancel(ctx)
+}
+
+func (s *Service) run(ctx context.Context) (*RunStatus, error) {
+	started := s.now().UTC()
+	status := &RunStatus{StartedAt: started}
+	finish := func(err error) (*RunStatus, error) {
+		status.FinishedAt = s.now().UTC()
+		status.OK = err == nil
+		if err != nil {
+			status.Error = err.Error()
+			s.opts.Logger.Error("backup failed", "error", err)
+		} else {
+			s.opts.Logger.Info("backup complete", "object", status.ObjectKey, "size", status.Size)
+		}
+		s.mu.Lock()
+		s.running = false
+		s.last = status
+		s.mu.Unlock()
+		return status, err
+	}
+
+	doc, appliedIndex, err := s.opts.Source.Snapshot(ctx)
+	if err != nil {
+		return finish(fmt.Errorf("snapshot: %w", err))
+	}
+	if err := doc.Validate(); err != nil {
+		return finish(err)
+	}
+	keyFingerprint, err := KeyFingerprint(s.opts.KeyFile)
+	if err != nil {
+		return finish(err)
+	}
+	archive, err := WriteDocument(s.opts.TempDir, doc)
+	if err != nil {
+		return finish(err)
+	}
+	defer archive.Remove()
+
+	clusterID := doc.Meta.ClusterID
+	if clusterID == "" {
+		clusterID = doc.Meta.StoreID
+	}
+	base := strings.Join([]string{
+		strings.Trim(s.opts.Prefix, "/"),
+		clusterID,
+		started.Format("2006"),
+		started.Format("01"),
+		started.Format("02"),
+		started.Format("20060102T150405Z") + "-" + s.id(),
+	}, "/")
+	objectKey := base + ".snapshot.json.gz"
+	manifestKey := base + ".manifest.json"
+	manifest := Manifest{
+		FormatVersion: FormatVersion,
+		SchemaVersion: doc.Schema,
+		AppVersion:    s.opts.AppVersion,
+		CreatedAt:     started,
+		ClusterID:     doc.Meta.ClusterID,
+		StoreID:       doc.Meta.StoreID,
+		ObjectKey:     objectKey,
+		Size:          archive.Size,
+		SHA256:        archive.SHA256,
+		Compression:   Compression,
+		SSE:           s.opts.SSE,
+		KeySHA256:     keyFingerprint,
+		AppliedIndex:  appliedIndex,
+	}
+	if err := manifest.Validate(); err != nil {
+		return finish(err)
+	}
+
+	file, err := os.Open(archive.Path)
+	if err != nil {
+		return finish(fmt.Errorf("open archive: %w", err))
+	}
+	uploadErr := s.opts.Objects.Put(ctx, objectKey, file, archive.Size, "application/gzip")
+	_ = file.Close()
+	if uploadErr != nil {
+		return finish(uploadErr)
+	}
+	manifestRaw, err := json.Marshal(manifest)
+	if err != nil {
+		return finish(fmt.Errorf("encode manifest: %w", err))
+	}
+	if err := s.opts.Objects.Put(ctx, manifestKey, bytes.NewReader(manifestRaw), int64(len(manifestRaw)), "application/json"); err != nil {
+		return finish(err)
+	}
+
+	status.ObjectKey = objectKey
+	status.ManifestKey = manifestKey
+	status.Size = archive.Size
+	status.SHA256 = archive.SHA256
+	return finish(nil)
+}
+
+func randomID() string {
+	raw := make([]byte, 6)
+	if _, err := rand.Read(raw); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(raw)
+}

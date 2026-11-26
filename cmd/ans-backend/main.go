@@ -15,17 +15,21 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
 
 	hraft "github.com/hashicorp/raft"
+	"github.com/spf13/pflag"
 
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
+	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/config"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/restore"
 	"github.com/anchor-safe/ans/internal/store"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
 	raftstore "github.com/anchor-safe/ans/internal/store/raft"
@@ -33,10 +37,60 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		if err := runRestore(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "ans-backend restore:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ans-backend:", err)
 		os.Exit(1)
 	}
+}
+
+func runRestore(args []string) error {
+	fs := pflag.NewFlagSet("ans-backend restore", pflag.ContinueOnError)
+	from := fs.String("from", "", "snapshot path or s3://bucket/key")
+	manifest := fs.String("manifest", "", "manifest path (optional for standard object names)")
+	dataDir := fs.String("data-dir", "", "fresh data directory")
+	keyFile := fs.String("key-file", "", "keyset file used to fingerprint the backup")
+	raftMode := fs.Bool("raft", false, "write a Raft FSM store.db for a fresh single-node bootstrap")
+	endpoint := fs.String("s3-endpoint", "", "S3-compatible endpoint as host[:port]")
+	region := fs.String("s3-region", "us-east-1", "S3 region")
+	secure := fs.Bool("s3-secure", true, "use TLS for the S3 endpoint")
+	pathStyle := fs.Bool("s3-path-style", true, "use path-style S3 addressing")
+	caFile := fs.String("s3-ca-file", "", "custom CA bundle for the S3 endpoint")
+	insecureSkipVerify := fs.Bool("s3-insecure-skip-verify", false, "skip S3 TLS certificate verification (unsafe)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *from == "" || *dataDir == "" || *keyFile == "" {
+		return errors.New("--from, --data-dir and --key-file are required")
+	}
+	result, err := restore.Run(context.Background(), restore.Options{
+		From:     *from,
+		Manifest: *manifest,
+		DataDir:  *dataDir,
+		KeyFile:  *keyFile,
+		Raft:     *raftMode,
+		S3: backup.S3Options{
+			Endpoint:           *endpoint,
+			Region:             *region,
+			AccessKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_ACCESS_KEY")),
+			SecretKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_SECRET_KEY")),
+			Secure:             *secure,
+			PathStyle:          *pathStyle,
+			CAFile:             *caFile,
+			InsecureSkipVerify: *insecureSkipVerify,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("restored store %s cluster %s (%d bytes, raft=%t)\n", result.StoreID, result.ClusterID, result.Size, result.Raft)
+	return nil
 }
 
 func run() error {
@@ -76,10 +130,12 @@ func run() error {
 	}
 
 	var (
-		backendStore  store.Store
-		identityStore authz.Store
-		leader        api.LeaderResolver
-		cluster       api.ClusterInfo
+		backendStore   store.Store
+		identityStore  authz.Store
+		leader         api.LeaderResolver
+		cluster        api.ClusterInfo
+		snapshotSource backup.SnapshotSource
+		leaderCheck    = func() bool { return true }
 	)
 
 	if cfg.RaftEnabled {
@@ -92,6 +148,11 @@ func run() error {
 		identityStore = replicated
 		leader = leaderAdapter{node: node, apiPort: listenPort(cfg.Listen)}
 		cluster = clusterAdapter{node: node}
+		leaderCheck = node.IsLeader
+		snapshotSource = backup.SnapshotSourceFunc(func(context.Context) (backup.Document, uint64, error) {
+			doc, err := node.FSM().ExportDocument()
+			return doc, node.AppliedIndex(), err
+		})
 	} else {
 		local, err := bbolt.Open(cfg.DataDir)
 		if err != nil {
@@ -99,8 +160,55 @@ func run() error {
 		}
 		backendStore = local
 		identityStore = local
+		snapshotSource = backup.SnapshotSourceFunc(func(ctx context.Context) (backup.Document, uint64, error) {
+			doc, err := local.ExportDocument(ctx)
+			return doc, 0, err
+		})
 	}
 	defer backendStore.Close()
+
+	var objects backup.ObjectStore
+	if cfg.Backup.Enabled {
+		objects, err = backup.NewS3(backup.S3Options{
+			Endpoint:           cfg.Backup.Endpoint,
+			Bucket:             cfg.Backup.Bucket,
+			Region:             cfg.Backup.Region,
+			AccessKey:          cfg.Backup.AccessKey,
+			SecretKey:          cfg.Backup.SecretKey,
+			Secure:             cfg.Backup.Secure,
+			PathStyle:          cfg.Backup.PathStyle,
+			CAFile:             cfg.Backup.CAFile,
+			InsecureSkipVerify: cfg.Backup.InsecureSkipVerify,
+			SSE:                cfg.Backup.SSE,
+			KMSKey:             cfg.Backup.KMSKey,
+			Timeout:            cfg.Backup.Timeout,
+		})
+		if err != nil {
+			return fmt.Errorf("configure backups: %w", err)
+		}
+	}
+	backupService := backup.NewService(backup.ServiceOptions{
+		Enabled:    cfg.Backup.Enabled,
+		Source:     snapshotSource,
+		Objects:    objects,
+		Bucket:     cfg.Backup.Bucket,
+		Prefix:     cfg.Backup.Prefix,
+		KeyFile:    cfg.KeyFile,
+		AppVersion: appVersion(),
+		SSE:        cfg.Backup.SSE,
+		Schedule:   cfg.Backup.Schedule,
+		Timeout:    cfg.Backup.Timeout,
+		TempDir:    cfg.DataDir,
+		Logger:     logger,
+	})
+	if cfg.Backup.Enabled {
+		scheduler, err := backup.NewScheduler(backupService, leaderCheck, cfg.Backup.Schedule, logger)
+		if err != nil {
+			return fmt.Errorf("backup schedule: %w", err)
+		}
+		scheduler.Start()
+		defer scheduler.Stop()
+	}
 
 	uiHandler, uiErr := ui.New()
 	if uiErr != nil {
@@ -117,6 +225,7 @@ func run() error {
 		Leader:     leader,
 		Cluster:    cluster,
 		UI:         uiHandler,
+		Backup:     backupService,
 	})
 	if err != nil {
 		return err
@@ -149,6 +258,13 @@ func run() error {
 		}
 		return err
 	}
+}
+
+func appVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }
 
 func startRaft(cfg config.Config, logger *slog.Logger) (*raftstore.Node, error) {

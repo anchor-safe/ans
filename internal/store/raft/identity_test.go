@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/anchor-safe/ans/internal/authz"
+	"github.com/anchor-safe/ans/internal/backup"
 )
 
 func identity(id, name, hash string, bindings map[string]authz.Role) authz.Identity {
@@ -92,11 +93,11 @@ func TestSnapshotCarriesIdentities(t *testing.T) {
 	if err := snapshot.Persist(sink); err != nil {
 		t.Fatalf("Persist: %v", err)
 	}
-	var doc snapshotDoc
+	var doc backup.Document
 	if err := json.Unmarshal(sink.Bytes(), &doc); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if doc.Schema != snapshotSchema || len(doc.Identities) != 1 {
+	if doc.Schema != backup.Schema || len(doc.Identities) != 1 {
 		t.Fatalf("snapshot doc = %+v", doc)
 	}
 
@@ -114,7 +115,7 @@ func TestSnapshotCarriesIdentities(t *testing.T) {
 }
 
 func TestRestoreRejectsSchemaOne(t *testing.T) {
-	doc := snapshotDoc{Schema: 1, Meta: Meta{StoreID: "s", ClusterID: "c", SchemaVersion: 1}, Projects: nil}
+	doc := backup.Document{Schema: 1, Meta: backup.Meta{StoreID: "s", ClusterID: "c", SchemaVersion: 1}, Projects: nil}
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

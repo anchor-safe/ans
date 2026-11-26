@@ -23,7 +23,6 @@ const (
 	secretsBucket  = "secrets"
 	identityKey    = "identity"
 	schemaVersion  = 1
-	snapshotSchema = 3
 
 	opInitMeta       = "init_meta"
 	opPutProject     = "put_project"

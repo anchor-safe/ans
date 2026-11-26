@@ -31,6 +31,7 @@ type Options struct {
 	Cluster    ClusterInfo
 	HTTPClient *http.Client
 	UI         http.Handler
+	Backup     BackupService
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -49,6 +50,7 @@ type Server struct {
 	leader      LeaderResolver
 	clusterInfo ClusterInfo
 	httpClient  *http.Client
+	backup      BackupService
 
 	handler http.Handler
 }
@@ -71,6 +73,7 @@ func New(opts Options) (*Server, error) {
 		now:         opts.Now,
 		leader:      opts.Leader,
 		clusterInfo: opts.Cluster,
+		backup:      opts.Backup,
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -117,6 +120,9 @@ func New(opts Options) (*Server, error) {
 			r.Post("/identities", s.createIdentity)
 			r.Put("/identities/{id}", s.updateIdentity)
 			r.Delete("/identities/{id}", s.deleteIdentity)
+			r.Get("/backups/status", s.backupStatus)
+			r.Get("/backups", s.backupList)
+			r.Post("/backups/run", s.backupRun)
 		})
 	})
 	if opts.UI != nil {

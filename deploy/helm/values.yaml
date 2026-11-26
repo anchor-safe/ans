@@ -15,6 +15,28 @@ persistence:
   dataSize: 1Gi
   storageClass: ""
 
+# S3-compatible encrypted snapshots. Credentials come from an existing Secret
+# with keys access-key and secret-key; they are never rendered from values.
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  timeout: 15m
+  s3:
+    endpoint: ""
+    bucket: ""
+    region: us-east-1
+    prefix: ans-backups
+    pathStyle: true
+    secure: true
+    # Unsafe escape hatch for internal certificates that fail validation.
+    # Prefer caSecret; never enable this without an explicit decision.
+    insecureSkipVerify: false
+    sse: AES256
+    kmsKey: ""
+    existingSecret: ""
+    caSecret: ""
+    caKey: "ca.crt"
+
 raft:
   enabled: true
   replicas: 3

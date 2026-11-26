@@ -21,6 +21,20 @@ services:
       - --raft-advertise=127.0.0.1:8300
     environment:
       ANS_TOKEN: "dev-token-0123456789"
+      # Test-only defaults. Enable with ANS_BACKUP_ENABLED=true and the
+      # `backup` profile; production uses Helm values and a Secret.
+      ANS_BACKUP_ENABLED: "${ANS_BACKUP_ENABLED:-false}"
+      ANS_BACKUP_S3_ENDPOINT: "minio:9000"
+      ANS_BACKUP_S3_BUCKET: "ans-backups"
+      ANS_BACKUP_S3_REGION: "us-east-1"
+      ANS_BACKUP_S3_PREFIX: "dev"
+      ANS_BACKUP_S3_PATH_STYLE: "true"
+      ANS_BACKUP_S3_SECURE: "false"
+      ANS_BACKUP_S3_SSE: "${ANS_BACKUP_S3_SSE:-none}"
+      ANS_BACKUP_S3_ACCESS_KEY: "ansbackup"
+      ANS_BACKUP_S3_SECRET_KEY: "ansbackup-secret"
+      ANS_BACKUP_SCHEDULE: "${ANS_BACKUP_SCHEDULE:-0 2 * * *}"
+      ANS_BACKUP_TIMEOUT: "5m"
     ports:
       - "8080:8080"
       - "8300:8300"
@@ -33,3 +47,35 @@ services:
       timeout: 2s
       retries: 10
     restart: unless-stopped
+
+  minio:
+    image: pgsty/minio:latest
+    profiles: ["backup"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "ansbackup"
+      MINIO_ROOT_PASSWORD: "ansbackup-secret"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    restart: unless-stopped
+
+  minio-init:
+    image: pgsty/mc:latest
+    profiles: ["backup"]
+    depends_on:
+      - minio
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 1; done
+        mc mb --ignore-existing local/ans-backups
+    environment:
+      MINIO_ROOT_USER: "ansbackup"
+      MINIO_ROOT_PASSWORD: "ansbackup-secret"
+    restart: "no"
+
+volumes:
+  minio-data:

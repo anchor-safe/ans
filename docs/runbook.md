@@ -38,6 +38,51 @@ Notes:
 - Never commit the key. `devkeys/` is git-ignored; keep it that way.
 - Storing the data backup and the key backup in the same bucket makes both encryption and backup pointless.
 
+### S3-compatible automated backups
+
+The backend can write consistent logical snapshots to an S3-compatible endpoint without stopping writes. Configure it through flags, YAML or environment; credentials are environment/Secret only:
+
+```bash
+ANS_BACKUP_ENABLED=true
+ANS_BACKUP_S3_ENDPOINT=minio.example:9000
+ANS_BACKUP_S3_BUCKET=ans-backups
+ANS_BACKUP_S3_REGION=us-east-1
+ANS_BACKUP_S3_PREFIX=ans-backups
+ANS_BACKUP_S3_PATH_STYLE=true
+ANS_BACKUP_S3_SECURE=true
+ANS_BACKUP_S3_SSE=AES256
+ANS_BACKUP_S3_CA_FILE=/etc/ans/s3-ca/ca.crt
+ANS_BACKUP_S3_INSECURE_SKIP_VERIFY=false
+ANS_BACKUP_S3_ACCESS_KEY=...
+ANS_BACKUP_S3_SECRET_KEY=...
+ANS_BACKUP_SCHEDULE="0 2 * * *"
+ANS_BACKUP_TIMEOUT=15m
+```
+
+Prefer `ANS_BACKUP_S3_CA_FILE` for an internal CA. If the internal certificate still fails library validation, `ANS_BACKUP_S3_INSECURE_SKIP_VERIFY=true` is an explicit escape hatch: it disables certificate and hostname verification, removes MITM protection, and is visible in the redacted startup config. Never enable it for a public endpoint.
+
+- The Raft leader runs the schedule; followers forward a manual run. Admins can press **Run now** on `/backups`.
+- The object and `.manifest.json` contain only encrypted records, identities, metadata and a SHA-256; **the keyset is never uploaded**. The manifest carries a key fingerprint so restore can reject the wrong key.
+- Grant `PutObject`, `GetObject` and `ListBucket` on the prefix. Do not grant `DeleteObject`; use bucket lifecycle for retention.
+- SSE-S3 `AES256` is the default; `aws:kms` uses the configured KMS key. `none` is for local MinIO only.
+- The local compose profile `backup` runs `pgsty/minio` and initializes `ans-backups`; test credentials live only in that file.
+
+Restore is offline and refuses a bad checksum, schema or key:
+
+```bash
+ANS_BACKUP_S3_ACCESS_KEY=... ANS_BACKUP_S3_SECRET_KEY=... \
+ans-backend restore \
+  --from s3://ans-backups/ans-backups/<cluster>/<date>/<object>.snapshot.json.gz \
+  --data-dir /srv/restore/data \
+  --key-file /srv/restore/master.key \
+  --s3-endpoint minio.example:9000 \
+  --s3-secure
+```
+
+- Without `--raft`, the command writes a single-node bbolt `store.db`.
+- With `--raft`, it writes an FSM `store.db`; start a fresh single-node with `--raft-single` and rebuild peers through the documented PVC/re-bootstrap procedure. This version does not automate three-node membership restore.
+- After restoring, start the backend, check `/readyz`, read one value, and run the drill again before replacing production.
+
 ## Restore drill (required)
 
 Run this before every upgrade and at least quarterly. The automated version is `go test -race ./test/restore`.

@@ -9,39 +9,44 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/anchor-safe/ans/internal/authz"
+	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
 )
 
-type snapshotDoc struct {
-	Schema     int                       `json:"schema"`
-	Meta       Meta                      `json:"meta"`
-	Projects   map[string]model.Record   `json:"projects"`
-	Secrets    map[string]model.Record   `json:"secrets,omitempty"`
-	Identities map[string]authz.Identity `json:"identities,omitempty"`
-}
-
 type fsmSnapshot struct {
-	doc snapshotDoc
+	doc backup.Document
 }
 
 // Snapshot implements raft.FSM.
 func (f *FSM) Snapshot() (hraft.FSMSnapshot, error) {
-	doc, err := f.export()
+	doc, err := f.ExportDocument()
 	if err != nil {
 		return nil, err
 	}
 	return &fsmSnapshot{doc: doc}, nil
 }
 
-func (f *FSM) export() (snapshotDoc, error) {
-	doc := snapshotDoc{Schema: snapshotSchema, Projects: map[string]model.Record{}, Secrets: map[string]model.Record{}, Identities: map[string]authz.Identity{}}
+// ExportDocument returns the consistent logical document used by both Raft
+// snapshots and S3 backups.
+func (f *FSM) ExportDocument() (backup.Document, error) {
+	return f.export()
+}
+
+func (f *FSM) export() (backup.Document, error) {
+	doc := backup.Document{
+		Schema:     backup.Schema,
+		Projects:   map[string]model.Record{},
+		Secrets:    map[string]model.Record{},
+		Identities: map[string]authz.Identity{},
+	}
 	err := f.db.View(func(tx *bolt.Tx) error {
-		rawMeta := tx.Bucket([]byte(metaBucket)).Get([]byte(identityKey))
-		if rawMeta != nil {
-			if err := json.Unmarshal(rawMeta, &doc.Meta); err != nil {
+		var meta Meta
+		if rawMeta := tx.Bucket([]byte(metaBucket)).Get([]byte(identityKey)); rawMeta != nil {
+			if err := json.Unmarshal(rawMeta, &meta); err != nil {
 				return err
 			}
 		}
+		doc.Meta = backup.Meta{StoreID: meta.StoreID, ClusterID: meta.ClusterID, SchemaVersion: backup.Schema}
 		if err := tx.Bucket([]byte(projectsBucket)).ForEach(func(k, v []byte) error {
 			var record model.Record
 			if err := json.Unmarshal(v, &record); err != nil {
@@ -76,7 +81,7 @@ func (f *FSM) export() (snapshotDoc, error) {
 		})
 	})
 	if err != nil {
-		return snapshotDoc{}, fmt.Errorf("export snapshot: %w", err)
+		return backup.Document{}, fmt.Errorf("export snapshot: %w", err)
 	}
 	return doc, nil
 }
@@ -96,12 +101,12 @@ func (s *fsmSnapshot) Release() {}
 // Restore implements raft.FSM.
 func (f *FSM) Restore(rc io.ReadCloser) error {
 	defer rc.Close()
-	var doc snapshotDoc
+	var doc backup.Document
 	if err := json.NewDecoder(rc).Decode(&doc); err != nil {
 		return fmt.Errorf("decode snapshot: %w", err)
 	}
-	if doc.Schema != snapshotSchema {
-		return fmt.Errorf("unsupported snapshot schema %d; want %d", doc.Schema, snapshotSchema)
+	if doc.Schema != backup.Schema {
+		return fmt.Errorf("unsupported snapshot schema %d; want %d", doc.Schema, backup.Schema)
 	}
 	return f.db.Update(func(tx *bolt.Tx) error {
 		meta := tx.Bucket([]byte(metaBucket))
@@ -116,7 +121,7 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 				return err
 			}
 		}
-		rawMeta, err := json.Marshal(doc.Meta)
+		rawMeta, err := json.Marshal(Meta{StoreID: doc.Meta.StoreID, ClusterID: doc.Meta.ClusterID, SchemaVersion: schemaVersion})
 		if err != nil {
 			return err
 		}
@@ -146,16 +151,6 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 			if err := secrets.Put([]byte(key), raw); err != nil {
 				return err
 			}
-		}
-		if err := tx.Bucket([]byte(secretsBucket)).ForEach(func(k, v []byte) error {
-			var record model.Record
-			if err := json.Unmarshal(v, &record); err != nil {
-				return err
-			}
-			doc.Secrets[string(k)] = record
-			return nil
-		}); err != nil {
-			return err
 		}
 		identities := tx.Bucket([]byte(identitiesBucket))
 		hashes := tx.Bucket([]byte(identityHashesBucket))

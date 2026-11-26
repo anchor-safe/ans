@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func load(t *testing.T, args map[string]string) (Config, error) {
@@ -165,6 +166,128 @@ func TestRaftValidation(t *testing.T) {
 	cfg.RaftTLSCA = "/ca"
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("complete TLS rejected: %v", err)
+	}
+}
+
+func TestBackupDefaults(t *testing.T) {
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Backup.Enabled || !cfg.Backup.PathStyle || !cfg.Backup.Secure {
+		t.Fatalf("backup defaults = %+v", cfg.Backup)
+	}
+	if cfg.Backup.Region != "us-east-1" || cfg.Backup.Prefix != "ans-backups" || cfg.Backup.SSE != "AES256" {
+		t.Fatalf("backup defaults = %+v", cfg.Backup)
+	}
+	if cfg.Backup.Schedule != "0 2 * * *" || cfg.Backup.Timeout != 15*time.Minute {
+		t.Fatalf("backup schedule = %+v", cfg.Backup)
+	}
+}
+
+func TestBackupEnvironment(t *testing.T) {
+	t.Setenv("ANS_BACKUP_ENABLED", "true")
+	t.Setenv("ANS_BACKUP_S3_ENDPOINT", "minio:9000")
+	t.Setenv("ANS_BACKUP_S3_BUCKET", "ans-backups")
+	t.Setenv("ANS_BACKUP_S3_PREFIX", "dev")
+	t.Setenv("ANS_BACKUP_S3_SECURE", "false")
+	t.Setenv("ANS_BACKUP_S3_PATH_STYLE", "true")
+	t.Setenv("ANS_BACKUP_S3_SSE", "none")
+	t.Setenv("ANS_BACKUP_S3_INSECURE_SKIP_VERIFY", "true")
+	t.Setenv("ANS_BACKUP_TIMEOUT", "5m")
+	t.Setenv("ANS_BACKUP_S3_ACCESS_KEY", "test-access")
+	t.Setenv("ANS_BACKUP_S3_SECRET_KEY", "test-secret")
+
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Backup.Enabled || cfg.Backup.Endpoint != "minio:9000" || cfg.Backup.Bucket != "ans-backups" {
+		t.Fatalf("backup = %+v", cfg.Backup)
+	}
+	if cfg.Backup.Secure || !cfg.Backup.PathStyle || cfg.Backup.SSE != "none" || cfg.Backup.Timeout != 5*time.Minute {
+		t.Fatalf("backup = %+v", cfg.Backup)
+	}
+	if !cfg.Backup.InsecureSkipVerify {
+		t.Fatalf("backup = %+v", cfg.Backup)
+	}
+	if cfg.Backup.AccessKey != "test-access" || cfg.Backup.SecretKey != "test-secret" {
+		t.Fatalf("backup credentials were not read from the environment")
+	}
+}
+
+func TestBackupValidation(t *testing.T) {
+	base := Config{
+		Listen:  ":8080",
+		DataDir: "/data",
+		KeyFile: "/keys/master.key",
+		Token:   "0123456789abcdef",
+		Backup: BackupConfig{
+			Enabled:   true,
+			Endpoint:  "minio:9000",
+			Bucket:    "ans-backups",
+			Prefix:    "ans-backups",
+			PathStyle: true,
+			SSE:       "AES256",
+			Schedule:  "0 2 * * *",
+			Timeout:   15 * time.Minute,
+			AccessKey: "access",
+			SecretKey: "secret",
+		},
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("valid backup config rejected: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		mutate func(*BackupConfig)
+	}{
+		{"endpoint", func(b *BackupConfig) { b.Endpoint = "" }},
+		{"scheme", func(b *BackupConfig) { b.Endpoint = "https://minio:9000" }},
+		{"bucket", func(b *BackupConfig) { b.Bucket = "" }},
+		{"credentials", func(b *BackupConfig) { b.SecretKey = "" }},
+		{"prefix", func(b *BackupConfig) { b.Prefix = "/ans/" }},
+		{"schedule", func(b *BackupConfig) { b.Schedule = "" }},
+		{"timeout", func(b *BackupConfig) { b.Timeout = 0 }},
+		{"sse", func(b *BackupConfig) { b.SSE = "zip" }},
+		{"kms", func(b *BackupConfig) { b.SSE = "aws:kms" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := base
+			cfg.Backup = base.Backup
+			tc.mutate(&cfg.Backup)
+			if err := cfg.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+
+	disabled := base
+	disabled.Backup = BackupConfig{}
+	if err := disabled.Validate(); err != nil {
+		t.Fatalf("disabled backup must not be validated: %v", err)
+	}
+}
+
+func TestBackupRedaction(t *testing.T) {
+	cfg := Config{Token: "0123456789abcdef", Backup: BackupConfig{AccessKey: "access", SecretKey: "secret", InsecureSkipVerify: true}}
+	summary := cfg.Redacted()
+	if summary["backup.access_key"] != "set" || summary["backup.secret_key"] != "set" {
+		t.Fatalf("backup credentials summary = %+v", summary)
+	}
+	if summary["backup.insecure_skip_verify"] != "true" {
+		t.Fatalf("insecure TLS summary = %+v", summary)
+	}
+	for key, value := range summary {
+		if value == "access" || value == "secret" {
+			t.Fatalf("redaction leaked %s", key)
+		}
+	}
+	empty := (Config{}).Redacted()
+	if empty["backup.access_key"] != "unset" || empty["backup.secret_key"] != "unset" {
+		t.Fatalf("empty backup summary = %+v", empty)
 	}
 }
 
