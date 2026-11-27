@@ -84,7 +84,10 @@ func (s *Server) listIdentities(w http.ResponseWriter, r *http.Request) {
 	for _, identity := range list {
 		views = append(views, viewOfIdentity(identity, now))
 	}
-	s.emit(r.Context(), audit.Event{Op: "identity_list", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_list", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"identities": views})
 }
 
@@ -141,7 +144,10 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "identity_create", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_create", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusCreated, struct {
 		identityView
 		Token string `json:"token"`
@@ -194,7 +200,10 @@ func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "identity_update", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_update", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, viewOfIdentity(existing, s.now()))
 }
 
@@ -256,7 +265,10 @@ func (s *Server) rotateIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "identity_rotate", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_rotate", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		identityView
 		Token string `json:"token"`
@@ -283,6 +295,9 @@ func (s *Server) deleteIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "identity_delete", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_delete", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

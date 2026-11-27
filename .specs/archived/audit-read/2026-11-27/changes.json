@@ -1,0 +1,453 @@
+{
+  "version": 1,
+  "slug": "audit-read",
+  "base_sha": "f5611a9e860b9c470a7163c505466d899bb09eb0",
+  "head_sha": "2501c943bfff3450bc6479f78ad4732919865ab7",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-27T11:14:36Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "2501c943bfff3450bc6479f78ad4732919865ab7",
+      "subject": "feat(audit-read): replicated audit log with admin read API and UI"
+    }
+  ],
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 45,
+      "deletions": 12,
+      "tasks": [
+        "T2.2",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 9,
+      "deletions": 4,
+      "tasks": [
+        "T5.1"
+      ],
+      "anchors": [
+        "ANS_AUDIT_MAX_EVENTS"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 6,
+      "deletions": 5,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/ui/audit.png",
+      "status": "A",
+      "binary": true,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit.go",
+      "status": "A",
+      "additions": 120,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit_emit_test.go",
+      "status": "A",
+      "additions": 163,
+      "tasks": [
+        "T2.3",
+        "T2.4",
+        "T2.5",
+        "T3.2"
+      ],
+      "anchors": [
+        "TestAuditFailClosedAllowAndDeny"
+      ]
+    },
+    {
+      "path": "internal/api/audit_test.go",
+      "status": "A",
+      "additions": 140,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ],
+      "anchors": [
+        "TestAuditReadFiltersAndCursor"
+      ]
+    },
+    {
+      "path": "internal/api/backups.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/cluster.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 3,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 62,
+      "deletions": 8,
+      "tasks": [
+        "T2.3",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 20,
+      "deletions": 5,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/keyescrow.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T2.5"
+      ]
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 19,
+      "deletions": 7,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 27,
+      "deletions": 14,
+      "tasks": [
+        "T2.3",
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 20,
+      "deletions": 8,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/audit/audit.go",
+      "status": "M",
+      "additions": 94,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/audit/audit_test.go",
+      "status": "M",
+      "additions": 64,
+      "deletions": 61,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/backup/document.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/backup/document_test.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 25,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 43,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestAuditDefaults"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/audit.go",
+      "status": "A",
+      "additions": 201,
+      "tasks": [
+        "T1.2",
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/audit_test.go",
+      "status": "A",
+      "additions": 65,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export.go",
+      "status": "M",
+      "additions": 40,
+      "deletions": 6,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/audit.go",
+      "status": "A",
+      "additions": 165,
+      "tasks": [
+        "T1.2",
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/audit_test.go",
+      "status": "A",
+      "additions": 110,
+      "tasks": [
+        "T1.2",
+        "T2.1"
+      ],
+      "anchors": [
+        "TestAuditAppendListPrune",
+        "TestRaftAuditStore"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 24,
+      "deletions": 6,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 49,
+      "deletions": 5,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestSnapshotRoundTrip"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 45,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 11,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/audit_test.go",
+      "status": "A",
+      "additions": 75,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestMemoryAudit"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 78,
+      "deletions": 15,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "test/audit/drill.sh",
+      "status": "A",
+      "additions": 111,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "test/audit/read_test.go",
+      "status": "A",
+      "additions": 148,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "TestAuditFailoverAndRestore"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 15,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 29,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/audit.test.ts",
+      "status": "A",
+      "additions": 34,
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "auditQuery"
+      ]
+    },
+    {
+      "path": "ui/src/audit.ts",
+      "status": "A",
+      "additions": 37,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 6,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Audit.tsx",
+      "status": "A",
+      "additions": 306,
+      "tasks": [
+        "T4.1"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/audit-read/contracts/api.md",
+    ".specs/active/audit-read/data-model.md",
+    ".specs/active/audit-read/plan.md",
+    ".specs/active/audit-read/spec.md",
+    ".specs/active/audit-read/tasks.md",
+    ".specs/active/audit-read/trace-meta.json",
+    ".specs/active/audit-read/verify.md"
+  ]
+}

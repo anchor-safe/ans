@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	hraft "github.com/hashicorp/raft"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -185,4 +187,47 @@ func (s *Store) DeleteIdentity(_ context.Context, id string) error {
 	}
 }
 
+// AppendAudit assigns IDs and appends value-free events through Raft.
+func (s *Store) AppendAudit(_ context.Context, events []audit.Event, retention audit.Retention) error {
+	if len(events) == 0 {
+		return nil
+	}
+	result, err := s.node.ApplyCommand(command{Op: opAppendAudit, Audit: events, AuditMax: retention.MaxEvents})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	if result.Code != "" {
+		return fmt.Errorf("fsm rejected audit append: %s", result.Message)
+	}
+	return nil
+}
+
+// ListAudit returns a leader-consistent page of audit records.
+func (s *Store) ListAudit(ctx context.Context, opts audit.ListOptions) (audit.ListResult, error) {
+	if err := s.node.VerifyLeader(); err != nil {
+		return audit.ListResult{}, mapLeadershipError(err)
+	}
+	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
+		return audit.ListResult{}, fmt.Errorf("%w: %v", store.ErrUnavailable, err)
+	}
+	return s.node.FSM().ListAudit(opts)
+}
+
+// PruneAudit removes events older than the configured age through Raft.
+func (s *Store) PruneAudit(_ context.Context, retention audit.Retention) error {
+	if retention.MaxAge <= 0 {
+		return nil
+	}
+	before := time.Now().Add(-retention.MaxAge).UTC().Format(time.RFC3339Nano)
+	result, err := s.node.ApplyCommand(command{Op: opPruneAudit, AuditBefore: before})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	if result.Code != "" {
+		return fmt.Errorf("fsm rejected audit prune: %s", result.Message)
+	}
+	return nil
+}
+
 var _ authz.Store = (*Store)(nil)
+var _ store.AuditStore = (*Store)(nil)

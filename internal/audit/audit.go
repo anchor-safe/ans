@@ -29,6 +29,100 @@ type Event struct {
 	DurationMS       int64    `json:"duration_ms"`
 }
 
+// Record is one stored audit event with its replicated sequence number.
+type Record struct {
+	ID uint64 `json:"id"`
+	Event
+}
+
+// Retention bounds the replicated audit log.
+type Retention struct {
+	MaxEvents int
+	MaxAge    time.Duration
+}
+
+// ListOptions filters and pages the audit log. BeforeID is exclusive.
+type ListOptions struct {
+	BeforeID  uint64
+	Limit     int
+	Op        string
+	Decision  string
+	Caller    string
+	CallerID  string
+	Project   string
+	Secret    string
+	RequestID string
+	From      time.Time
+	To        time.Time
+}
+
+// ListResult is one page of newest-first audit records. NextBeforeID is zero
+// when there are no older matching records.
+type ListResult struct {
+	Records      []Record
+	NextBeforeID uint64
+}
+
+const (
+	// DefaultListLimit is the API page size when none is requested.
+	DefaultListLimit = 100
+	// MaxListLimit caps one audit page.
+	MaxListLimit = 500
+)
+
+// Normalize applies the default and maximum page size.
+func (o ListOptions) Normalize() ListOptions {
+	if o.Limit <= 0 {
+		o.Limit = DefaultListLimit
+	}
+	if o.Limit > MaxListLimit {
+		o.Limit = MaxListLimit
+	}
+	return o
+}
+
+// Match reports whether r satisfies every non-empty filter.
+func (o ListOptions) Match(r Record) bool {
+	if o.BeforeID > 0 && r.ID >= o.BeforeID {
+		return false
+	}
+	if o.Op != "" && r.Op != o.Op {
+		return false
+	}
+	if o.Decision != "" && r.Decision != o.Decision {
+		return false
+	}
+	if o.Caller != "" && r.Caller != o.Caller {
+		return false
+	}
+	if o.CallerID != "" && r.CallerID != o.CallerID {
+		return false
+	}
+	if o.Project != "" && r.Project != o.Project {
+		return false
+	}
+	if o.Secret != "" && r.Secret != o.Secret {
+		return false
+	}
+	if o.RequestID != "" && r.RequestID != o.RequestID {
+		return false
+	}
+	if o.From.IsZero() && o.To.IsZero() {
+		return true
+	}
+	ts, err := time.Parse(time.RFC3339Nano, r.Time)
+	if err != nil {
+		return false
+	}
+	if !o.From.IsZero() && ts.Before(o.From) {
+		return false
+	}
+	if !o.To.IsZero() && ts.After(o.To) {
+		return false
+	}
+	return true
+}
+
 // Logger serializes events as newline-delimited JSON.
 type Logger struct {
 	mu  sync.Mutex

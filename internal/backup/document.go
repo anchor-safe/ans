@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 )
@@ -30,6 +31,7 @@ type Document struct {
 	Projects   map[string]model.Record   `json:"projects"`
 	Secrets    map[string]model.Record   `json:"secrets,omitempty"`
 	Identities map[string]authz.Identity `json:"identities,omitempty"`
+	Audit      []audit.Record            `json:"audit,omitempty"`
 }
 
 // Validate checks the envelope and identity references without decrypting any
@@ -64,6 +66,17 @@ func (d Document) Validate() error {
 		}
 		if strings.TrimSpace(identity.TokenHash) == "" {
 			return fmt.Errorf("backup: identity %q has no token hash", id)
+		}
+	}
+	for i, record := range d.Audit {
+		if record.ID == 0 {
+			return errors.New("backup: audit id must be positive")
+		}
+		if i > 0 && record.ID <= d.Audit[i-1].ID {
+			return errors.New("backup: audit ids must be strictly increasing")
+		}
+		if record.Time == "" || record.Op == "" || record.Decision == "" {
+			return fmt.Errorf("backup: audit record %d is incomplete", record.ID)
 		}
 	}
 	return nil

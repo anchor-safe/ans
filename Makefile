@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build build-embedded test test-race lint vet verify dev dev-raft3 raft3-down raft3-smoke helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz test-scopes e2e-raft clean
+.PHONY: build build-embedded test test-race lint vet verify dev dev-raft3 raft3-down raft3-smoke audit-drill helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz test-scopes e2e-raft clean
 
 build:
 	$(GO) build ./...
@@ -68,6 +68,9 @@ raft3-down:
 raft3-smoke:
 	mkdir -p data/raft3/node0 data/raft3/node1 data/raft3/node2 devkeys
 	deploy/compose/raft3-smoke.sh
+
+audit-drill:
+	test/audit/drill.sh
 
 clean:
 	rm -rf bin data devkeys

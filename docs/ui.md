@@ -32,8 +32,8 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - **Viewer on all projects** is an opt-in identity flag: the identity reads and reveals every project, including future ones, and edits only where a project or secret `editor` binding exists. The list marks such identities with a `viewer by default` badge.
 - **Backups** is admin-only: it shows the S3-compatible destination, schedule, last/next run, history and a **Run now** action. S3 credentials and schedule editing stay in configuration, not the browser.
 - The same page has a **Key escrow** section: age recipient, prefix, last escrow result and keyset fingerprint, with **Escrow now**. The private age identity is never displayed or stored by the server.
-- The Audit screen is not part of this UI yet: the backend has no read endpoint for audit events.
-- Admin-only routes wait for `/v1/me` before deciding; a direct `/access` opens for an admin and redirects a scoped user to `/projects`.
+- **Audit** is admin-only: it lists retained value-free events newest-first, filters by operation, decision, caller, project, secret and time, pages with **Load older**, and opens a detail dialog. It never shows values or tokens.
+- Admin-only routes wait for `/v1/me` before deciding; a direct `/access` or `/audit` opens for an admin and redirects a scoped user to `/projects`.
 
 ## Local development
 
@@ -73,7 +73,7 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 
 Run against a schema-3 backend with a root token and at least one project, one editor identity, one secret-only viewer, one default viewer and an age recipient for escrow. Record the date and result; a failed row blocks the release.
 
-Last browser run: **2026-11-26**, Chromium headless driven by Playwright. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
+Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
@@ -99,10 +99,11 @@ Last browser run: **2026-11-26**, Chromium headless driven by Playwright. Rows m
 | 20 | Create a default viewer; open a new project; add an editor binding; disable the flag | Sees every project without ACL changes, edits only the bound project, then loses all read access after the flag is removed | pass — project `dv-probe` appeared without a binding; edits stayed scoped; disabling revoked access; [Access](ui/admin-access.png) |
 | 21 | Open `/backups` as admin and as a scoped user; run a backup | Admin sees destination, schedule, last/next and history; non-admin is redirected; the object appears after Run now; no key or credentials are shown | pass — MinIO received snapshot+manifest; [Backups](ui/backups.png) |
 | 22 | Enable key escrow with an age recipient; press Escrow now; restore with `--key-escrow` | Escrow object+manifest appear in the separate bucket; status shows recipient/fingerprint; wrong identity is refused; no private identity appears in UI/API | pass — MinIO escrow object and restore drill; [Backups](ui/backups.png) |
+| 23 | Open `/audit` as admin and as a scoped user; filter, page and open an event | Admin sees the retained log and detail; non-admin is redirected; no values or tokens appear | pass — Chromium/Playwright: filtered reveal rows, detail dialog, viewer redirect; [Audit](ui/audit.png) |
 
-Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [mobile workspace](ui/mobile-workspace.png).
+Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [Audit](ui/audit.png), [mobile workspace](ui/mobile-workspace.png).
 
-Automated evidence: `make ui-check` runs the TypeScript build and 10 Vitest tests for the session, error mapping, JSON, formatting and role rules. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/secret contract.
+Automated evidence: `make ui-check` runs the TypeScript build and 51 Vitest tests for the session, error mapping, JSON, formatting, role rules, expiry labels and the audit query builder. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/secret contract.
 
 ## Troubleshooting
 

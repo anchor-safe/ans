@@ -32,6 +32,7 @@
 - `test/restore` — backup/restore drill
 - `test/raft` — node data-directory restore drill for the replicated store
 - `test/token-lifecycle` — live create/expire/rotate drill for identity tokens
+- `test/audit` — replicated audit failover, retention and restore drill
 - `test/filter` — filter golden files, stub-backend integration, plugin discovery guard
 - `test/e2e-kind` — manual kind + Argo CD end-to-end script and demo app
 - `examples/cli` — runnable `project/secret#field` substitution demo
@@ -65,6 +66,7 @@
 - `deploy/compose/docker-compose.raft3.yml` — local three-node Raft test cluster
 - `deploy/compose/raft3-smoke.sh` — bootstrap/failover/rejoin drill for that cluster
 - `test/token-lifecycle/drill.sh` — live token expiry/rotation drill
+- `test/audit/drill.sh` — live audit append/filter/pagination/restart drill
 
 ## Where To Edit
 

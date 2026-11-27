@@ -12,23 +12,28 @@ import (
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
 const (
-	metaBucket     = "meta"
-	projectsBucket = "projects"
-	secretsBucket  = "secrets"
-	identityKey    = "identity"
-	schemaVersion  = 1
+	metaBucket      = "meta"
+	projectsBucket  = "projects"
+	secretsBucket   = "secrets"
+	auditBucket     = "audit"
+	auditMetaBucket = "audit_meta"
+	identityKey     = "identity"
+	schemaVersion   = 1
 
 	opInitMeta       = "init_meta"
 	opPutProject     = "put_project"
 	opDeleteProject  = "delete_project"
 	opPutIdentity    = "put_identity"
 	opDeleteIdentity = "delete_identity"
+	opAppendAudit    = "append_audit"
+	opPruneAudit     = "prune_audit"
 
 	codeConflict = "revision_conflict"
 	codeInvalid  = "invalid"
@@ -70,6 +75,9 @@ type command struct {
 	DeleteSecrets []string        `json:"delete_secrets,omitempty"`
 	Identity      *authz.Identity `json:"identity,omitempty"`
 	IdentityID    string          `json:"identity_id,omitempty"`
+	Audit         []audit.Event   `json:"audit,omitempty"`
+	AuditMax      int             `json:"audit_max,omitempty"`
+	AuditBefore   string          `json:"audit_before,omitempty"`
 }
 
 // FSM applies replicated commands into a bbolt database.
@@ -95,7 +103,13 @@ func NewFSM(db *bolt.DB) (*FSM, error) {
 		if _, err := tx.CreateBucketIfNotExists([]byte(identitiesBucket)); err != nil {
 			return err
 		}
-		_, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket))
+		if _, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(auditBucket)); err != nil {
+			return err
+		}
+		_, err := tx.CreateBucketIfNotExists([]byte(auditMetaBucket))
 		return err
 	}); err != nil {
 		return nil, fmt.Errorf("init fsm buckets: %w", err)
@@ -120,6 +134,10 @@ func (f *FSM) Apply(log *hraft.Log) any {
 		return f.applyPutIdentity(cmd)
 	case opDeleteIdentity:
 		return f.applyDeleteIdentity(cmd)
+	case opAppendAudit:
+		return f.applyAppendAudit(cmd)
+	case opPruneAudit:
+		return f.applyPruneAudit(cmd)
 	default:
 		return ApplyResult{Code: codeInvalid, Message: "unknown command " + cmd.Op}
 	}

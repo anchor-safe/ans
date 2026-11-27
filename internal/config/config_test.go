@@ -102,6 +102,7 @@ func TestValidate(t *testing.T) {
 		DataDir: "/data",
 		KeyFile: "/keys/master.key",
 		Token:   "0123456789abcdef",
+		Audit:   AuditConfig{MaxEvents: 10000, MaxAge: 2160 * time.Hour},
 	}
 	if err := good.Validate(); err != nil {
 		t.Fatalf("valid config rejected: %v", err)
@@ -149,6 +150,7 @@ func TestRaftValidation(t *testing.T) {
 		DataDir:       "/data",
 		KeyFile:       "/keys/master.key",
 		Token:         "0123456789abcdef",
+		Audit:         AuditConfig{MaxEvents: 10000, MaxAge: 2160 * time.Hour},
 		RaftEnabled:   true,
 		RaftID:        "n0",
 		RaftAdvertise: "",
@@ -224,6 +226,7 @@ func TestBackupValidation(t *testing.T) {
 		DataDir: "/data",
 		KeyFile: "/keys/master.key",
 		Token:   "0123456789abcdef",
+		Audit:   AuditConfig{MaxEvents: 10000, MaxAge: 2160 * time.Hour},
 		Backup: BackupConfig{
 			Enabled:   true,
 			Endpoint:  "minio:9000",
@@ -348,6 +351,7 @@ func TestKeyEscrowValidation(t *testing.T) {
 		DataDir: "/data",
 		KeyFile: "/keys/master.key",
 		Token:   "0123456789abcdef",
+		Audit:   AuditConfig{MaxEvents: 10000, MaxAge: 2160 * time.Hour},
 		KeyEscrow: KeyEscrowConfig{
 			Enabled:   true,
 			Recipient: testRecipient(t),
@@ -425,5 +429,44 @@ func TestInitKeyValidation(t *testing.T) {
 	}
 	if err := (Config{InitKey: true, KeyFile: "/keys/master.key"}).Validate(); err != nil {
 		t.Fatalf("init-key config rejected: %v", err)
+	}
+}
+
+func TestAuditDefaults(t *testing.T) {
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Audit.MaxEvents != 10000 || cfg.Audit.MaxAge != 2160*time.Hour {
+		t.Fatalf("audit defaults = %+v", cfg.Audit)
+	}
+}
+
+func TestAuditEnvironment(t *testing.T) {
+	t.Setenv("ANS_AUDIT_MAX_EVENTS", "50")
+	t.Setenv("ANS_AUDIT_MAX_AGE", "24h")
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Audit.MaxEvents != 50 || cfg.Audit.MaxAge != 24*time.Hour {
+		t.Fatalf("audit env = %+v", cfg.Audit)
+	}
+}
+
+func TestAuditValidation(t *testing.T) {
+	for name, args := range map[string]map[string]string{
+		"events": {"audit-max-events": "0"},
+		"age":    {"audit-max-age": "0s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := load(t, args)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if err := cfg.Validate(); err == nil {
+				t.Fatalf("expected %s validation error", name)
+			}
+		})
 	}
 }

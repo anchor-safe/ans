@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "audit-read",
+  "base_sha": "f5611a9e860b9c470a7163c505466d899bb09eb0",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-11-27T08:18:39Z",
+  "head_sha": "2501c943bfff3450bc6479f78ad4732919865ab7",
+  "branch": "feature/audit-read"
+}

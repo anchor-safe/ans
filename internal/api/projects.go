@@ -68,13 +68,16 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "project_create",
 		Project:    req.Name,
 		Decision:   "allow",
 		Revision:   rec.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusCreated, createProjectResponse{Name: req.Name, Revision: rec.Revision})
 }
 
@@ -107,7 +110,10 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, projectSummary{Name: item.Name, Revision: index.Revision, SecretCount: count})
 	}
-	s.emit(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, listProjectsResponse{Projects: out})
 }
 
@@ -156,14 +162,17 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(names)
 
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "list_secrets",
 		Project:    project,
 		Secrets:    names,
 		Decision:   "allow",
 		Revision:   index.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: index.Revision, Secrets: secrets})
 }
 
@@ -190,11 +199,14 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "project_delete",
 		Project:    project,
 		Decision:   "allow",
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

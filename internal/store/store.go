@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
 )
 
@@ -56,4 +57,14 @@ type Store interface {
 	DeleteProject(ctx context.Context, project string) error
 	// Close releases resources held by the store.
 	Close() error
+}
+
+// AuditStore persists the replicated, value-free audit log.
+type AuditStore interface {
+	// AppendAudit assigns sequence IDs and appends events, enforcing retention.
+	AppendAudit(ctx context.Context, events []audit.Event, retention audit.Retention) error
+	// ListAudit returns newest-first records matching opts.
+	ListAudit(ctx context.Context, opts audit.ListOptions) (audit.ListResult, error)
+	// PruneAudit removes events outside retention.
+	PruneAudit(ctx context.Context, retention audit.Retention) error
 }
