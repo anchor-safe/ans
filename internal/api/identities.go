@@ -136,18 +136,21 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:     s.now().UTC(),
 		ExpiresAt:     expiresAt,
 	}
-	if err := s.identities.PutIdentity(r.Context(), identity); err != nil {
+	audited, ok := s.auditLog.(authz.AuditedStore)
+	if !ok {
+		s.auditUnavailable(w)
+		return
+	}
+	event := s.fillAudit(r.Context(), audit.Event{Op: "identity_create", Decision: "allow"})
+	if err := audited.PutIdentityWithAudit(r.Context(), identity, event, s.auditRet); err != nil {
 		if errors.Is(err, authz.ErrConflict) {
 			writeError(w, http.StatusConflict, codeConflict, "token hash already exists", nil)
 			return
 		}
-		s.fail(w, err)
-		return
-	}
-	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_create", Decision: "allow"}); err != nil {
 		s.auditUnavailable(w)
 		return
 	}
+	s.writeAudit(event)
 	writeJSON(w, http.StatusCreated, struct {
 		identityView
 		Token string `json:"token"`
@@ -257,18 +260,21 @@ func (s *Server) rotateIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	existing.TokenHash = hash
 	existing.ExpiresAt = expiresAt
-	if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
+	audited, ok := s.auditLog.(authz.AuditedStore)
+	if !ok {
+		s.auditUnavailable(w)
+		return
+	}
+	event := s.fillAudit(r.Context(), audit.Event{Op: "identity_rotate", Decision: "allow"})
+	if err := audited.PutIdentityWithAudit(r.Context(), existing, event, s.auditRet); err != nil {
 		if errors.Is(err, authz.ErrConflict) {
 			writeError(w, http.StatusConflict, codeConflict, "token hash already exists", nil)
 			return
 		}
-		s.fail(w, err)
-		return
-	}
-	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_rotate", Decision: "allow"}); err != nil {
 		s.auditUnavailable(w)
 		return
 	}
+	s.writeAudit(event)
 	writeJSON(w, http.StatusOK, struct {
 		identityView
 		Token string `json:"token"`

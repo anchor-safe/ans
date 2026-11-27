@@ -3,6 +3,8 @@ package authz
 import (
 	"context"
 	"errors"
+
+	"github.com/anchor-safe/ans/internal/audit"
 )
 
 var (
@@ -19,4 +21,9 @@ type Store interface {
 	GetIdentityByHash(ctx context.Context, hash string) (Identity, error)
 	PutIdentity(ctx context.Context, identity Identity) error
 	DeleteIdentity(ctx context.Context, id string) error
+}
+
+// AuditedStore persists an identity and its audit event as one atomic unit.
+type AuditedStore interface {
+	PutIdentityWithAudit(ctx context.Context, identity Identity, event audit.Event, retention audit.Retention) error
 }

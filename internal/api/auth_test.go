@@ -32,10 +32,11 @@ func newAuthEnv(t *testing.T) *authEnv {
 	if err != nil {
 		t.Fatalf("create key: %v", err)
 	}
-	identities := authztest.NewMemory()
+	identities := storetest.NewMemory()
 	var auditBuf bytes.Buffer
 	server, err := api.New(api.Options{
-		Store:      storetest.NewMemory(),
+		Store:      identities,
+		AuditLog:   identities,
 		Keys:       keys,
 		Identities: identities,
 		Token:      testToken,

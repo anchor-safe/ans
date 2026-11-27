@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "slug": "audit-hardening",
+  "base_sha": "b5d77b428849aecbe903f54e8a4bf7301ece4df1",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-11-27T11:16:07Z"
+}

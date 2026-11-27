@@ -29,6 +29,9 @@ func (f *FSM) applyPutIdentity(cmd command) ApplyResult {
 	if err := authz.ValidateBindings(identity.Bindings); err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
 	}
+	if err := validateAuditEvents(cmd.Audit); err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
+	}
 	raw, err := json.Marshal(identity)
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
@@ -50,7 +53,10 @@ func (f *FSM) applyPutIdentity(cmd command) ApplyResult {
 		if err := identities.Put([]byte(identity.ID), raw); err != nil {
 			return err
 		}
-		return hashes.Put([]byte(identity.TokenHash), []byte(identity.ID))
+		if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
+			return err
+		}
+		return appendAuditTx(tx, cmd.Audit, cmd.AuditMax)
 	})
 	if errors.Is(err, errIdentityConflict) {
 		return ApplyResult{Code: codeConflict, Message: "token hash already exists"}

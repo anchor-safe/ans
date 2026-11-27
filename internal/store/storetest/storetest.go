@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -234,19 +235,23 @@ func record(revision uint64, ciphertext string) model.Record {
 // NewMemory returns an in-Memory Store suitable for tests.
 func NewMemory() *Memory {
 	return &Memory{
-		id:       "mem-store",
-		projects: map[string]model.Record{},
-		secrets:  map[string]model.Record{},
+		id:             "mem-store",
+		projects:       map[string]model.Record{},
+		secrets:        map[string]model.Record{},
+		identities:     map[string]authz.Identity{},
+		identityHashes: map[string]string{},
 	}
 }
 
 type Memory struct {
-	mu           sync.RWMutex
-	id           string
-	projects     map[string]model.Record
-	secrets      map[string]model.Record
-	auditRecords []audit.Record
-	nextAuditID  uint64
+	mu             sync.RWMutex
+	id             string
+	projects       map[string]model.Record
+	secrets        map[string]model.Record
+	identities     map[string]authz.Identity
+	identityHashes map[string]string
+	auditRecords   []audit.Record
+	nextAuditID    uint64
 }
 
 func (m *Memory) StoreID(context.Context) (string, error) { return m.id, nil }
@@ -319,16 +324,105 @@ func (m *Memory) DeleteProject(_ context.Context, project string) error {
 
 func (m *Memory) Close() error { return nil }
 
+// ListIdentities returns identities sorted by name and id.
+func (m *Memory) ListIdentities(context.Context) ([]authz.Identity, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]authz.Identity, 0, len(m.identities))
+	for _, identity := range m.identities {
+		out = append(out, identity)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name == out[j].Name {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+func (m *Memory) GetIdentity(_ context.Context, id string) (authz.Identity, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	identity, ok := m.identities[id]
+	if !ok {
+		return authz.Identity{}, authz.ErrNotFound
+	}
+	return identity, nil
+}
+
+func (m *Memory) GetIdentityByHash(_ context.Context, hash string) (authz.Identity, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	id, ok := m.identityHashes[hash]
+	if !ok {
+		return authz.Identity{}, authz.ErrNotFound
+	}
+	identity, ok := m.identities[id]
+	if !ok {
+		return authz.Identity{}, authz.ErrNotFound
+	}
+	return identity, nil
+}
+
+func (m *Memory) PutIdentity(_ context.Context, identity authz.Identity) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.putIdentityLocked(identity)
+}
+
+func (m *Memory) putIdentityLocked(identity authz.Identity) error {
+	if identity.ID == "" || identity.TokenHash == "" {
+		return fmt.Errorf("identity id and token hash are required")
+	}
+	if existing, ok := m.identityHashes[identity.TokenHash]; ok && existing != identity.ID {
+		return authz.ErrConflict
+	}
+	if current, ok := m.identities[identity.ID]; ok && current.TokenHash != identity.TokenHash {
+		delete(m.identityHashes, current.TokenHash)
+	}
+	m.identities[identity.ID] = identity
+	m.identityHashes[identity.TokenHash] = identity.ID
+	return nil
+}
+
+// PutIdentityWithAudit writes the identity and its audit event under one lock.
+func (m *Memory) PutIdentityWithAudit(_ context.Context, identity authz.Identity, event audit.Event, retention audit.Retention) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.putIdentityLocked(identity); err != nil {
+		return err
+	}
+	m.appendAuditLocked([]audit.Event{event}, retention, time.Now())
+	return nil
+}
+
+func (m *Memory) DeleteIdentity(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	identity, ok := m.identities[id]
+	if !ok {
+		return authz.ErrNotFound
+	}
+	delete(m.identities, id)
+	delete(m.identityHashes, identity.TokenHash)
+	return nil
+}
+
 // AppendAudit assigns sequence IDs and appends value-free events.
 func (m *Memory) AppendAudit(_ context.Context, events []audit.Event, retention audit.Retention) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.appendAuditLocked(events, retention, time.Now())
+	return nil
+}
+
+func (m *Memory) appendAuditLocked(events []audit.Event, retention audit.Retention, now time.Time) {
 	for _, event := range events {
 		m.nextAuditID++
 		m.auditRecords = append(m.auditRecords, audit.Record{ID: m.nextAuditID, Event: event})
 	}
-	m.pruneAuditLocked(retention, time.Now())
-	return nil
+	m.pruneAuditLocked(retention, now)
 }
 
 // ListAudit returns newest-first matching records.
@@ -404,3 +498,10 @@ func (r memoryReader) Secrets(ids []string) (map[string]model.Record, error) {
 	}
 	return out, nil
 }
+
+var (
+	_ store.Store        = (*Memory)(nil)
+	_ store.AuditStore   = (*Memory)(nil)
+	_ authz.Store        = (*Memory)(nil)
+	_ authz.AuditedStore = (*Memory)(nil)
+)

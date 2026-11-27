@@ -82,38 +82,42 @@ func (s *Store) AppendAudit(_ context.Context, events []audit.Event, retention a
 		}
 	}
 	return s.db.Update(func(tx *bolt.Tx) error {
-		bucket, meta, err := ensureAuditBuckets(tx)
+		return appendAuditTx(tx, events, retention)
+	})
+}
+
+func appendAuditTx(tx *bolt.Tx, events []audit.Event, retention audit.Retention) error {
+	bucket, meta, err := ensureAuditBuckets(tx)
+	if err != nil {
+		return err
+	}
+	next := readAuditMeta(meta, auditNextIDKey)
+	count := readAuditMeta(meta, auditCountKey)
+	for _, event := range events {
+		next++
+		raw, err := json.Marshal(audit.Record{ID: next, Event: event})
 		if err != nil {
 			return err
 		}
-		next := readAuditMeta(meta, auditNextIDKey)
-		count := readAuditMeta(meta, auditCountKey)
-		for _, event := range events {
-			next++
-			raw, err := json.Marshal(audit.Record{ID: next, Event: event})
-			if err != nil {
+		if err := bucket.Put(auditKey(next), raw); err != nil {
+			return err
+		}
+		count++
+	}
+	if retention.MaxEvents > 0 {
+		for count > uint64(retention.MaxEvents) {
+			cursor := bucket.Cursor()
+			key, _ := cursor.First()
+			if key == nil {
+				break
+			}
+			if err := cursor.Delete(); err != nil {
 				return err
 			}
-			if err := bucket.Put(auditKey(next), raw); err != nil {
-				return err
-			}
-			count++
+			count--
 		}
-		if retention.MaxEvents > 0 {
-			for count > uint64(retention.MaxEvents) {
-				cursor := bucket.Cursor()
-				key, _ := cursor.First()
-				if key == nil {
-					break
-				}
-				if err := cursor.Delete(); err != nil {
-					return err
-				}
-				count--
-			}
-		}
-		return writeAuditMeta(meta, next, count)
-	})
+	}
+	return writeAuditMeta(meta, next, count)
 }
 
 // ListAudit returns a newest-first page from the local store.

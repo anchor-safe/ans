@@ -18,6 +18,9 @@ import (
 	"github.com/anchor-safe/ans/internal/store"
 )
 
+// maxConcurrentDenyAudit bounds best-effort deny audit appends.
+const maxConcurrentDenyAudit = 16
+
 // Options configures a Server.
 type Options struct {
 	Store          store.Store
@@ -43,6 +46,7 @@ type Server struct {
 	store      store.Store
 	auditLog   store.AuditStore
 	auditRet   audit.Retention
+	auditSlots chan struct{}
 	keys       *crypto.KeyRing
 	identities authz.Store
 	authorizer authz.Authorizer
@@ -81,6 +85,7 @@ func New(opts Options) (*Server, error) {
 		store:        opts.Store,
 		auditLog:     auditLog,
 		auditRet:     opts.AuditRetention,
+		auditSlots:   make(chan struct{}, maxConcurrentDenyAudit),
 		keys:         opts.Keys,
 		identities:   opts.Identities,
 		rootToken:    opts.Token,
