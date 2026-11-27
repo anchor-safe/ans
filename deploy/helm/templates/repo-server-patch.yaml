@@ -1,4 +1,6 @@
 {{- if .Values.argocd.enabled }}
+{{- $creds := .Values.argocd.helmCredentials | default dict }}
+{{- $helmHome := .Values.argocd.helmHome | default "/tmp/ans-helm" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,6 +26,48 @@ data:
                     secretKeyRef:
                       name: {{ include "anchor-safe.fullname" . }}-token
                       key: token
+                - name: HELM_CACHE_HOME
+                  value: {{ $helmHome | quote }}
+                - name: HELM_CONFIG_HOME
+                  value: {{ $helmHome | quote }}
+                - name: HELM_DATA_HOME
+                  value: {{ $helmHome | quote }}
+                {{- if $creds.secretName }}
+                - name: ANS_HELM_CREDENTIALS_DIR
+                  value: {{ $creds.mountPath | default "/app/ans/secret" | quote }}
+                {{- with $creds.usernameFile }}
+                - name: ANS_HELM_USERNAME_FILE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with $creds.passwordFile }}
+                - name: ANS_HELM_PASSWORD_FILE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with $creds.caFile }}
+                - name: ANS_HELM_CA_FILE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with $creds.certFile }}
+                - name: ANS_HELM_CERT_FILE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with $creds.keyFile }}
+                - name: ANS_HELM_KEY_FILE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with $creds.defaultType }}
+                - name: ANS_HELM_CREDENTIALS_TYPE
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- if $creds.insecureSkipTLSVerify }}
+                - name: ANS_HELM_INSECURE_SKIP_TLS_VERIFY
+                  value: "true"
+                {{- end }}
+                {{- if $creds.passCredentials }}
+                - name: ANS_HELM_PASS_CREDENTIALS
+                  value: "true"
+                {{- end }}
+                {{- end }}
               securityContext:
                 runAsNonRoot: true
                 runAsUser: 999
@@ -39,6 +83,13 @@ data:
                   mountPath: /home/argocd/cmp-server/config
                 - name: ans-cmp-tmp
                   mountPath: /tmp
+                - name: ans-helm-home
+                  mountPath: {{ $helmHome | quote }}
+                {{- if $creds.secretName }}
+                - name: ans-helm-credentials
+                  mountPath: {{ $creds.mountPath | default "/app/ans/secret" | quote }}
+                  readOnly: true
+                {{- end }}
           volumes:
             - name: plugins
               emptyDir: {}
@@ -47,4 +98,11 @@ data:
                 name: {{ include "anchor-safe.fullname" . }}-cmp
             - name: ans-cmp-tmp
               emptyDir: {}
+            - name: ans-helm-home
+              emptyDir: {}
+            {{- if $creds.secretName }}
+            - name: ans-helm-credentials
+              secret:
+                secretName: {{ $creds.secretName | quote }}
+            {{- end }}
 {{- end }}

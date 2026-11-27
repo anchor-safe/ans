@@ -9,6 +9,19 @@ import (
 	"testing"
 )
 
+func installFakeHelm(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "helm")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatalf("write fake helm: %v", err)
+	}
+	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatalf("chmod fake helm: %v", err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func TestDetect(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -85,5 +98,137 @@ func TestHelmWithoutBinaryFailsClearly(t *testing.T) {
 	_, _, err := Render(context.Background(), dir, "release", "default", nil)
 	if err == nil || !strings.Contains(err.Error(), "helm is required") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRenderRemoteBuildsHelmCommand(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	stdinFile := filepath.Join(t.TempDir(), "stdin.txt")
+	t.Setenv("ARGS_FILE", argsFile)
+	t.Setenv("STDIN_FILE", stdinFile)
+	installFakeHelm(t, `set -eu
+printf '%s\n' "$@" > "$ARGS_FILE"
+cat > "$STDIN_FILE"
+printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: remote\n'`)
+
+	credsDir := t.TempDir()
+	writeCredential(t, credsDir, "NEXUS_HELM_USERNAME", "alice")
+	writeCredential(t, credsDir, "NEXUS_HELM_PASSWORD", "s3cr3t")
+	writeCredential(t, credsDir, "ca.pem", "ca")
+	writeCredential(t, credsDir, "cert.pem", "cert")
+	writeCredential(t, credsDir, "key.pem", "key")
+
+	opts := RemoteOptions{
+		RepoURL: "https://nexus.example/helm",
+		Chart:   "app",
+		Version: "1.2.3",
+		Credentials: CredentialOptions{
+			Dir:                   credsDir,
+			Type:                  "NEXUS",
+			CAFile:                "ca.pem",
+			CertFile:              "cert.pem",
+			KeyFile:               "key.pem",
+			InsecureSkipTLSVerify: true,
+			PassCredentials:       true,
+		},
+		ValuesStdin: []byte("password: resolved\n"),
+	}
+	kind, out, err := RenderRemote(context.Background(), t.TempDir(), "release", "monitoring", []string{"values.yaml", "extra.yaml"}, opts)
+	if err != nil {
+		t.Fatalf("RenderRemote: %v", err)
+	}
+	if kind != RemoteHelm {
+		t.Fatalf("kind = %q", kind)
+	}
+	if !strings.Contains(string(out), "kind: ConfigMap") {
+		t.Fatalf("output = %q", out)
+	}
+
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read args: %v", err)
+	}
+	joined := strings.Join(strings.Fields(string(args)), " ")
+	for _, want := range []string{
+		"template release app",
+		"--repo https://nexus.example/helm",
+		"--namespace monitoring",
+		"--include-crds",
+		"--version 1.2.3",
+		"--username alice",
+		"--password s3cr3t",
+		"--ca-file " + filepath.Join(credsDir, "ca.pem"),
+		"--cert-file " + filepath.Join(credsDir, "cert.pem"),
+		"--key-file " + filepath.Join(credsDir, "key.pem"),
+		"--insecure-skip-tls-verify",
+		"--pass-credentials",
+		"--values values.yaml",
+		"--values extra.yaml",
+		"--values -",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("args = %q, missing %q", joined, want)
+		}
+	}
+
+	stdin, err := os.ReadFile(stdinFile)
+	if err != nil {
+		t.Fatalf("read stdin: %v", err)
+	}
+	if string(stdin) != "password: resolved\n" {
+		t.Fatalf("stdin = %q", stdin)
+	}
+}
+
+func TestRenderRemoteValidatesRequiredFields(t *testing.T) {
+	_, _, err := RenderRemote(context.Background(), t.TempDir(), "release", "default", nil, RemoteOptions{Chart: "app"})
+	if err == nil || !strings.Contains(err.Error(), "repository URL") {
+		t.Fatalf("error = %v", err)
+	}
+	_, _, err = RenderRemote(context.Background(), t.TempDir(), "release", "default", nil, RemoteOptions{RepoURL: "https://nexus.example/helm"})
+	if err == nil || !strings.Contains(err.Error(), "chart name") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestRenderRemoteCredentialFailure(t *testing.T) {
+	opts := RemoteOptions{
+		RepoURL:     "https://nexus.example/helm",
+		Chart:       "app",
+		Credentials: CredentialOptions{Dir: filepath.Join(t.TempDir(), "missing"), Type: "NEXUS"},
+	}
+	_, out, err := RenderRemote(context.Background(), t.TempDir(), "release", "default", nil, opts)
+	if err == nil || !strings.Contains(err.Error(), "credentials") {
+		t.Fatalf("error = %v", err)
+	}
+	if out != nil {
+		t.Fatalf("output must be nil on credential failure, got %q", out)
+	}
+}
+
+func TestRenderLocalUsesValuesStdin(t *testing.T) {
+	stdinFile := filepath.Join(t.TempDir(), "stdin.txt")
+	t.Setenv("STDIN_FILE", stdinFile)
+	installFakeHelm(t, `set -eu
+cat > "$STDIN_FILE"
+printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: local\n'`)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Chart.yaml"), []byte("apiVersion: v2\nname: x\nversion: 0.1.0\n"), 0o600); err != nil {
+		t.Fatalf("write chart: %v", err)
+	}
+	kind, _, err := RenderLocal(context.Background(), dir, "release", "default", nil, []byte("password: resolved\n"))
+	if err != nil {
+		t.Fatalf("RenderLocal: %v", err)
+	}
+	if kind != Helm {
+		t.Fatalf("kind = %q", kind)
+	}
+	stdin, err := os.ReadFile(stdinFile)
+	if err != nil {
+		t.Fatalf("read stdin: %v", err)
+	}
+	if string(stdin) != "password: resolved\n" {
+		t.Fatalf("stdin = %q", stdin)
 	}
 }
