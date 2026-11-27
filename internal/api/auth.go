@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 )
 
@@ -56,6 +57,10 @@ func (s *Server) resolvePrincipal(ctx context.Context, token string) (authz.Prin
 	}
 	if err != nil {
 		return authz.Principal{}, err
+	}
+	if identity.Expired(s.now()) {
+		s.emit(ctx, audit.Event{Op: "auth_expired", Caller: identity.Name, CallerID: identity.ID, Decision: "deny"})
+		return authz.Principal{}, errUnauthenticated
 	}
 	return authz.Principal{Identity: identity}, nil
 }

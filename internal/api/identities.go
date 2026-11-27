@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -19,9 +20,11 @@ type identityView struct {
 	DefaultViewer bool                  `json:"default_viewer"`
 	Bindings      map[string]authz.Role `json:"bindings"`
 	CreatedAt     time.Time             `json:"created_at"`
+	ExpiresAt     *time.Time            `json:"expires_at"`
+	Expired       bool                  `json:"expired"`
 }
 
-func viewOfIdentity(identity authz.Identity) identityView {
+func viewOfIdentity(identity authz.Identity, now time.Time) identityView {
 	bindings := identity.Bindings
 	if bindings == nil {
 		bindings = map[string]authz.Role{}
@@ -33,6 +36,8 @@ func viewOfIdentity(identity authz.Identity) identityView {
 		DefaultViewer: identity.DefaultViewer,
 		Bindings:      bindings,
 		CreatedAt:     identity.CreatedAt,
+		ExpiresAt:     identity.ExpiresAt,
+		Expired:       identity.Expired(now),
 	}
 }
 
@@ -41,6 +46,17 @@ type identityRequest struct {
 	Admin         bool                  `json:"admin"`
 	DefaultViewer bool                  `json:"default_viewer"`
 	Bindings      map[string]authz.Role `json:"bindings"`
+	ExpiresIn     *int64                `json:"expires_in"`
+}
+
+// expiryFromRequest converts expires_in seconds, using defaultSeconds when the
+// field is omitted.
+func (s *Server) expiryFromRequest(req *int64, defaultSeconds int64) (*time.Time, error) {
+	seconds := defaultSeconds
+	if req != nil {
+		seconds = *req
+	}
+	return authz.ExpiryFromSeconds(s.now(), seconds)
 }
 
 func (s *Server) identityStore(w http.ResponseWriter) bool {
@@ -64,8 +80,9 @@ func (s *Server) listIdentities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	views := make([]identityView, 0, len(list))
+	now := s.now()
 	for _, identity := range list {
-		views = append(views, viewOfIdentity(identity))
+		views = append(views, viewOfIdentity(identity, now))
 	}
 	s.emit(r.Context(), audit.Event{Op: "identity_list", Decision: "allow"})
 	writeJSON(w, http.StatusOK, map[string]any{"identities": views})
@@ -101,6 +118,11 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	expiresAt, err := s.expiryFromRequest(req.ExpiresIn, int64(authz.DefaultTokenTTL/time.Second))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "expires_in must be 0 (never) or between 1 second and 10 years", nil)
+		return
+	}
 	identity := authz.Identity{
 		ID:            id,
 		Name:          strings.TrimSpace(req.Name),
@@ -109,6 +131,7 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		Bindings:      req.Bindings,
 		TokenHash:     hash,
 		CreatedAt:     s.now().UTC(),
+		ExpiresAt:     expiresAt,
 	}
 	if err := s.identities.PutIdentity(r.Context(), identity); err != nil {
 		if errors.Is(err, authz.ErrConflict) {
@@ -122,7 +145,7 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, struct {
 		identityView
 		Token string `json:"token"`
-	}{identityView: viewOfIdentity(identity), Token: secret})
+	}{identityView: viewOfIdentity(identity, s.now()), Token: secret})
 }
 
 func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
@@ -159,12 +182,85 @@ func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
 	existing.Admin = req.Admin
 	existing.DefaultViewer = req.DefaultViewer && !req.Admin
 	existing.Bindings = req.Bindings
+	if req.ExpiresIn != nil {
+		expiresAt, err := authz.ExpiryFromSeconds(s.now(), *req.ExpiresIn)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, codeInvalidArgument, "expires_in must be 0 (never) or between 1 second and 10 years", nil)
+			return
+		}
+		existing.ExpiresAt = expiresAt
+	}
 	if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.emit(r.Context(), audit.Event{Op: "identity_update", Decision: "allow"})
-	writeJSON(w, http.StatusOK, viewOfIdentity(existing))
+	writeJSON(w, http.StatusOK, viewOfIdentity(existing, s.now()))
+}
+
+func (s *Server) rotateIdentity(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r, "identity_rotate") {
+		return
+	}
+	if !s.identityStore(w) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if id == "root" {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "the root credential cannot be rotated", nil)
+		return
+	}
+	existing, err := s.identities.GetIdentity(r.Context(), id)
+	if errors.Is(err, authz.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "identity not found", nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	var req struct {
+		ExpiresIn *int64 `json:"expires_in"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil && !errors.Is(err, io.EOF) {
+		writeDecodeError(w, err)
+		return
+	}
+	expiresAt := existing.ExpiresAt
+	switch {
+	case req.ExpiresIn != nil:
+		expiresAt, err = authz.ExpiryFromSeconds(s.now(), *req.ExpiresIn)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, codeInvalidArgument, "expires_in must be 0 (never) or between 1 second and 10 years", nil)
+			return
+		}
+	case existing.ExpiresAt != nil:
+		expiresAt, err = authz.ExpiryFromSeconds(s.now(), int64(authz.DefaultTokenTTL/time.Second))
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	secret, hash, err := authz.NewToken()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	existing.TokenHash = hash
+	existing.ExpiresAt = expiresAt
+	if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
+		if errors.Is(err, authz.ErrConflict) {
+			writeError(w, http.StatusConflict, codeConflict, "token hash already exists", nil)
+			return
+		}
+		s.fail(w, err)
+		return
+	}
+	s.emit(r.Context(), audit.Event{Op: "identity_rotate", Decision: "allow"})
+	writeJSON(w, http.StatusOK, struct {
+		identityView
+		Token string `json:"token"`
+	}{identityView: viewOfIdentity(existing, s.now()), Token: secret})
 }
 
 func (s *Server) deleteIdentity(w http.ResponseWriter, r *http.Request) {

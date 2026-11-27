@@ -125,6 +125,7 @@ func New(opts Options) (*Server, error) {
 			r.Get("/identities", s.listIdentities)
 			r.Post("/identities", s.createIdentity)
 			r.Put("/identities/{id}", s.updateIdentity)
+			r.Post("/identities/{id}/rotate", s.rotateIdentity)
 			r.Delete("/identities/{id}", s.deleteIdentity)
 			r.Get("/backups/status", s.backupStatus)
 			r.Get("/backups", s.backupList)

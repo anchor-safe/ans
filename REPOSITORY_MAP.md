@@ -31,6 +31,7 @@
 - `test/leak` — proof that plaintext never reaches disk, logs or audit
 - `test/restore` — backup/restore drill
 - `test/raft` — node data-directory restore drill for the replicated store
+- `test/token-lifecycle` — live create/expire/rotate drill for identity tokens
 - `test/filter` — filter golden files, stub-backend integration, plugin discovery guard
 - `test/e2e-kind` — manual kind + Argo CD end-to-end script and demo app
 - `examples/cli` — runnable `project/secret#field` substitution demo
@@ -63,6 +64,7 @@
 - `deploy/helm/templates/repo-server-patch.yaml` — sidecar patch rendered as a ConfigMap
 - `deploy/compose/docker-compose.raft3.yml` — local three-node Raft test cluster
 - `deploy/compose/raft3-smoke.sh` — bootstrap/failover/rejoin drill for that cluster
+- `test/token-lifecycle/drill.sh` — live token expiry/rotation drill
 
 ## Where To Edit
 

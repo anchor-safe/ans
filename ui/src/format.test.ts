@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initials, plural, relativeTime } from './format'
+import { expiresSoon, expiryLabel, initials, plural, relativeTime } from './format'
 
 const now = new Date(2026, 10, 26, 12, 0, 0)
 
@@ -57,5 +57,30 @@ describe('relativeTime', () => {
   it('falls back to a short date after a week', () => {
     expect(relativeTime(new Date(2026, 2, 4, 9, 0, 0).toISOString(), now)).toBe('Mar 4')
     expect(relativeTime(new Date(2024, 2, 4, 9, 0, 0).toISOString(), now)).toBe('Mar 4, 2024')
+  })
+})
+
+describe('expiryLabel', () => {
+  it('marks a null expiry as never', () => {
+    expect(expiryLabel(null, false, now)).toBe('Never expires')
+  })
+
+  it('labels future and past expiries', () => {
+    expect(expiryLabel(new Date(2026, 11, 1, 12, 0, 0).toISOString(), false, now)).toBe('Expires Dec 1, 2026')
+    expect(expiryLabel(new Date(2026, 9, 1, 12, 0, 0).toISOString(), true, now)).toBe('Expired Oct 1, 2026')
+  })
+
+  it('treats the expiry instant as expired and rejects invalid dates', () => {
+    expect(expiryLabel(now.toISOString(), false, now)).toBe('Expired Nov 26, 2026')
+    expect(expiryLabel('not-a-date', false, now)).toBe('Unknown expiry')
+  })
+})
+
+describe('expiresSoon', () => {
+  it('is true only inside the warning window', () => {
+    expect(expiresSoon(new Date(now.getTime() + 3 * 24 * 60 * 60_000).toISOString(), now)).toBe(true)
+    expect(expiresSoon(new Date(now.getTime() + 30 * 24 * 60 * 60_000).toISOString(), now)).toBe(false)
+    expect(expiresSoon(null, now)).toBe(false)
+    expect(expiresSoon('not-a-date', now)).toBe(false)
   })
 })

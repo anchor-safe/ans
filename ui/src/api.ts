@@ -146,6 +146,8 @@ export interface Identity {
   default_viewer?: boolean
   bindings: Record<string, string>
   created_at: string
+  expires_at: string | null
+  expired: boolean
 }
 
 export interface CreatedIdentity extends Identity {
@@ -232,16 +234,22 @@ export const api = {
 
   identities: () => request<{ identities: Identity[] }>('/v1/identities').then((r) => r.identities ?? []),
 
-  createIdentity: (name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>) =>
+  createIdentity: (name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>, expiresIn?: number) =>
     request<CreatedIdentity>('/v1/identities', {
       method: 'POST',
-      body: { name, admin, default_viewer: defaultViewer, bindings },
+      body: { name, admin, default_viewer: defaultViewer, bindings, ...(expiresIn === undefined ? {} : { expires_in: expiresIn }) },
     }),
 
-  updateIdentity: (id: string, name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>) =>
+  updateIdentity: (id: string, name: string, admin: boolean, defaultViewer: boolean, bindings: Record<string, string>, expiresIn?: number) =>
     request<Identity>(`/v1/identities/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: { name, admin, default_viewer: defaultViewer, bindings },
+      body: { name, admin, default_viewer: defaultViewer, bindings, ...(expiresIn === undefined ? {} : { expires_in: expiresIn }) },
+    }),
+
+  rotateIdentity: (id: string, expiresIn?: number) =>
+    request<CreatedIdentity>(`/v1/identities/${encodeURIComponent(id)}/rotate`, {
+      method: 'POST',
+      body: expiresIn === undefined ? {} : { expires_in: expiresIn },
     }),
 
   deleteIdentity: (id: string) =>

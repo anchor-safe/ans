@@ -19,9 +19,20 @@ An identity can opt into a **viewer-by-default** baseline (`default_viewer: true
 ## Tokens
 
 - Created by an admin; the secret is returned exactly once and stored only as a SHA-256 hash.
-- Revocation is immediate and applies on every node.
+- A token can have a finite lifetime or be explicitly perpetual (`expires_in: 0` / `--no-expiry`).
+- New tokens default to **90 days**. The expiry is enforced on every request; an expired token returns `401` and emits an `auth_expired` deny audit event.
+- Revocation and rotation are immediate and apply on every node. Rotation returns a new token once and invalidates the old one.
 - Scoped identities and their hashes are replicated with Raft, so a failover does not change access.
-- The root token is the break-glass credential: rotating it means changing configuration and restarting.
+- The root token is the break-glass credential: rotating it means changing configuration and restarting. It has no expiry.
+
+| Request | Result |
+|---|---|
+| `expires_in` omitted on create | now + 90 days |
+| `expires_in: 0` | never expires |
+| `expires_in: 3600` | now + 1 hour |
+| `expires_in` negative or over 10 years | `400 invalid_argument` |
+| `expires_in` omitted on update | keep the current expiry |
+| rotate without `expires_in` | perpetual stays perpetual; finite resets to 90 days |
 
 ## Managing access
 
@@ -29,16 +40,18 @@ An identity can opt into a **viewer-by-default** baseline (`default_viewer: true
 # root, from the chart Secret or --token
 export ANS_TOKEN=$(kubectl -n argocd get secret ans-anchor-safe-token -o jsonpath='{.data.token}' | base64 -d)
 
-# a viewer for one team
-ans token create --name alice --project payments:viewer
+# a viewer for one team, expiring after 30 days
+ans token create --name alice --project payments:viewer --expires-in 720h
 
 # an editor for one secret
 ans token create --name bob --secret payments/database:editor
 
-# a service token for the Argo CD plugin (read-only, only what it renders)
-ans token create --name argocd-plugin --project payments:viewer --secret billing/database:viewer
+# a long-lived service token (explicitly never expires)
+ans token create --name argocd-plugin --project payments:viewer --secret billing/database:viewer --no-expiry
 
+# inspect expiry and rotate a leaked token
 ans token list
+ans token rotate <id>
 ans token revoke <id>
 ```
 
@@ -71,14 +84,14 @@ This release changes the storage schema to 3 (index + per-secret records) and th
 - A backup object contains encrypted records, identities and token hashes. It is useless without the keyset; keep the key in a separate system and never in the backup bucket.
 - `insecure_skip_verify` disables S3 TLS certificate checking and removes MITM protection. It is off by default, explicit, and visible in redacted config; prefer a custom CA for internal endpoints.
 - Key escrow wraps the keyset to a public age recipient; the private identity is restore-only and never reaches the server, S3 or the UI. Losing the identity loses the escrow path.
-- There is no expiry or automatic rotation in this version; revoke and recreate.
+- There is no automatic expiry cleanup or last-used tracking. Expired identities stay listed until revoked; rotate or extend them deliberately. Perpetual tokens and the root token do not expire.
 - The plugin's values pass through Argo's renderer and cache; authorization limits which projects or secrets it can read, not what Argo does with them.
 
 ## Failure codes
 
 | Code | Meaning | Action |
 |---|---|---|
-| `unauthenticated` | missing, unknown or revoked token | reissue the token |
+| `unauthenticated` | missing, unknown, revoked or expired token | reissue or rotate the token |
 | `forbidden` | authenticated, wrong role or project | ask an admin for a binding |
 | `not_ready` | identity state unavailable (no quorum) | retry |
 | `schema_unsupported` | a schema-1 project is present | start with a fresh store; old data is not migrated |

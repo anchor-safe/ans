@@ -60,6 +60,32 @@ func cliServer(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/cluster/leader-transfer":
 			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/identities":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			var expiresAt any = "2027-02-25T00:00:00Z"
+			if value, ok := body["expires_in"]; ok && value == float64(0) {
+				expiresAt = nil
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "id-new", "name": body["name"], "token": "ans_created", "expires_at": expiresAt, "expired": false,
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/identities":
+			_ = json.NewEncoder(w).Encode(map[string]any{"identities": []map[string]any{
+				{"id": "id-1", "name": "alice", "admin": false, "bindings": map[string]string{}, "expires_at": nil, "expired": false},
+				{"id": "id-2", "name": "expired", "admin": false, "bindings": map[string]string{}, "expires_at": "2020-01-01T00:00:00Z", "expired": true},
+			}})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/identities/id-1/rotate":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			var expiresAt any = "2027-02-25T00:00:00Z"
+			if value, ok := body["expires_in"]; ok && value == float64(0) {
+				expiresAt = nil
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "id-1", "name": "alice", "token": "ans_rotated", "expires_at": expiresAt, "expired": false,
+			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "not_found"}})
@@ -200,5 +226,64 @@ func TestCLIClusterCommands(t *testing.T) {
 	}
 	if _, err := run("cluster", "transfer-leader"); err == nil {
 		t.Fatal("transfer-leader without id must fail")
+	}
+}
+
+func TestCLITokenLifecycle(t *testing.T) {
+	srv := cliServer(t)
+	base := []string{"--backend", srv.URL, "--token", "token"}
+	run := func(args ...string) (string, string, error) {
+		return execute(t, append(append([]string{}, base...), args...), "")
+	}
+
+	out, _, err := run("token", "create", "--name", "alice", "--expires-in", "720h")
+	if err != nil {
+		t.Fatalf("create finite: %v", err)
+	}
+	for _, want := range []string{"expires: 2027-02-25T00:00:00Z", "token: ans_created"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("create finite output = %q, missing %q", out, want)
+		}
+	}
+
+	out, _, err = run("token", "create", "--name", "legacy", "--no-expiry")
+	if err != nil {
+		t.Fatalf("create perpetual: %v", err)
+	}
+	if !strings.Contains(out, "expires: never") {
+		t.Fatalf("create perpetual output = %q", out)
+	}
+
+	if _, _, err := run("token", "create", "--name", "both", "--expires-in", "1h", "--no-expiry"); err == nil {
+		t.Fatal("--expires-in with --no-expiry must fail")
+	}
+	if _, _, err := run("token", "create", "--name", "negative", "--expires-in", "-1h"); err == nil {
+		t.Fatal("a negative --expires-in must fail")
+	}
+
+	out, _, err = run("token", "list")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, want := range []string{"never\tvalid", "2020-01-01T00:00:00Z\texpired"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("list output = %q, missing %q", out, want)
+		}
+	}
+
+	out, _, err = run("token", "rotate", "id-1")
+	if err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	if !strings.Contains(out, "token: ans_rotated") || !strings.Contains(out, "expires: 2027-02-25T00:00:00Z") {
+		t.Fatalf("rotate output = %q", out)
+	}
+
+	out, _, err = run("token", "rotate", "id-1", "--no-expiry")
+	if err != nil {
+		t.Fatalf("rotate perpetual: %v", err)
+	}
+	if !strings.Contains(out, "expires: never") {
+		t.Fatalf("rotate perpetual output = %q", out)
 	}
 }

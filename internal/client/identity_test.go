@@ -49,7 +49,7 @@ func TestIdentityClient(t *testing.T) {
 		t.Fatalf("ListIdentities: %+v %v", list, err)
 	}
 
-	created, err := c.CreateIdentity(ctx, "bob", false, map[string]string{"payments": "editor"})
+	created, err := c.CreateIdentity(ctx, "bob", false, map[string]string{"payments": "editor"}, nil)
 	if err != nil {
 		t.Fatalf("CreateIdentity: %v", err)
 	}

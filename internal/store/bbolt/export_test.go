@@ -29,6 +29,8 @@ func TestExportImportDocument(t *testing.T) {
 		TokenHash:     authz.HashToken("alice-token"),
 		CreatedAt:     time.Unix(1, 0).UTC(),
 	}
+	expiry := time.Unix(2_000_000_000, 0).UTC()
+	identity.ExpiresAt = &expiry
 	if err := source.PutIdentity(ctx, identity); err != nil {
 		t.Fatalf("PutIdentity: %v", err)
 	}
@@ -75,6 +77,9 @@ func TestExportImportDocument(t *testing.T) {
 	gotIdentity, err := restored.GetIdentityByHash(ctx, identity.TokenHash)
 	if err != nil || gotIdentity.ID != identity.ID || !gotIdentity.DefaultViewer {
 		t.Fatalf("identity = %+v, err = %v", gotIdentity, err)
+	}
+	if gotIdentity.ExpiresAt == nil || !gotIdentity.ExpiresAt.Equal(expiry) {
+		t.Fatalf("restored expiry = %v, want %v", gotIdentity.ExpiresAt, expiry)
 	}
 
 	if err := ImportDocument(dest, doc); err == nil {

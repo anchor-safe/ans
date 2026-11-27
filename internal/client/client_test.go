@@ -286,3 +286,84 @@ func asError(err error, target **Error) bool {
 	}
 	return ok
 }
+
+func TestIdentityMethods(t *testing.T) {
+	var createBody map[string]any
+	var rotateBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/identities":
+			createBody = map[string]any{}
+			_ = json.NewDecoder(r.Body).Decode(&createBody)
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "id-1", "name": "alice", "token": "ans_secret",
+				"expires_at": "2027-02-25T00:00:00Z", "expired": false,
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/identities":
+			_ = json.NewEncoder(w).Encode(map[string]any{"identities": []map[string]any{{
+				"id": "id-1", "name": "alice", "expires_at": nil, "expired": false,
+			}}})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/identities/id-1/rotate":
+			rotateBody = map[string]any{}
+			_ = json.NewDecoder(r.Body).Decode(&rotateBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "id-1", "name": "alice", "token": "ans_new",
+				"expires_at": "2027-02-25T00:00:00Z", "expired": false,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "not_found"}})
+		}
+	}))
+	defer srv.Close()
+
+	c, err := New(srv.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := context.Background()
+	expires := int64(3600)
+	created, err := c.CreateIdentity(ctx, "alice", false, nil, &expires)
+	if err != nil {
+		t.Fatalf("CreateIdentity: %v", err)
+	}
+	if created.Token != "ans_secret" || created.ExpiresAt == nil || created.Expired {
+		t.Fatalf("created = %+v", created)
+	}
+	if createBody["expires_in"] != float64(3600) {
+		t.Fatalf("create body = %v", createBody)
+	}
+
+	if _, err := c.CreateIdentity(ctx, "alice", false, nil, nil); err != nil {
+		t.Fatalf("CreateIdentity without expiry: %v", err)
+	}
+	if _, ok := createBody["expires_in"]; ok {
+		t.Fatalf("create body without expiry = %v", createBody)
+	}
+
+	list, err := c.ListIdentities(ctx)
+	if err != nil {
+		t.Fatalf("ListIdentities: %v", err)
+	}
+	if len(list) != 1 || list[0].ExpiresAt != nil || list[0].Expired {
+		t.Fatalf("list = %+v", list)
+	}
+
+	rotated, err := c.RotateIdentity(ctx, "id-1", &expires)
+	if err != nil {
+		t.Fatalf("RotateIdentity: %v", err)
+	}
+	if rotated.Token != "ans_new" || rotated.ExpiresAt == nil {
+		t.Fatalf("rotated = %+v", rotated)
+	}
+	if rotateBody["expires_in"] != float64(3600) {
+		t.Fatalf("rotate body = %v", rotateBody)
+	}
+	if _, err := c.RotateIdentity(ctx, "id-1", nil); err != nil {
+		t.Fatalf("RotateIdentity without expiry: %v", err)
+	}
+	if len(rotateBody) != 0 {
+		t.Fatalf("rotate body without expiry = %v", rotateBody)
+	}
+}

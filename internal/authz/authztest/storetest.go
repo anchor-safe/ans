@@ -123,6 +123,55 @@ func Run(t *testing.T, open func(t *testing.T) authz.Store) {
 		assertIdentity(t, got, identity)
 	})
 
+	t.Run("expiry", func(t *testing.T) {
+		store := open(t)
+		identity := testIdentity(t, "alice", nil)
+		expiry := time.Unix(2_000_000_000, 0).UTC()
+		identity.ExpiresAt = &expiry
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("create with expiry: %v", err)
+		}
+		got, err := store.GetIdentity(ctx, identity.ID)
+		if err != nil {
+			t.Fatalf("GetIdentity: %v", err)
+		}
+		assertIdentity(t, got, identity)
+
+		identity.ExpiresAt = nil
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("make perpetual: %v", err)
+		}
+		got, err = store.GetIdentity(ctx, identity.ID)
+		if err != nil {
+			t.Fatalf("GetIdentity after perpetual update: %v", err)
+		}
+		assertIdentity(t, got, identity)
+	})
+
+	t.Run("rotate token hash", func(t *testing.T) {
+		store := open(t)
+		identity := testIdentity(t, "alice", nil)
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		oldHash := identity.TokenHash
+		_, newHash, err := authz.NewToken()
+		if err != nil {
+			t.Fatalf("NewToken: %v", err)
+		}
+		identity.TokenHash = newHash
+		if err := store.PutIdentity(ctx, identity); err != nil {
+			t.Fatalf("rotate: %v", err)
+		}
+		if _, err := store.GetIdentityByHash(ctx, oldHash); err != authz.ErrNotFound {
+			t.Fatalf("old hash lookup = %v; want ErrNotFound", err)
+		}
+		got, err := store.GetIdentityByHash(ctx, newHash)
+		if err != nil || got.ID != identity.ID {
+			t.Fatalf("new hash lookup = %+v, %v", got, err)
+		}
+	})
+
 	t.Run("delete", func(t *testing.T) {
 		store := open(t)
 		identity := testIdentity(t, "alice", nil)
@@ -187,6 +236,11 @@ func assertIdentity(t *testing.T, got, want authz.Identity) {
 	t.Helper()
 	if got.ID != want.ID || got.Name != want.Name || got.Admin != want.Admin || got.DefaultViewer != want.DefaultViewer || got.TokenHash != want.TokenHash {
 		t.Fatalf("identity mismatch: got %+v want %+v", got, want)
+	}
+	switch {
+	case got.ExpiresAt == nil && want.ExpiresAt == nil:
+	case got.ExpiresAt == nil || want.ExpiresAt == nil || !got.ExpiresAt.Equal(*want.ExpiresAt):
+		t.Fatalf("expiry mismatch: got %v want %v", got.ExpiresAt, want.ExpiresAt)
 	}
 	if len(got.Bindings) != len(want.Bindings) {
 		t.Fatalf("bindings mismatch: got %+v want %+v", got.Bindings, want.Bindings)
