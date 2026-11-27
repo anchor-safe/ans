@@ -80,8 +80,61 @@ ans-backend restore \
 ```
 
 - Without `--raft`, the command writes a single-node bbolt `store.db`.
-- With `--raft`, it writes an FSM `store.db`; start a fresh single-node with `--raft-single` and rebuild peers through the documented PVC/re-bootstrap procedure. This version does not automate three-node membership restore.
-- After restoring, start the backend, check `/readyz`, read one value, and run the drill again before replacing production.
+- With `--raft`, it writes an FSM `store.db` only. A logical snapshot does not contain `raft.db`, the Raft term or cluster membership.
+
+### Full-cluster restore (three nodes, one snapshot)
+
+The chart can seed every fresh pod from the same logical snapshot before Raft bootstraps. This is the supported three-node recovery path; it never overwrites an existing `store.db`.
+
+1. Stop the old cluster: `kubectl -n argocd scale statefulset ans-anchor-safe --replicas=0`. Restoring while old nodes are running risks split brain.
+2. Give the new pods fresh data directories (new PVCs or a new release). Do not reuse a PVC that still contains `store.db`.
+3. Install with restore enabled and the same bucket and credentials used for backups:
+
+```bash
+helm upgrade --install ans deploy/helm -n argocd \
+  --set restore.enabled=true \
+  --set restore.objectKey='<cluster>/<date>/<object>.snapshot.json.gz' \
+  --set backup.s3.endpoint=minio.example:9000 \
+  --set backup.s3.bucket=ans-backups \
+  --set backup.s3.existingSecret=ans-backup-s3 \
+  --set backup.s3.region=us-east-1
+```
+
+4. Each pod runs `ans-backend restore --raft` in an init container when `/data/store.db` is absent, using the shared key Secret and `backup.s3` credentials. All three pods must import the same object; a partially seeded set leaves inconsistent FSMs.
+5. The lowest voter ID bootstraps the new Raft cluster once all peers are reachable; the other pods join through the headless service. No per-pod bootstrap flag is needed.
+6. Verify:
+
+```bash
+ans --backend https://ans.example --token "$ANS_TOKEN" cluster status
+# cluster: <logical cluster id>  store: <store id>  leader: ans-anchor-safe-0
+# three voters, one leader
+ans --backend https://ans.example --token "$ANS_TOKEN" get <project>/<secret#field>
+```
+
+7. Disable restore again (`--set restore.enabled=false`) so a later accidental fresh PVC does not silently re-seed stale data.
+
+The logical `store_id` and `cluster_id` from the FSM are preserved; `raft.db`, the Raft term and the member list are new. `/v1/cluster` shows the restored logical IDs and the new members. If a pod still has the old `raft.db`, it tries to rejoin the old cluster — wipe that data directory instead.
+
+### Replace one lost node
+
+Membership changes are admin-only, leader-forwarded, one at a time and audited. Check `ans cluster status` first.
+
+```bash
+# A pod with an intact PVC rejoins by itself; no membership change is needed.
+# For a dead node or a lost PVC, remove it only after confirming it is gone:
+ans --backend ... --token ... cluster remove-voter --id ans-anchor-safe-2 --dead
+
+# Start the replacement with the same StatefulSet ID and an empty PVC, then:
+ans --backend ... --token ... cluster add-voter \
+  --id ans-anchor-safe-2 \
+  --address ans-anchor-safe-2.ans-anchor-safe-headless.argocd.svc:8300 \
+  --api-url http://ans-anchor-safe-2.ans-anchor-safe-headless.argocd.svc:8080
+```
+
+- `--api-url` is optional. Its host must match the `--address` host; the admin token is only sent to that peer. With `--api-url` the command waits for catch-up; without it, it reports `catching up` and you poll `cluster status`.
+- Removing the current leader is refused: `cluster transfer-leader --id <other>` first.
+- The API refuses the last voter, any change that leaves fewer than two voters, duplicate IDs or addresses, and a fourth voter.
+- No leader or no quorum means `503 not_ready`; nothing is changed.
 
 ### Key escrow
 
@@ -212,10 +265,27 @@ The three-node chart runs one Raft group; see `docs/raft.md` for architecture an
 - Health: `kubectl -n argocd get statefulset ans-anchor-safe`; `curl /v1/cluster` shows the leader, term and members.
 - Failover is automatic: a killed leader is replaced within the election timeout. Requests during the window return `503 not_ready`; retry them.
 - Quorum: two healthy nodes are enough. With fewer, the API fails closed. Do not "fix" this by restarting pods until the surviving nodes agree.
-- Node with a lost PVC: restore the volume from the node's backup, then delete the pod so it restarts on the restored volume. It rejoins and catches up.
+- Node with a lost PVC: restore the volume from the node's backup, then delete the pod so it restarts on the restored volume. It rejoins and catches up. If no volume snapshot exists, replace the voter with `ans cluster remove-voter`/`add-voter` (see above).
 - Key: all nodes mount the same `ans-anchor-safe-key` Secret. Back it up separately; losing it loses the data.
 - Peer TLS: the certificate lives in `ans-anchor-safe-peer-tls`. To rotate, delete the Secret, run `helm upgrade`, then roll the StatefulSet (`kubectl rollout restart statefulset/ans-anchor-safe`).
 - Upgrades roll one pod at a time; watch `/v1/cluster` and the application health between steps.
+
+### Local three-node environment
+
+For a local cluster without Kubernetes, use the dedicated Compose file. It is test-only: plaintext peer traffic, the shared `devkeys/master.key`, and no backups or escrow.
+
+```bash
+make dev-raft3     # start attached on 8080/8081/8082
+make raft3-smoke   # start, write/read, fail over the leader, rejoin, stop
+make raft3-down    # stop and remove the containers
+```
+
+- Data: `data/raft3/node0..2`; delete that directory for a clean cluster (`RESET=1 make raft3-smoke` does it for you).
+- Token: `dev-token-0123456789`; all nodes use the same key.
+- No node has a bootstrap role: all peers are listed, and the lowest voter ID creates the cluster once every peer answers; `--raft-bootstrap` is recovery-only.
+- Host ports are configurable with `ANS_RAFT3_API_0/1/2` and `ANS_RAFT3_RAFT_0/1/2`, so the cluster can run beside the single-node `make dev` stack.
+- Inspect: `ans --backend http://127.0.0.1:8080 --token dev-token-0123456789 cluster status`.
+- Stopping a container does **not** remove its voter; the configuration still lists three voters and the remaining two keep quorum. Use `cluster remove-voter --dead` only when you are permanently replacing that node.
 
 ### Node restore drill
 

@@ -176,20 +176,26 @@ func run() error {
 		identityStore  authz.Store
 		leader         api.LeaderResolver
 		cluster        api.ClusterInfo
+		clusterAdmin   api.ClusterAdmin
 		snapshotSource backup.SnapshotSource
 		leaderCheck    = func() bool { return true }
+		raftNode       *raftstore.Node
+		raftPeers      []raftstore.BootstrapPeer
+		raftProbe      raftstore.BootstrapProbe
 	)
 
 	if cfg.RaftEnabled {
-		node, err := startRaft(cfg, logger)
+		node, peers, probe, err := startRaft(cfg)
 		if err != nil {
 			return err
 		}
+		raftNode, raftPeers, raftProbe = node, peers, probe
 		replicated := raftstore.NewStore(node)
 		backendStore = replicated
 		identityStore = replicated
 		leader = leaderAdapter{node: node, apiPort: listenPort(cfg.Listen)}
 		cluster = clusterAdapter{node: node}
+		clusterAdmin = node
 		leaderCheck = node.IsLeader
 		snapshotSource = backup.SnapshotSourceFunc(func(context.Context) (backup.Document, uint64, error) {
 			doc, err := node.FSM().ExportDocument()
@@ -292,17 +298,18 @@ func run() error {
 	}
 
 	server, err := api.New(api.Options{
-		Store:      backendStore,
-		Keys:       keyRing,
-		Identities: identityStore,
-		Audit:      audit.New(os.Stdout),
-		Token:      cfg.Token,
-		Logger:     logger,
-		Leader:     leader,
-		Cluster:    cluster,
-		UI:         uiHandler,
-		Backup:     backupService,
-		KeyEscrow:  keyEscrowService,
+		Store:        backendStore,
+		Keys:         keyRing,
+		Identities:   identityStore,
+		Audit:        audit.New(os.Stdout),
+		Token:        cfg.Token,
+		Logger:       logger,
+		Leader:       leader,
+		Cluster:      cluster,
+		UI:           uiHandler,
+		Backup:       backupService,
+		KeyEscrow:    keyEscrowService,
+		ClusterAdmin: clusterAdmin,
 	})
 	if err != nil {
 		return err
@@ -316,6 +323,13 @@ func run() error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpServer.ListenAndServe() }()
 	logger.Info("listening", "addr", cfg.Listen)
+
+	if raftNode != nil {
+		// Automatic bootstrap runs after the API is listening so every node can
+		// answer the peer probe. Readiness stays raft_bootstrapping until the
+		// replicated identity exists.
+		go bootstrapRaft(raftNode, cfg, raftPeers, raftProbe, logger)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -344,14 +358,14 @@ func appVersion() string {
 	return "dev"
 }
 
-func startRaft(cfg config.Config, logger *slog.Logger) (*raftstore.Node, error) {
+func startRaft(cfg config.Config) (*raftstore.Node, []raftstore.BootstrapPeer, raftstore.BootstrapProbe, error) {
 	tlsConfig, err := peerTLS(cfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	peers, err := parsePeers(cfg.RaftPeers)
+	peers, err := parsePeers(cfg.RaftPeers, splitList(cfg.RaftProbeURLs), listenPort(cfg.Listen))
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	node, err := raftstore.New(raftstore.Options{
 		ID:               cfg.RaftID,
@@ -362,17 +376,23 @@ func startRaft(cfg config.Config, logger *slog.Logger) (*raftstore.Node, error) 
 		Timeouts:         raftstore.DefaultTimeouts(),
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
+	return node, peers, peerProbe(cfg.Token), nil
+}
 
-	probe := peerProbe(splitList(cfg.RaftProbeURLs), cfg.Token)
+// bootstrapRaft runs after the API is listening. Every voter must be reachable
+// and none may already own a cluster; the lowest voter ID creates the
+// configuration. --raft-bootstrap only forces the candidate for recovery.
+func bootstrapRaft(node *raftstore.Node, cfg config.Config, peers []raftstore.BootstrapPeer, probe raftstore.BootstrapProbe, logger *slog.Logger) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		bootstrapped, err := node.BootstrapIfNeeded(context.Background(), raftstore.BootstrapOptions{
-			Enabled:   cfg.RaftBootstrap,
-			Single:    cfg.RaftSingle,
-			Peers:     peers,
-			PeerProbe: probe,
+			Enabled: len(peers) > 0,
+			Single:  cfg.RaftSingle,
+			Peers:   peers,
+			Probe:   probe,
+			Force:   cfg.RaftBootstrap,
 		})
 		if err == nil {
 			if bootstrapped {
@@ -387,9 +407,7 @@ func startRaft(cfg config.Config, logger *slog.Logger) (*raftstore.Node, error) 
 		logger.Warn("bootstrap deferred", "error", err)
 		time.Sleep(time.Second)
 	}
-
 	ensureMeta(node, logger)
-	return node, nil
 }
 
 func ensureMeta(node *raftstore.Node, logger *slog.Logger) {
@@ -411,53 +429,65 @@ func ensureMeta(node *raftstore.Node, logger *slog.Logger) {
 	logger.Error("store identity was not initialized; the node will stay not ready")
 }
 
-func peerProbe(urls []string, token string) func(context.Context) (bool, error) {
-	return func(ctx context.Context) (bool, error) {
-		if len(urls) == 0 {
-			return false, nil
-		}
+// peerProbe checks one peer API. A connection error means "not reachable yet"
+// and lets the bootstrap loop retry; it is not a fatal error.
+func peerProbe(token string) raftstore.BootstrapProbe {
+	return func(ctx context.Context, base string) (bool, bool, error) {
 		client := &http.Client{Timeout: 2 * time.Second}
-		reachable := 0
-		for _, base := range urls {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+"/v1/cluster", nil)
-			if err != nil {
-				continue
-			}
-			req.Header.Set("Authorization", "Bearer "+token)
-			resp, err := client.Do(req)
-			if err != nil {
-				continue
-			}
-			var body struct {
-				ClusterID string `json:"cluster_id"`
-			}
-			_ = json.NewDecoder(resp.Body).Decode(&body)
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				reachable++
-			}
-			if body.ClusterID != "" {
-				return true, nil
-			}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+"/v1/cluster", nil)
+		if err != nil {
+			return false, false, err
 		}
-		if reachable == 0 {
-			return false, errors.New("no peer could be reached to check for an existing cluster")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := client.Do(req)
+		if err != nil {
+			return false, false, nil
 		}
-		return false, nil
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return false, false, nil
+		}
+		var body struct {
+			ClusterID string `json:"cluster_id"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+			return false, false, nil
+		}
+		return true, body.ClusterID != "", nil
 	}
 }
 
-func parsePeers(raw string) ([]hraft.Server, error) {
-	var peers []hraft.Server
-	for _, part := range splitList(raw) {
+// parsePeers turns "id@address" entries into bootstrap peers. API URLs come
+// from --raft-probe-urls in the same order, or are derived from the peer host
+// and the local API port.
+func parsePeers(raw string, probeURLs []string, apiPort string) ([]raftstore.BootstrapPeer, error) {
+	parts := splitList(raw)
+	if len(probeURLs) > 0 && len(probeURLs) != len(parts) {
+		return nil, fmt.Errorf("--raft-probe-urls must match --raft-peers (%d vs %d)", len(probeURLs), len(parts))
+	}
+	peers := make([]raftstore.BootstrapPeer, 0, len(parts))
+	for i, part := range parts {
 		id, address, ok := strings.Cut(part, "@")
 		if !ok || id == "" || address == "" {
 			return nil, fmt.Errorf("invalid peer %q, want id@address", part)
 		}
-		peers = append(peers, hraft.Server{
-			ID:       hraft.ServerID(id),
-			Address:  hraft.ServerAddress(address),
-			Suffrage: hraft.Voter,
+		apiURL := ""
+		if len(probeURLs) > 0 {
+			apiURL = strings.TrimSpace(probeURLs[i])
+		} else {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				host = address
+			}
+			apiURL = "http://" + net.JoinHostPort(host, apiPort)
+		}
+		peers = append(peers, raftstore.BootstrapPeer{
+			Server: hraft.Server{
+				ID:       hraft.ServerID(id),
+				Address:  hraft.ServerAddress(address),
+				Suffrage: hraft.Voter,
+			},
+			APIURL: apiURL,
 		})
 	}
 	return peers, nil

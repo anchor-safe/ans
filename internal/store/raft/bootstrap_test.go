@@ -42,16 +42,26 @@ func newBareNode(t *testing.T, id string) *Node {
 	return node
 }
 
+func bootstrapPeer(id string, address hraft.ServerAddress) BootstrapPeer {
+	return BootstrapPeer{
+		Server: hraft.Server{ID: hraft.ServerID(id), Address: address, Suffrage: hraft.Voter},
+		APIURL: "http://" + id,
+	}
+}
+
 func TestBootstrapIfNeededBootstrapsOnce(t *testing.T) {
 	node := newBareNode(t, "n0")
-	peers := []hraft.Server{{ID: "n0", Address: node.transport.LocalAddr(), Suffrage: hraft.Voter}}
+	peers := []BootstrapPeer{
+		bootstrapPeer("n0", node.transport.LocalAddr()),
+		bootstrapPeer("n1", "n1"),
+	}
 	probes := 0
 	opts := BootstrapOptions{
 		Enabled: true,
 		Peers:   peers,
-		PeerProbe: func(context.Context) (bool, error) {
+		Probe: func(context.Context, string) (bool, bool, error) {
 			probes++
-			return false, nil
+			return true, false, nil
 		},
 	}
 
@@ -60,7 +70,7 @@ func TestBootstrapIfNeededBootstrapsOnce(t *testing.T) {
 		t.Fatalf("first bootstrap: %v", err)
 	}
 	if !bootstrapped {
-		t.Fatal("expected the first call to bootstrap")
+		t.Fatal("expected the lowest ID to bootstrap")
 	}
 	bootstrapped, err = node.BootstrapIfNeeded(context.Background(), opts)
 	if err != nil {
@@ -77,9 +87,12 @@ func TestBootstrapIfNeededBootstrapsOnce(t *testing.T) {
 func TestBootstrapSkippedWhenPeerHasCluster(t *testing.T) {
 	node := newBareNode(t, "n0")
 	bootstrapped, err := node.BootstrapIfNeeded(context.Background(), BootstrapOptions{
-		Enabled:   true,
-		Peers:     []hraft.Server{{ID: "n0", Address: node.transport.LocalAddr(), Suffrage: hraft.Voter}},
-		PeerProbe: func(context.Context) (bool, error) { return true, nil },
+		Enabled: true,
+		Peers: []BootstrapPeer{
+			bootstrapPeer("n0", node.transport.LocalAddr()),
+			bootstrapPeer("n1", "n1"),
+		},
+		Probe: func(context.Context, string) (bool, bool, error) { return true, true, nil },
 	})
 	if err != nil {
 		t.Fatalf("BootstrapIfNeeded: %v", err)
@@ -92,6 +105,61 @@ func TestBootstrapSkippedWhenPeerHasCluster(t *testing.T) {
 	}
 }
 
+func TestBootstrapWaitsForPeers(t *testing.T) {
+	node := newBareNode(t, "n0")
+	bootstrapped, err := node.BootstrapIfNeeded(context.Background(), BootstrapOptions{
+		Enabled: true,
+		Peers: []BootstrapPeer{
+			bootstrapPeer("n0", node.transport.LocalAddr()),
+			bootstrapPeer("n1", "n1"),
+		},
+		Probe: func(context.Context, string) (bool, bool, error) { return false, false, nil },
+	})
+	if err == nil {
+		t.Fatal("an unreachable peer must defer bootstrap")
+	}
+	if bootstrapped {
+		t.Fatal("must not bootstrap before every peer is reachable")
+	}
+}
+
+func TestBootstrapOnlyLowestID(t *testing.T) {
+	node := newBareNode(t, "n1")
+	bootstrapped, err := node.BootstrapIfNeeded(context.Background(), BootstrapOptions{
+		Enabled: true,
+		Peers: []BootstrapPeer{
+			bootstrapPeer("n0", "n0"),
+			bootstrapPeer("n1", node.transport.LocalAddr()),
+		},
+		Probe: func(context.Context, string) (bool, bool, error) { return true, false, nil },
+	})
+	if err != nil {
+		t.Fatalf("BootstrapIfNeeded: %v", err)
+	}
+	if bootstrapped {
+		t.Fatal("only the lowest voter ID may bootstrap")
+	}
+}
+
+func TestBootstrapForceCandidate(t *testing.T) {
+	node := newBareNode(t, "n1")
+	bootstrapped, err := node.BootstrapIfNeeded(context.Background(), BootstrapOptions{
+		Enabled: true,
+		Force:   true,
+		Peers: []BootstrapPeer{
+			bootstrapPeer("n0", "n0"),
+			bootstrapPeer("n1", node.transport.LocalAddr()),
+		},
+		Probe: func(context.Context, string) (bool, bool, error) { return true, false, nil },
+	})
+	if err != nil {
+		t.Fatalf("BootstrapIfNeeded: %v", err)
+	}
+	if !bootstrapped {
+		t.Fatal("a forced candidate must bootstrap")
+	}
+}
+
 func TestBootstrapIfNeededDisabled(t *testing.T) {
 	node := newBareNode(t, "n1")
 	bootstrapped, err := node.BootstrapIfNeeded(context.Background(), BootstrapOptions{Enabled: false})
@@ -99,7 +167,7 @@ func TestBootstrapIfNeededDisabled(t *testing.T) {
 		t.Fatalf("BootstrapIfNeeded: %v", err)
 	}
 	if bootstrapped {
-		t.Fatal("a non-bootstrap node must not create a cluster")
+		t.Fatal("a disabled node must not create a cluster")
 	}
 }
 

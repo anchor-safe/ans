@@ -20,19 +20,20 @@ import (
 
 // Options configures a Server.
 type Options struct {
-	Store      store.Store
-	Keys       *crypto.KeyRing
-	Identities authz.Store
-	Audit      *audit.Logger
-	Token      string
-	Logger     *slog.Logger
-	Now        func() time.Time
-	Leader     LeaderResolver
-	Cluster    ClusterInfo
-	HTTPClient *http.Client
-	UI         http.Handler
-	Backup     BackupService
-	KeyEscrow  KeyEscrowService
+	Store        store.Store
+	Keys         *crypto.KeyRing
+	Identities   authz.Store
+	Audit        *audit.Logger
+	Token        string
+	Logger       *slog.Logger
+	Now          func() time.Time
+	Leader       LeaderResolver
+	Cluster      ClusterInfo
+	HTTPClient   *http.Client
+	UI           http.Handler
+	Backup       BackupService
+	KeyEscrow    KeyEscrowService
+	ClusterAdmin ClusterAdmin
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -46,13 +47,14 @@ type Server struct {
 	logger     *slog.Logger
 	now        func() time.Time
 
-	mu          sync.RWMutex
-	degraded    atomic.Value
-	leader      LeaderResolver
-	clusterInfo ClusterInfo
-	httpClient  *http.Client
-	backup      BackupService
-	keyEscrow   KeyEscrowService
+	mu           sync.RWMutex
+	degraded     atomic.Value
+	leader       LeaderResolver
+	clusterInfo  ClusterInfo
+	httpClient   *http.Client
+	backup       BackupService
+	keyEscrow    KeyEscrowService
+	clusterAdmin ClusterAdmin
 
 	handler http.Handler
 }
@@ -66,17 +68,18 @@ func New(opts Options) (*Server, error) {
 		return nil, errors.New("api: token is required")
 	}
 	s := &Server{
-		store:       opts.Store,
-		keys:        opts.Keys,
-		identities:  opts.Identities,
-		rootToken:   opts.Token,
-		audit:       opts.Audit,
-		logger:      opts.Logger,
-		now:         opts.Now,
-		leader:      opts.Leader,
-		clusterInfo: opts.Cluster,
-		backup:      opts.Backup,
-		keyEscrow:   opts.KeyEscrow,
+		store:        opts.Store,
+		keys:         opts.Keys,
+		identities:   opts.Identities,
+		rootToken:    opts.Token,
+		audit:        opts.Audit,
+		logger:       opts.Logger,
+		now:          opts.Now,
+		leader:       opts.Leader,
+		clusterInfo:  opts.Cluster,
+		backup:       opts.Backup,
+		keyEscrow:    opts.KeyEscrow,
+		clusterAdmin: opts.ClusterAdmin,
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -128,6 +131,9 @@ func New(opts Options) (*Server, error) {
 			r.Post("/backups/run", s.backupRun)
 			r.Get("/key-escrow/status", s.keyEscrowStatus)
 			r.Post("/key-escrow/run", s.keyEscrowRun)
+			r.Post("/cluster/voters", s.clusterAddVoter)
+			r.Post("/cluster/voters/{id}/remove", s.clusterRemoveVoter)
+			r.Post("/cluster/leader-transfer", s.clusterTransferLeader)
 		})
 	})
 	if opts.UI != nil {

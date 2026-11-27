@@ -38,18 +38,24 @@ func (s *Store) StoreID(context.Context) (string, error) {
 }
 
 // ListProjects returns encrypted indexes from the leader's FSM.
-func (s *Store) ListProjects(context.Context) ([]store.ProjectIndex, error) {
+func (s *Store) ListProjects(ctx context.Context) ([]store.ProjectIndex, error) {
 	if err := s.node.VerifyLeader(); err != nil {
 		return nil, mapLeadershipError(err)
+	}
+	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrUnavailable, err)
 	}
 	return s.node.FSM().ListProjects()
 }
 
 // ReadProject verifies leadership once, then reads the index and only the
 // requested secrets from local FSM state.
-func (s *Store) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
+func (s *Store) ReadProject(ctx context.Context, project string, fn func(store.ProjectReader) error) error {
 	if err := s.node.VerifyLeader(); err != nil {
 		return mapLeadershipError(err)
+	}
+	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
+		return fmt.Errorf("%w: %v", store.ErrUnavailable, err)
 	}
 	index, err := s.node.FSM().GetProjectIndex(project)
 	if err != nil {

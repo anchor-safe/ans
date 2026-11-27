@@ -27,6 +27,7 @@
 - `ui/` — React SPA source, committed Vite build output and the embedded HTTP handler
 - `deploy/backend` — backend image (API, Raft node, FSM)
 - `deploy/plugin` — CMP definition and the plugin image (ans + helm + kustomize)
+- `deploy/compose` — local single-node and three-node Compose environments; the three-node file is test-only (plaintext peers)
 - `test/leak` — proof that plaintext never reaches disk, logs or audit
 - `test/restore` — backup/restore drill
 - `test/raft` — node data-directory restore drill for the replicated store
@@ -60,6 +61,8 @@
 - `ui/src/main.tsx` — SPA entry point
 - `deploy/plugin/plugin.yaml` — CMP definition
 - `deploy/helm/templates/repo-server-patch.yaml` — sidecar patch rendered as a ConfigMap
+- `deploy/compose/docker-compose.raft3.yml` — local three-node Raft test cluster
+- `deploy/compose/raft3-smoke.sh` — bootstrap/failover/rejoin drill for that cluster
 
 ## Where To Edit
 

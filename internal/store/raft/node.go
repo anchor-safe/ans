@@ -1,6 +1,7 @@
 package raft
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -110,6 +111,8 @@ type Node struct {
 	applyTimeout  time.Duration
 	shutdownOnce  sync.Once
 	verifyCalls   atomic.Uint64
+	barrierMu     sync.Mutex
+	barrierTerm   uint64
 }
 
 // New opens the stores and starts a Raft node.
@@ -231,6 +234,33 @@ func (n *Node) Bootstrap(servers []hraft.Server) error {
 
 // AppliedIndex returns the last applied log index.
 func (n *Node) AppliedIndex() uint64 { return n.raft.AppliedIndex() }
+
+// WaitLeaderApplied ensures the leader has applied its current-term log before
+// serving a read. A single barrier is used per term, so a newly elected or
+// restarted leader cannot serve an intermediate replay state.
+func (n *Node) WaitLeaderApplied(ctx context.Context, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = n.applyTimeout
+	}
+	term := n.raft.CurrentTerm()
+	n.barrierMu.Lock()
+	defer n.barrierMu.Unlock()
+	if term != 0 && n.barrierTerm == term {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+	if err := n.raft.Barrier(timeout).Error(); err != nil {
+		return fmt.Errorf("raft: barrier: %w", err)
+	}
+	if term != 0 {
+		n.barrierTerm = term
+	}
+	return nil
+}
 
 // Stats exposes Raft counters for diagnostics.
 func (n *Node) Stats() map[string]string { return n.raft.Stats() }

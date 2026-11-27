@@ -57,6 +57,70 @@ spec:
               readOnly: true
             - name: keys
               mountPath: /keys
+        {{- if .Values.restore.enabled }}
+        {{- if not .Values.backup.s3.existingSecret }}
+        {{- fail "restore.enabled requires backup.s3.existingSecret" }}
+        {{- end }}
+        {{- if not .Values.restore.objectKey }}
+        {{- fail "restore.objectKey is required when restore.enabled is true" }}
+        {{- end }}
+        - name: restore-data
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              if [ -f /data/store.db ]; then
+                echo "store.db already exists; skipping restore"
+                exit 0
+              fi
+              exec /usr/local/bin/ans-backend restore \
+                --from="s3://{{ required "backup.s3.bucket is required" .Values.backup.s3.bucket }}/{{ .Values.restore.objectKey }}" \
+                --data-dir=/data \
+                --raft \
+                --key-file=/keys/master.key \
+                --s3-endpoint={{ required "backup.s3.endpoint is required" .Values.backup.s3.endpoint | quote }} \
+                --s3-region={{ .Values.backup.s3.region | quote }} \
+                --s3-secure={{ .Values.backup.s3.secure }} \
+                --s3-path-style={{ .Values.backup.s3.pathStyle }} \
+                {{- if .Values.backup.s3.caSecret }}
+                --s3-ca-file=/s3-ca/{{ .Values.backup.s3.caKey }} \
+                {{- end }}
+                --s3-insecure-skip-verify={{ .Values.backup.s3.insecureSkipVerify }}
+          env:
+            - name: TMPDIR
+              value: /tmp
+            - name: ANS_BACKUP_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backup.s3.existingSecret }}
+                  key: access-key
+            - name: ANS_BACKUP_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backup.s3.existingSecret }}
+                  key: secret-key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+            - name: restore-tmp
+              mountPath: /tmp
+            {{- if .Values.backup.s3.caSecret }}
+            - name: s3-ca
+              mountPath: /s3-ca
+              readOnly: true
+            {{- end }}
+        {{- end }}
       containers:
         - name: backend
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -65,9 +129,10 @@ spec:
           args:
             - |
               set -eu
-              ordinal="${HOSTNAME##*-}"
-              extra=""
-              if [ "$ordinal" = "0" ]; then extra="--raft-bootstrap"; fi
+              tls=""
+              {{- if .Values.raft.tls.enabled }}
+              tls="--raft-tls-cert=/raft-tls/tls.crt --raft-tls-key=/raft-tls/tls.key --raft-tls-ca=/raft-tls/ca.crt"
+              {{- end }}
               exec /usr/local/bin/ans-backend \
                 --listen={{ .Values.listen | quote }} \
                 --data-dir=/data \
@@ -79,12 +144,7 @@ spec:
                 --raft-advertise="$HOSTNAME.{{ $headless }}.{{ .Release.Namespace }}.svc:{{ .Values.raft.port }}" \
                 --raft-peers="{{ include "anchor-safe.raftPeers" . }}" \
                 --raft-probe-urls="{{ include "anchor-safe.raftProbeURLs" . }}" \
-                {{- if .Values.raft.tls.enabled }}
-                --raft-tls-cert=/raft-tls/tls.crt \
-                --raft-tls-key=/raft-tls/tls.key \
-                --raft-tls-ca=/raft-tls/ca.crt \
-                {{- end }}
-                $extra
+                $tls
           env:
             - name: ANS_TOKEN
               valueFrom:
@@ -234,7 +294,7 @@ spec:
             secretName: {{ $tlsSecret }}
             defaultMode: 0440
         {{- end }}
-        {{- if and .Values.backup.enabled .Values.backup.s3.caSecret }}
+        {{- if and .Values.backup.s3.caSecret (or .Values.backup.enabled .Values.restore.enabled) }}
         - name: s3-ca
           secret:
             secretName: {{ .Values.backup.s3.caSecret }}
@@ -245,6 +305,10 @@ spec:
           secret:
             secretName: {{ .Values.keyEscrow.s3.caSecret }}
             defaultMode: 0440
+        {{- end }}
+        {{- if .Values.restore.enabled }}
+        - name: restore-tmp
+          emptyDir: {}
         {{- end }}
   volumeClaimTemplates:
     - metadata:

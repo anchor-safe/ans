@@ -31,9 +31,10 @@ Install into the Argo CD namespace when `argocd.enabled=true`, so the CMP sideca
 
 ## Bootstrap and peer discovery
 
-- Pod `-0` may bootstrap. Before doing so it probes every peer's `GET /v1/cluster`.
-- If any reachable peer already reports a cluster ID, no bootstrap happens; the pod joins the existing cluster.
-- If no peer is reachable, bootstrap is deferred and retried; the pod never guesses.
+- Every pod with no existing state participates in automatic bootstrap. It probes every other voter's `GET /v1/cluster`.
+- If any reachable peer already reports a cluster ID, no bootstrap happens; the pod waits to join the existing cluster.
+- Bootstrap is deferred while any configured voter is unreachable. When all voters answer with an empty cluster ID, only the voter with the lowest ID creates the three-voter configuration; the others wait to be contacted.
+- `--raft-bootstrap` is a recovery-only override that forces this node to be the candidate; it still waits for all peers and never creates a second cluster. Use it on one node only, with the others stopped.
 - After bootstrap the leader applies `init_meta` once. `store_id` and `cluster_id` are replicated and identical on all nodes; they participate in the encryption AAD.
 - A restarted node with state never bootstraps; it catches up automatically.
 
@@ -44,7 +45,7 @@ Install into the Argo CD namespace when `argocd.enabled=true`, so the CMP sideca
 - No static leader address exists. Each request resolves `raft.Leader()` at that moment.
 - A non-leader forwards the request once, preserving method, path, body and `Authorization`, and marks it with `X-Ans-Forwarded`.
 - A forwarded request that reaches another non-leader is rejected with `503 not_ready` — forwarding never loops.
-- Reads on the leader run `VerifyLeader` (a quorum check) before returning data, so a deposed leader cannot serve stale secrets.
+- Reads on the leader run `VerifyLeader` (a quorum check) and a per-term barrier before returning data, so a deposed or newly elected leader cannot serve stale or intermediate replay state.
 - During an election, requests fail with a retryable `503 not_ready`.
 
 ## Readiness and status
@@ -65,20 +66,44 @@ Followers stay ready: they can forward. `no_leader` is not a readiness reason; i
 | leader down | new leader within the election timeout; requests during the window fail closed |
 | quorum lost (2 of 3) | reads and writes return `503 not_ready`; no stale data |
 | node restart with PVC | automatic rejoin |
-| node PVC lost | restore from backup (see the runbook) |
+| node PVC lost | restore from a volume snapshot or replace the voter (see the runbook) |
 | key Secret lost | data is unrecoverable; restore the key backup |
 
 ## Backups and restore
 
 - Back up the key Secret separately from the node PVCs.
-- A node is restored by recreating its PVC from a snapshot of the same node, then starting the pod; it rejoins and catches up.
-- A whole-cluster restore uses the same key plus one node's PVC (or all three).
-- With S3 backups enabled, the leader uploads the same logical document used by Raft snapshots. `ans-backend restore --raft` writes a fresh FSM `store.db`; start it as a single-node cluster and rebuild peers manually. This does not restore membership automatically.
-- The drill is covered by `test/raft/restore_test.go`, `internal/restore`, and the runbook.
+- A node with an intact PVC rejoins by itself. A lost PVC can be recreated from a volume snapshot, or replaced as a voter (see below).
+- With S3 backups enabled, the leader uploads the same logical document used by Raft snapshots.
+- **Full-cluster restore:** the chart's opt-in `restore.enabled` init container imports one snapshot into every fresh pod (`ans-backend restore --raft`), then the normal bootstrap forms the cluster. Existing `store.db` files are never overwritten.
+- The logical `store_id` and `cluster_id` are preserved by the snapshot; `raft.db`, the term and the member list are new. `/v1/cluster` shows the logical IDs and the current members.
+- Drills: `test/raft/restore_test.go`, `test/raft/dr_test.go`, `internal/store/raft/dr_test.go`, `internal/restore`, and the runbook.
+
+## Membership operations
+
+Membership is changed only by an administrator, through the API or `ans cluster`; there is no UI.
+
+```bash
+ans --backend ... --token ... cluster status
+ans --backend ... --token ... cluster add-voter --id <id> --address <host:port> [--api-url <url>]
+ans --backend ... --token ... cluster remove-voter --id <id> --dead
+ans --backend ... --token ... cluster transfer-leader --id <id>
+```
+
+| Rule | Behavior |
+|---|---|
+| role | admin/root only; viewers and editors get `403 forbidden` |
+| leadership | follower calls forward to the leader; no leader gives `503 not_ready` |
+| removal | requires `dead` confirmation; refuses the last voter and any change below two voters |
+| leader | removing the current leader is refused; transfer first |
+| duplicates | duplicate ID or address and a fourth voter are refused with `409 conflict` |
+| catch-up | `add-voter` commits the configuration; `--api-url` bounds the wait and reports `catching up` until the member is current |
+
+`api_url` is restricted to the same host as the voter's Raft address so the admin token is never sent to an arbitrary endpoint.
 
 ## Limitations
 
-- Only three voting nodes; adding or removing voters is not automated.
-- A permanently lost node is replaced by restoring its PVC, not by adding a new voter.
+- Only three voting nodes; adding or removing voters is a manual admin operation.
+- A permanently lost node is replaced either by restoring its PVC or by removing and re-adding that voter.
+- Logical-snapshot restore does not carry `raft.db` or membership; the full-cluster path seeds all three nodes before bootstrap.
 - No migration from a single-node bbolt store; three-node installs start empty.
 - Peer certificates are shared by all pods; rotation requires deleting the Secret and rolling the StatefulSet.

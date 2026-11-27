@@ -76,6 +76,7 @@ func newRootCommand() *cobra.Command {
 		newProjectCommand(g),
 		newSecretCommand(g),
 		newTokenCommand(g),
+		newClusterCommand(g),
 	)
 	return root
 }

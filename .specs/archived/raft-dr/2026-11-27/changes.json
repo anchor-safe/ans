@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "slug": "raft-dr",
+  "base_sha": "7d94d79ea1d4503c5a96ecae9c023da78039978e",
+  "head_sha": "a65b006b633f3e4e3495474e85a2693b5a5966c7",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-27T06:35:57Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "a65b006b633f3e4e3495474e85a2693b5a5966c7",
+      "subject": "feat(raft-dr): automatic bootstrap, guarded membership and cluster DR"
+    },
+    {
+      "sha": "5dc4d3f63fdd9cb32b506ce65a285e60d3050f3e",
+      "subject": "docs: refresh internal module context"
+    }
+  ],
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 12,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 91,
+      "deletions": 61,
+      "tasks": [
+        "T2.1",
+        "T5.0",
+        "T5.3"
+      ]
+    },
+    {
+      "path": "cmd/ans/cli_test.go",
+      "status": "M",
+      "additions": 81,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/cluster.go",
+      "status": "A",
+      "additions": 165,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/main.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/compose/docker-compose.raft3.yml",
+      "status": "A",
+      "additions": 89,
+      "tasks": [
+        "T5.1",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "deploy/compose/raft3-smoke.sh",
+      "status": "A",
+      "additions": 128,
+      "tasks": [
+        "T5.0",
+        "T5.2"
+      ],
+      "anchors": [
+        "wait_cluster"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 74,
+      "deletions": 10,
+      "tasks": [
+        "T3.1",
+        "T5.4"
+      ],
+      "anchors": [
+        "raft-probe-urls",
+        "restore-data"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 10,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 36,
+      "deletions": 11,
+      "tasks": [
+        "T4.1",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 73,
+      "deletions": 3,
+      "tasks": [
+        "T4.1",
+        "T5.2",
+        "T5.4"
+      ],
+      "anchors": [
+        "restore.enabled"
+      ]
+    },
+    {
+      "path": "internal/CONTEXT.md",
+      "status": "M",
+      "additions": 33,
+      "deletions": 36
+    },
+    {
+      "path": "internal/api/cluster.go",
+      "status": "M",
+      "additions": 144,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/cluster_membership_test.go",
+      "status": "A",
+      "additions": 310,
+      "tasks": [
+        "T2.1",
+        "T4.2"
+      ],
+      "anchors": [
+        "TestClusterMembershipRoleMatrix"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 37,
+      "deletions": 31,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/client/client.go",
+      "status": "M",
+      "additions": 61,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/client/client_test.go",
+      "status": "M",
+      "additions": 82,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestClusterMethods"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/CONTEXT.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 4,
+      "tasks": [
+        "T5.3",
+        "T5.5"
+      ]
+    },
+    {
+      "path": "internal/store/raft/bootstrap.go",
+      "status": "M",
+      "additions": 91,
+      "deletions": 13,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/bootstrap_test.go",
+      "status": "M",
+      "additions": 76,
+      "deletions": 8,
+      "tasks": [
+        "T5.3"
+      ],
+      "anchors": [
+        "TestBootstrapOnlyLowestID"
+      ]
+    },
+    {
+      "path": "internal/store/raft/dr_test.go",
+      "status": "A",
+      "additions": 138,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "TestRestoreSeedThreeNodesToQuorum"
+      ]
+    },
+    {
+      "path": "internal/store/raft/membership.go",
+      "status": "A",
+      "additions": 223,
+      "tasks": [
+        "T1.1",
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/membership_test.go",
+      "status": "A",
+      "additions": 95,
+      "tasks": [
+        "T1.1",
+        "T1.2"
+      ],
+      "anchors": [
+        "TestMembershipSafety",
+        "TestWaitForVoter"
+      ]
+    },
+    {
+      "path": "internal/store/raft/node.go",
+      "status": "M",
+      "additions": 30,
+      "tasks": [
+        "T1.1",
+        "T5.5"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 8,
+      "deletions": 2,
+      "tasks": [
+        "T5.5"
+      ]
+    },
+    {
+      "path": "test/raft/dr_test.go",
+      "status": "A",
+      "additions": 170,
+      "tasks": [
+        "T4.2"
+      ],
+      "anchors": [
+        "TestReplaceLostVoter"
+      ]
+    }
+  ],
+  "unmapped": [
+    "internal/CONTEXT.md"
+  ],
+  "declared_not_changed": [
+    "test/raft/restore_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/raft-dr/contracts/cluster.md",
+    ".specs/active/raft-dr/plan.md",
+    ".specs/active/raft-dr/spec.md",
+    ".specs/active/raft-dr/tasks.md",
+    ".specs/active/raft-dr/trace-meta.json",
+    ".specs/active/raft-dr/verify.md"
+  ]
+}

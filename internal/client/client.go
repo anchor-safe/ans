@@ -240,6 +240,67 @@ func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, er
 	return out.Values, nil
 }
 
+// ClusterMember is one Raft member in the read-only cluster view.
+type ClusterMember struct {
+	ID      string `json:"id"`
+	Address string `json:"address"`
+	Voter   bool   `json:"voter"`
+	Leader  bool   `json:"leader"`
+}
+
+// ClusterStatus is the value-free cluster view.
+type ClusterStatus struct {
+	ClusterID    string          `json:"cluster_id"`
+	StoreID      string          `json:"store_id"`
+	Leader       *string         `json:"leader"`
+	Term         uint64          `json:"term"`
+	AppliedIndex uint64          `json:"applied_index"`
+	Members      []ClusterMember `json:"members"`
+}
+
+// ClusterStatus returns the read-only cluster view.
+func (c *Client) ClusterStatus(ctx context.Context) (ClusterStatus, error) {
+	var out ClusterStatus
+	if err := c.do(ctx, http.MethodGet, "/v1/cluster", nil, &out); err != nil {
+		return ClusterStatus{}, err
+	}
+	return out, nil
+}
+
+// AddVoter adds one Raft voter. catchingUp is true when the API committed the
+// configuration but did not wait for data catch-up.
+func (c *Client) AddVoter(ctx context.Context, id, address, apiURL string) (bool, error) {
+	body := struct {
+		ID      string `json:"id"`
+		Address string `json:"address"`
+		APIURL  string `json:"api_url,omitempty"`
+	}{ID: id, Address: address, APIURL: apiURL}
+	var out struct {
+		Added      bool `json:"added"`
+		CatchingUp bool `json:"catching_up"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/v1/cluster/voters", body, &out); err != nil {
+		return false, err
+	}
+	return out.CatchingUp, nil
+}
+
+// RemoveVoter removes a confirmed-dead voter.
+func (c *Client) RemoveVoter(ctx context.Context, id string, dead bool) error {
+	body := struct {
+		Dead bool `json:"dead"`
+	}{Dead: dead}
+	return c.do(ctx, http.MethodPost, "/v1/cluster/voters/"+url.PathEscape(id)+"/remove", body, nil)
+}
+
+// TransferLeader moves leadership to a current voter.
+func (c *Client) TransferLeader(ctx context.Context, id string) error {
+	body := struct {
+		ID string `json:"id"`
+	}{ID: id}
+	return c.do(ctx, http.MethodPost, "/v1/cluster/leader-transfer", body, nil)
+}
+
 func secretPath(project, secret string) string {
 	return "/v1/projects/" + url.PathEscape(project) + "/secrets/" + url.PathEscape(secret)
 }
