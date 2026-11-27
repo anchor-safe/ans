@@ -318,11 +318,16 @@ The automated version is `go test -race ./test/raft/`.
 
 ## Audit
 
-- One JSON event per operation on **stdout**; server logs go to **stderr**.
-- Fields: `ts`, `request_id`, `op`, `caller` (token fingerprint), `project`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
+- One JSON event per operation on **stdout**; the same value-free event is appended to the replicated audit log.
+- Fields: `ts`, `request_id`, `op`, `caller`, `project`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
 - Values are never logged. `ciphertext_sha256` is a digest of the ciphertext, not of the secret.
-- Ship stdout to your log system (Loki, Vector, Filebeat). Correlate with server logs through `request_id`, which is also returned as `X-Request-ID`.
-- Decide retention with your security team; this build writes no audit file of its own.
+- Admins read the retained log at `GET /v1/audit` or the **Audit** page: newest-first, filters, cursor pagination, retention metadata. Reads are leader-served and leader-forwarded.
+- Retention is bounded by `ANS_AUDIT_MAX_EVENTS` (default 10000) and `ANS_AUDIT_MAX_AGE` (default 2160h/90d). Count is enforced on append; the leader prunes age hourly. Oldest events are evicted first.
+- A successful allow operation fails closed with `503 not_ready` if its audit append cannot commit. A denied operation still returns its denial. A mutation may have applied before the 503: reconcile with a read/revision retry before retrying blindly.
+- Follower-local `auth_expired` and other pre-forward denials remain on stdout; the replicated view covers leader-served operations. Keep shipping stdout to your SIEM (Loki, Vector, Filebeat) and correlate through `request_id`.
+- Snapshots and logical backups include retained audit records. Old backups without audit restore with an empty log; backup size follows retention.
+- Run the local drill with `make audit-drill`; it writes, filters, paginates, restarts and re-reads the log.
+
 
 ## Capacity and limits
 

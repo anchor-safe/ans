@@ -1,88 +1,91 @@
 package audit
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
-func TestEmitWritesOneValueFreeJSONEvent(t *testing.T) {
-	var buf bytes.Buffer
-	logger := New(&buf)
+func testRecord(id uint64) Record {
+	return Record{
+		ID: id,
+		Event: Event{
+			Time:      time.Unix(1_700_000_000+int64(id), 0).UTC().Format(time.RFC3339Nano),
+			RequestID: "req-1",
+			Op:        "reveal",
+			Caller:    "alice",
+			CallerID:  "id-1",
+			Project:   "payments",
+			Secret:    "database",
+			Decision:  "allow",
+		},
+	}
+}
 
-	err := logger.Emit(Event{
-		RequestID:        "req-1",
-		Op:               "put",
-		Caller:           Fingerprint("token-1"),
-		Project:          "payments",
-		Field:            "db-password",
-		Decision:         "allow",
-		Revision:         3,
-		CiphertextSHA256: Digest([]byte("ciphertext")),
-		DurationMS:       2,
-	})
+func TestListOptionsMatch(t *testing.T) {
+	record := testRecord(5)
+	if !(ListOptions{}).Match(record) {
+		t.Fatal("empty filters must match")
+	}
+	if !(ListOptions{Op: "reveal", Decision: "allow", Caller: "alice", Project: "payments", Secret: "database"}).Match(record) {
+		t.Fatal("matching filters rejected the record")
+	}
+	for name, opts := range map[string]ListOptions{
+		"op":         {Op: "delete"},
+		"decision":   {Decision: "deny"},
+		"caller":     {Caller: "bob"},
+		"caller id":  {CallerID: "id-2"},
+		"project":    {Project: "billing"},
+		"secret":     {Secret: "other"},
+		"request id": {RequestID: "req-2"},
+		"before id":  {BeforeID: 5},
+	} {
+		if opts.Match(record) {
+			t.Fatalf("%s filter matched a non-matching record", name)
+		}
+	}
+
+	from := time.Unix(1_700_000_000, 0).UTC()
+	to := from.Add(10 * time.Second)
+	if !(ListOptions{From: from, To: to}).Match(record) {
+		t.Fatal("time range rejected the record")
+	}
+	if (ListOptions{From: to.Add(time.Second)}).Match(record) {
+		t.Fatal("future from matched")
+	}
+	if (ListOptions{To: from.Add(-time.Second)}).Match(record) {
+		t.Fatal("past to matched")
+	}
+}
+
+func TestListOptionsNormalize(t *testing.T) {
+	if got := (ListOptions{}).Normalize().Limit; got != DefaultListLimit {
+		t.Fatalf("default limit = %d", got)
+	}
+	if got := (ListOptions{Limit: MaxListLimit + 1}).Normalize().Limit; got != MaxListLimit {
+		t.Fatalf("max limit = %d", got)
+	}
+	if got := (ListOptions{Limit: 25}).Normalize().Limit; got != 25 {
+		t.Fatalf("explicit limit = %d", got)
+	}
+}
+
+func TestRecordJSONIsValueFreeAndFlattened(t *testing.T) {
+	record := testRecord(7)
+	raw, err := json.Marshal(record)
 	if err != nil {
-		t.Fatalf("Emit: %v", err)
+		t.Fatalf("marshal: %v", err)
 	}
-
-	line := strings.TrimSuffix(buf.String(), "\n")
-	if strings.Contains(line, "\n") {
-		t.Fatalf("expected a single line, got %q", buf.String())
+	text := string(raw)
+	for _, want := range []string{`"id":7`, `"op":"reveal"`, `"caller":"alice"`, `"decision":"allow"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("record %s missing %s", text, want)
+		}
 	}
-
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(line), &raw); err != nil {
-		t.Fatalf("event is not valid JSON: %v", err)
-	}
-	if _, ok := raw["value"]; ok {
-		t.Fatal("audit event must not carry a value field")
-	}
-	if raw["op"] != "put" || raw["project"] != "payments" || raw["decision"] != "allow" {
-		t.Fatalf("unexpected event: %v", raw)
-	}
-	if raw["ts"] == "" || raw["ts"] == nil {
-		t.Fatal("timestamp missing")
-	}
-}
-
-func TestFingerprint(t *testing.T) {
-	a := Fingerprint("token-a")
-	b := Fingerprint("token-b")
-	if len(a) != 8 {
-		t.Fatalf("fingerprint length = %d", len(a))
-	}
-	if a == b {
-		t.Fatal("different tokens must have different fingerprints")
-	}
-	if a != Fingerprint("token-a") {
-		t.Fatal("fingerprint must be stable")
-	}
-}
-
-func TestDigest(t *testing.T) {
-	if Digest(nil) != Digest([]byte{}) {
-		t.Fatal("digest of empty input must be stable")
-	}
-	if Digest([]byte("a")) == Digest([]byte("b")) {
-		t.Fatal("different input must digest differently")
-	}
-}
-
-func TestEmitIncludesCallerIdentity(t *testing.T) {
-	var buf bytes.Buffer
-	logger := New(&buf)
-	if err := logger.Emit(Event{Op: "reveal", Caller: "alice", CallerID: "id-1", Decision: "allow"}); err != nil {
-		t.Fatalf("Emit: %v", err)
-	}
-	var raw map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(buf.String())), &raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if raw["caller"] != "alice" || raw["caller_id"] != "id-1" {
-		t.Fatalf("event = %v", raw)
-	}
-	if _, ok := raw["value"]; ok {
-		t.Fatal("audit event carries a value")
+	for _, forbidden := range []string{"value", "token", "key"} {
+		if strings.Contains(strings.ToLower(text), forbidden) {
+			t.Fatalf("record leaks %s: %s", forbidden, text)
+		}
 	}
 }

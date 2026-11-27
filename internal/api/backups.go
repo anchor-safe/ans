@@ -78,6 +78,9 @@ func (s *Server) backupRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "backup_run", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "backup_run", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
 }

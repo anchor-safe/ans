@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 )
@@ -30,6 +31,15 @@ func validDocument() Document {
 				CreatedAt: time.Unix(1, 0).UTC(),
 			},
 		},
+		Audit: []audit.Record{{
+			ID: 1,
+			Event: audit.Event{
+				Time:     time.Unix(1_700_000_000, 0).UTC().Format(time.RFC3339Nano),
+				Op:       "reveal",
+				Caller:   "alice",
+				Decision: "allow",
+			},
+		}},
 	}
 }
 
@@ -51,6 +61,9 @@ func TestDocumentValidate(t *testing.T) {
 		{"secret key", func(d *Document) { d.Secrets["bad"] = model.Record{} }},
 		{"identity key", func(d *Document) { d.Identities["other"] = authz.Identity{ID: "id-1", TokenHash: "hash"} }},
 		{"identity hash", func(d *Document) { d.Identities["id-1"] = authz.Identity{ID: "id-1"} }},
+		{"audit id", func(d *Document) { d.Audit[0].ID = 0 }},
+		{"audit order", func(d *Document) { d.Audit = append(d.Audit, d.Audit[0]) }},
+		{"audit incomplete", func(d *Document) { d.Audit[0].Op = "" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

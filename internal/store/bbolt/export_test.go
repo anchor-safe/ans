@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -34,6 +35,11 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.PutIdentity(ctx, identity); err != nil {
 		t.Fatalf("PutIdentity: %v", err)
 	}
+	if err := source.AppendAudit(ctx, []audit.Event{{
+		Time: time.Unix(1_700_000_000, 0).UTC().Format(time.RFC3339Nano), Op: "reveal", Caller: "alice", Decision: "allow",
+	}}, audit.Retention{}); err != nil {
+		t.Fatalf("AppendAudit: %v", err)
+	}
 	doc, err := source.ExportDocument(ctx)
 	if err != nil {
 		t.Fatalf("ExportDocument: %v", err)
@@ -41,7 +47,7 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.Close(); err != nil {
 		t.Fatalf("Close source: %v", err)
 	}
-	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 3 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 {
+	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 3 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 {
 		t.Fatalf("document = %+v", doc)
 	}
 
@@ -80,6 +86,10 @@ func TestExportImportDocument(t *testing.T) {
 	}
 	if gotIdentity.ExpiresAt == nil || !gotIdentity.ExpiresAt.Equal(expiry) {
 		t.Fatalf("restored expiry = %v, want %v", gotIdentity.ExpiresAt, expiry)
+	}
+	page, err := restored.ListAudit(ctx, audit.ListOptions{})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
+		t.Fatalf("restored audit = %+v, %v", page, err)
 	}
 
 	if err := ImportDocument(dest, doc); err == nil {

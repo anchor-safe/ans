@@ -91,14 +91,17 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "secret_create",
 		Project:    project,
 		Secret:     req.Name,
 		Decision:   "allow",
 		Revision:   doc.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusCreated, createSecretResponse{
 		Project:         project,
 		Secret:          req.Name,
@@ -141,7 +144,7 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 		fields[name] = entry.Value
 	}
 	names := secretFieldNames(doc.Fields)
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "reveal_secret",
 		Project:    project,
 		Secret:     secretName,
@@ -149,7 +152,10 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 		Decision:   "allow",
 		Revision:   doc.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, secretResponse{
 		Project:         project,
 		Secret:          secretName,
@@ -233,7 +239,7 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "write_secret",
 		Project:          project,
 		Secret:           secretName,
@@ -242,7 +248,10 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 		Revision:         doc.Revision,
 		CiphertextSHA256: audit.Digest(rec.Ciphertext),
 		DurationMS:       time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, secretPutResponse{ProjectRevision: rec.Revision, SecretRevision: doc.Revision})
 }
 
@@ -283,7 +292,7 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "secret_delete",
 		Project:          project,
 		Secret:           secretName,
@@ -291,7 +300,10 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 		Revision:         rec.Revision,
 		CiphertextSHA256: audit.Digest(rec.Ciphertext),
 		DurationMS:       time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

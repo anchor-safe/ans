@@ -1,5 +1,5 @@
 // Package storetest provides a reusable contract suite for Store
-// implementations plus an in-memory reference store for tests.
+// implementations plus an in-Memory reference store for tests.
 package storetest
 
 import (
@@ -10,7 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -229,25 +231,27 @@ func record(revision uint64, ciphertext string) model.Record {
 	}
 }
 
-// NewMemory returns an in-memory Store suitable for tests.
-func NewMemory() store.Store {
-	return &memory{
+// NewMemory returns an in-Memory Store suitable for tests.
+func NewMemory() *Memory {
+	return &Memory{
 		id:       "mem-store",
 		projects: map[string]model.Record{},
 		secrets:  map[string]model.Record{},
 	}
 }
 
-type memory struct {
-	mu       sync.RWMutex
-	id       string
-	projects map[string]model.Record
-	secrets  map[string]model.Record
+type Memory struct {
+	mu           sync.RWMutex
+	id           string
+	projects     map[string]model.Record
+	secrets      map[string]model.Record
+	auditRecords []audit.Record
+	nextAuditID  uint64
 }
 
-func (m *memory) StoreID(context.Context) (string, error) { return m.id, nil }
+func (m *Memory) StoreID(context.Context) (string, error) { return m.id, nil }
 
-func (m *memory) ListProjects(context.Context) ([]store.ProjectIndex, error) {
+func (m *Memory) ListProjects(context.Context) ([]store.ProjectIndex, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := make([]store.ProjectIndex, 0, len(m.projects))
@@ -258,7 +262,7 @@ func (m *memory) ListProjects(context.Context) ([]store.ProjectIndex, error) {
 	return out, nil
 }
 
-func (m *memory) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
+func (m *Memory) ReadProject(_ context.Context, project string, fn func(store.ProjectReader) error) error {
 	m.mu.RLock()
 	index, ok := m.projects[project]
 	if !ok {
@@ -276,7 +280,7 @@ func (m *memory) ReadProject(_ context.Context, project string, fn func(store.Pr
 	return fn(memoryReader{index: index, secrets: secrets})
 }
 
-func (m *memory) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
+func (m *Memory) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	current, exists := m.projects[project]
@@ -297,7 +301,7 @@ func (m *memory) PutProject(_ context.Context, project string, index model.Recor
 	return nil
 }
 
-func (m *memory) DeleteProject(_ context.Context, project string) error {
+func (m *Memory) DeleteProject(_ context.Context, project string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.projects[project]; !ok {
@@ -313,7 +317,66 @@ func (m *memory) DeleteProject(_ context.Context, project string) error {
 	return nil
 }
 
-func (m *memory) Close() error { return nil }
+func (m *Memory) Close() error { return nil }
+
+// AppendAudit assigns sequence IDs and appends value-free events.
+func (m *Memory) AppendAudit(_ context.Context, events []audit.Event, retention audit.Retention) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, event := range events {
+		m.nextAuditID++
+		m.auditRecords = append(m.auditRecords, audit.Record{ID: m.nextAuditID, Event: event})
+	}
+	m.pruneAuditLocked(retention, time.Now())
+	return nil
+}
+
+// ListAudit returns newest-first matching records.
+func (m *Memory) ListAudit(_ context.Context, opts audit.ListOptions) (audit.ListResult, error) {
+	opts = opts.Normalize()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	records := make([]audit.Record, 0, opts.Limit)
+	var next uint64
+	for i := len(m.auditRecords) - 1; i >= 0; i-- {
+		record := m.auditRecords[i]
+		if !opts.Match(record) {
+			continue
+		}
+		if len(records) == opts.Limit {
+			next = records[len(records)-1].ID
+			break
+		}
+		records = append(records, record)
+	}
+	return audit.ListResult{Records: records, NextBeforeID: next}, nil
+}
+
+// PruneAudit applies age and count retention.
+func (m *Memory) PruneAudit(_ context.Context, retention audit.Retention) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pruneAuditLocked(retention, time.Now())
+	return nil
+}
+
+func (m *Memory) pruneAuditLocked(retention audit.Retention, now time.Time) {
+	if retention.MaxAge > 0 {
+		cutoff := now.Add(-retention.MaxAge)
+		kept := m.auditRecords[:0]
+		for _, record := range m.auditRecords {
+			ts, err := time.Parse(time.RFC3339Nano, record.Time)
+			if err == nil && ts.Before(cutoff) {
+				continue
+			}
+			kept = append(kept, record)
+		}
+		m.auditRecords = kept
+	}
+	if retention.MaxEvents > 0 && len(m.auditRecords) > retention.MaxEvents {
+		m.auditRecords = append([]audit.Record(nil), m.auditRecords[len(m.auditRecords)-retention.MaxEvents:]...)
+	}
+}
 
 type memoryReader struct {
 	index   model.Record

@@ -109,7 +109,10 @@ func (s *Server) clusterAddVoter(w http.ResponseWriter, r *http.Request) {
 		s.writeClusterError(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "cluster_add_voter", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "cluster_add_voter", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	if req.APIURL == "" {
 		writeJSON(w, http.StatusAccepted, map[string]any{"added": true, "catching_up": true})
 		return
@@ -143,7 +146,10 @@ func (s *Server) clusterRemoveVoter(w http.ResponseWriter, r *http.Request) {
 		s.writeClusterError(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "cluster_remove_voter", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "cluster_remove_voter", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": true})
 }
 
@@ -170,7 +176,10 @@ func (s *Server) clusterTransferLeader(w http.ResponseWriter, r *http.Request) {
 		s.writeClusterError(w, err)
 		return
 	}
-	s.emit(r.Context(), audit.Event{Op: "cluster_leader_transfer", Decision: "allow"})
+	if err := s.emitCritical(r.Context(), audit.Event{Op: "cluster_leader_transfer", Decision: "allow"}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"transferred": true})
 }
 

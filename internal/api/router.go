@@ -20,25 +20,29 @@ import (
 
 // Options configures a Server.
 type Options struct {
-	Store        store.Store
-	Keys         *crypto.KeyRing
-	Identities   authz.Store
-	Audit        *audit.Logger
-	Token        string
-	Logger       *slog.Logger
-	Now          func() time.Time
-	Leader       LeaderResolver
-	Cluster      ClusterInfo
-	HTTPClient   *http.Client
-	UI           http.Handler
-	Backup       BackupService
-	KeyEscrow    KeyEscrowService
-	ClusterAdmin ClusterAdmin
+	Store          store.Store
+	AuditLog       store.AuditStore
+	AuditRetention audit.Retention
+	Keys           *crypto.KeyRing
+	Identities     authz.Store
+	Audit          *audit.Logger
+	Token          string
+	Logger         *slog.Logger
+	Now            func() time.Time
+	Leader         LeaderResolver
+	Cluster        ClusterInfo
+	HTTPClient     *http.Client
+	UI             http.Handler
+	Backup         BackupService
+	KeyEscrow      KeyEscrowService
+	ClusterAdmin   ClusterAdmin
 }
 
 // Server implements http.Handler for the Anchor Safe API.
 type Server struct {
 	store      store.Store
+	auditLog   store.AuditStore
+	auditRet   audit.Retention
 	keys       *crypto.KeyRing
 	identities authz.Store
 	authorizer authz.Authorizer
@@ -67,8 +71,16 @@ func New(opts Options) (*Server, error) {
 	if opts.Token == "" {
 		return nil, errors.New("api: token is required")
 	}
+	auditLog := opts.AuditLog
+	if auditLog == nil {
+		if candidate, ok := opts.Store.(store.AuditStore); ok {
+			auditLog = candidate
+		}
+	}
 	s := &Server{
 		store:        opts.Store,
+		auditLog:     auditLog,
+		auditRet:     opts.AuditRetention,
 		keys:         opts.Keys,
 		identities:   opts.Identities,
 		rootToken:    opts.Token,
@@ -132,6 +144,7 @@ func New(opts Options) (*Server, error) {
 			r.Post("/backups/run", s.backupRun)
 			r.Get("/key-escrow/status", s.keyEscrowStatus)
 			r.Post("/key-escrow/run", s.keyEscrowRun)
+			r.Get("/audit", s.listAudit)
 			r.Post("/cluster/voters", s.clusterAddVoter)
 			r.Post("/cluster/voters/{id}/remove", s.clusterRemoveVoter)
 			r.Post("/cluster/leader-transfer", s.clusterTransferLeader)

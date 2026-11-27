@@ -258,7 +258,7 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "put",
 		Project:          project,
 		Secret:           secretName,
@@ -267,7 +267,10 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		Revision:         doc.Revision,
 		CiphertextSHA256: audit.Digest(rec.Ciphertext),
 		DurationMS:       time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, fieldPutResponse{
 		Project:         project,
 		Secret:          secretName,
@@ -313,7 +316,7 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "field not found", nil)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "reveal",
 		Project:    project,
 		Secret:     secretName,
@@ -321,7 +324,10 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 		Decision:   "allow",
 		Revision:   doc.Revision,
 		DurationMS: time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, fieldResponse{
 		Project:         project,
 		Secret:          secretName,
@@ -377,7 +383,7 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.emit(ctx, audit.Event{
+	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "delete",
 		Project:          project,
 		Secret:           secretName,
@@ -386,7 +392,10 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		Revision:         doc.Revision,
 		CiphertextSHA256: audit.Digest(rec.Ciphertext),
 		DurationMS:       time.Since(start).Milliseconds(),
-	})
+	}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -523,7 +532,10 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "one or more references were not found", map[string]any{"missing": missing})
 		return
 	}
-	s.emit(ctx, audit.Event{Op: "resolve", Fields: order, Decision: "allow", DurationMS: time.Since(start).Milliseconds()})
+	if err := s.emitCritical(ctx, audit.Event{Op: "resolve", Fields: order, Decision: "allow", DurationMS: time.Since(start).Milliseconds()}); err != nil {
+		s.auditUnavailable(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, resolveResponse{Revisions: revisions, Values: values})
 }
 
@@ -553,7 +565,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 
-func (s *Server) emit(ctx context.Context, event audit.Event) {
+func (s *Server) fillAudit(ctx context.Context, event audit.Event) audit.Event {
 	event.RequestID = requestIDFrom(ctx)
 	principal := principalFrom(ctx)
 	if event.Caller == "" {
@@ -562,9 +574,51 @@ func (s *Server) emit(ctx context.Context, event audit.Event) {
 	if event.CallerID == "" {
 		event.CallerID = principal.ID
 	}
+	if event.Time == "" {
+		event.Time = s.now().UTC().Format(time.RFC3339Nano)
+	}
+	return event
+}
+
+func (s *Server) writeAudit(event audit.Event) {
 	if err := s.audit.Emit(event); err != nil {
 		s.logger.Error("audit emit failed", "error", err)
 	}
+}
+
+// emit writes stdout and best-effort replicated audit. Use it for denials and
+// events that must not change the operation outcome. The replicated append is
+// asynchronous so a slow or unavailable log cannot delay a deny response.
+func (s *Server) emit(ctx context.Context, event audit.Event) {
+	event = s.fillAudit(ctx, event)
+	s.writeAudit(event)
+	if s.auditLog == nil {
+		return
+	}
+	go func() {
+		if err := s.auditLog.AppendAudit(context.WithoutCancel(ctx), []audit.Event{event}, s.auditRet); err != nil {
+			s.logger.Error("audit append failed", "error", err)
+		}
+	}()
+}
+
+// emitCritical writes stdout and requires the replicated append to succeed.
+// Successful allow paths use it so an unaudited success is never reported.
+func (s *Server) emitCritical(ctx context.Context, event audit.Event) error {
+	event = s.fillAudit(ctx, event)
+	s.writeAudit(event)
+	if s.auditLog == nil {
+		return nil
+	}
+	if err := s.auditLog.AppendAudit(ctx, []audit.Event{event}, s.auditRet); err != nil {
+		s.logger.Error("critical audit append failed", "error", err)
+		return err
+	}
+	return nil
+}
+
+func (s *Server) auditUnavailable(w http.ResponseWriter) {
+	writeError(w, http.StatusServiceUnavailable, codeNotReady, "audit log is unavailable; retry", nil)
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {

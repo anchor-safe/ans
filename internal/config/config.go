@@ -18,6 +18,12 @@ import (
 // MinTokenLength is the minimum accepted bearer token length.
 const MinTokenLength = 16
 
+// AuditConfig bounds the replicated audit log.
+type AuditConfig struct {
+	MaxEvents int
+	MaxAge    time.Duration
+}
+
 // BackupConfig configures logical snapshots to S3-compatible storage.
 // AccessKey and SecretKey are populated from the environment only.
 type BackupConfig struct {
@@ -65,6 +71,7 @@ type Config struct {
 	Token     string
 	TokenFile string
 	LogLevel  string
+	Audit     AuditConfig
 	Backup    BackupConfig
 	KeyEscrow KeyEscrowConfig
 
@@ -93,6 +100,8 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("token", "", "bearer token accepted from API clients")
 	fs.String("token-file", "", "file containing the bearer token")
 	fs.String("log-level", "", "log level: debug, info, warn or error")
+	fs.Int("audit-max-events", 0, "maximum retained audit events")
+	fs.Duration("audit-max-age", 0, "maximum retained audit age")
 	fs.Bool("raft-enabled", false, "replicate the store with Raft")
 	fs.String("raft-id", "", "Raft server id (defaults to the hostname)")
 	fs.String("raft-bind", "", "Raft listen address")
@@ -142,6 +151,8 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("token", "")
 	v.SetDefault("token_file", "")
 	v.SetDefault("log_level", "info")
+	v.SetDefault("audit.max_events", 10000)
+	v.SetDefault("audit.max_age", "2160h")
 	v.SetDefault("raft_enabled", false)
 	v.SetDefault("raft_id", "")
 	v.SetDefault("raft_bind", "0.0.0.0:8300")
@@ -201,6 +212,8 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"token", "token"},
 		{"token-file", "token_file"},
 		{"log-level", "log_level"},
+		{"audit-max-events", "audit.max_events"},
+		{"audit-max-age", "audit.max_age"},
 		{"raft-enabled", "raft_enabled"},
 		{"raft-id", "raft_id"},
 		{"raft-bind", "raft_bind"},
@@ -252,6 +265,10 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		Token:     v.GetString("token"),
 		TokenFile: v.GetString("token_file"),
 		LogLevel:  v.GetString("log_level"),
+		Audit: AuditConfig{
+			MaxEvents: v.GetInt("audit.max_events"),
+			MaxAge:    v.GetDuration("audit.max_age"),
+		},
 		Backup: BackupConfig{
 			Enabled:            v.GetBool("backup.enabled"),
 			Endpoint:           v.GetString("backup.s3.endpoint"),
@@ -415,6 +432,12 @@ func (c Config) Validate() error {
 	if len(c.Token) < MinTokenLength {
 		errs = append(errs, fmt.Errorf("token is required and must be at least %d bytes", MinTokenLength))
 	}
+	if c.Audit.MaxEvents <= 0 {
+		errs = append(errs, errors.New("audit max events must be positive"))
+	}
+	if c.Audit.MaxAge <= 0 {
+		errs = append(errs, errors.New("audit max age must be positive"))
+	}
 	if c.RaftEnabled {
 		if c.RaftID == "" {
 			errs = append(errs, errors.New("raft-id is required when Raft is enabled"))
@@ -474,6 +497,8 @@ func (c Config) Redacted() map[string]string {
 		"key_file":                        c.KeyFile,
 		"token":                           token,
 		"log_level":                       c.LogLevel,
+		"audit.max_events":                fmt.Sprintf("%d", c.Audit.MaxEvents),
+		"audit.max_age":                   c.Audit.MaxAge.String(),
 		"raft_enabled":                    fmt.Sprintf("%t", c.RaftEnabled),
 		"raft_id":                         c.RaftID,
 		"raft_bind":                       c.RaftBind,

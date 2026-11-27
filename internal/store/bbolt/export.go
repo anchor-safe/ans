@@ -10,6 +10,7 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
@@ -54,15 +55,28 @@ func (s *Store) ExportDocument(context.Context) (backup.Document, error) {
 			return err
 		}
 		identities := tx.Bucket([]byte(identitiesBucket))
-		if identities == nil {
+		if identities != nil {
+			if err := identities.ForEach(func(_, v []byte) error {
+				var identity authz.Identity
+				if err := json.Unmarshal(v, &identity); err != nil {
+					return fmt.Errorf("decode identity: %w", err)
+				}
+				doc.Identities[identity.ID] = identity
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		auditRecords := tx.Bucket([]byte(auditBucket))
+		if auditRecords == nil {
 			return nil
 		}
-		return identities.ForEach(func(_, v []byte) error {
-			var identity authz.Identity
-			if err := json.Unmarshal(v, &identity); err != nil {
-				return fmt.Errorf("decode identity: %w", err)
+		return auditRecords.ForEach(func(_, v []byte) error {
+			var record audit.Record
+			if err := json.Unmarshal(v, &record); err != nil {
+				return fmt.Errorf("decode audit record: %w", err)
 			}
-			doc.Identities[identity.ID] = identity
+			doc.Audit = append(doc.Audit, record)
 			return nil
 		})
 	})
@@ -163,6 +177,26 @@ func ImportDocument(dir string, doc backup.Document) error {
 			if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
 				return err
 			}
+		}
+		auditRecords, auditMeta, err := ensureAuditBuckets(tx)
+		if err != nil {
+			return err
+		}
+		next := uint64(0)
+		for _, record := range doc.Audit {
+			raw, err := json.Marshal(record)
+			if err != nil {
+				return err
+			}
+			if err := auditRecords.Put(auditKey(record.ID), raw); err != nil {
+				return err
+			}
+			if record.ID > next {
+				next = record.ID
+			}
+		}
+		if err := writeAuditMeta(auditMeta, next, uint64(len(doc.Audit))); err != nil {
+			return err
 		}
 		return nil
 	})

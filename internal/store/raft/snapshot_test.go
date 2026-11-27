@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"io"
 	"testing"
+	"time"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/backup"
 )
 
@@ -25,6 +27,9 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	source := newTestFSM(t)
 	applyRaw(t, source, command{Op: opInitMeta, StoreID: "store-1", ClusterID: "cluster-1"})
 	applyRaw(t, source, command{Op: opPutProject, Project: "payments", Index: ptr(testRecord(2, "index-two")), IfRevision: 0, PutSecrets: []secretPut{{ID: "id-1", Record: testRecord(1, "secret-one")}, {ID: "id-2", Record: testRecord(1, "secret-two")}}})
+	applyRaw(t, source, command{Op: opAppendAudit, Audit: []audit.Event{{
+		Time: time.Unix(1_700_000_000, 0).UTC().Format(time.RFC3339Nano), Op: "reveal", Caller: "alice", Decision: "allow",
+	}}})
 
 	snapshot, err := source.Snapshot()
 	if err != nil {
@@ -73,6 +78,10 @@ func TestSnapshotRoundTrip(t *testing.T) {
 			t.Fatalf("secret %s = %+v", id, secret)
 		}
 	}
+	page, err := target.ListAudit(audit.ListOptions{})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
+		t.Fatalf("audit after restore = %+v, %v", page, err)
+	}
 }
 
 func TestRestoreRejectsUnknownSchema(t *testing.T) {
@@ -106,5 +115,9 @@ func TestRestoreReplacesExistingState(t *testing.T) {
 	}
 	if _, err := target.GetProjectIndex("alpha"); err != nil {
 		t.Fatalf("alpha missing after restore: %v", err)
+	}
+	page, err := target.ListAudit(audit.ListOptions{})
+	if err != nil || len(page.Records) != 0 {
+		t.Fatalf("old snapshot audit = %+v, %v", page, err)
 	}
 }

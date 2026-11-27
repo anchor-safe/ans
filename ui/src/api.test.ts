@@ -177,3 +177,18 @@ describe('logout', () => {
     expect(sessionStorage.getItem('ans.token')).toBeNull()
   })
 })
+
+describe('audit api', () => {
+  it('sends the query string to /v1/audit', async () => {
+    respond(200, { events: [], next_cursor: null, retention: { max_events: 10, max_age: '1h' } })
+    await expect(api.audit('limit=1&op=reveal')).resolves.toMatchObject({ events: [] })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/audit?limit=1&op=reveal')
+  })
+
+  it('omits the question mark for an empty query', async () => {
+    respond(200, { events: [], next_cursor: null, retention: { max_events: 10, max_age: '1h' } })
+    await api.audit('')
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/audit')
+  })
+})

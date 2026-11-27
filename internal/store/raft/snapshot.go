@@ -8,6 +8,7 @@ import (
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
@@ -68,15 +69,28 @@ func (f *FSM) export() (backup.Document, error) {
 			return err
 		}
 		identities := tx.Bucket([]byte(identitiesBucket))
-		if identities == nil {
-			return nil
-		}
-		return identities.ForEach(func(k, v []byte) error {
-			var identity authz.Identity
-			if err := json.Unmarshal(v, &identity); err != nil {
+		if identities != nil {
+			if err := identities.ForEach(func(k, v []byte) error {
+				var identity authz.Identity
+				if err := json.Unmarshal(v, &identity); err != nil {
+					return err
+				}
+				doc.Identities[string(k)] = identity
+				return nil
+			}); err != nil {
 				return err
 			}
-			doc.Identities[string(k)] = identity
+		}
+		auditRecords := tx.Bucket([]byte(auditBucket))
+		if auditRecords == nil {
+			return nil
+		}
+		return auditRecords.ForEach(func(_, v []byte) error {
+			var record audit.Record
+			if err := json.Unmarshal(v, &record); err != nil {
+				return err
+			}
+			doc.Audit = append(doc.Audit, record)
 			return nil
 		})
 	})
@@ -173,6 +187,36 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 			if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
 				return err
 			}
+		}
+		auditRecords, err := tx.CreateBucketIfNotExists([]byte(auditBucket))
+		if err != nil {
+			return err
+		}
+		auditMeta, err := tx.CreateBucketIfNotExists([]byte(auditMetaBucket))
+		if err != nil {
+			return err
+		}
+		cursor = auditRecords.Cursor()
+		for k, _ := cursor.First(); k != nil; k, _ = cursor.Next() {
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+		}
+		next := uint64(0)
+		for _, record := range doc.Audit {
+			raw, err := json.Marshal(record)
+			if err != nil {
+				return err
+			}
+			if err := auditRecords.Put(auditKey(record.ID), raw); err != nil {
+				return err
+			}
+			if record.ID > next {
+				next = record.ID
+			}
+		}
+		if err := writeAuditMeta(auditMeta, next, uint64(len(doc.Audit))); err != nil {
+			return err
 		}
 		return nil
 	})

@@ -59,6 +59,8 @@ Enable **Viewer on all projects** when creating an identity in the web UI (or se
 
 Backup and key-escrow administration (`/v1/backups/*`, `/v1/key-escrow/*` and the Backups page) is admin-only. S3 credentials are configuration/Secret data, never an identity permission or a UI field.
 
+Audit read (`GET /v1/audit` and the Audit page) is admin-only. It returns value-free events only: no values, tokens, keys or plaintext. Successful allow operations fail closed if their audit append cannot commit; a denied operation still returns its denial.
+
 Give each person their own token. Do not hand out the root token: it can read every project and manage identities.
 
 ## The Argo CD plugin

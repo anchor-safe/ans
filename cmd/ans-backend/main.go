@@ -173,6 +173,7 @@ func run() error {
 
 	var (
 		backendStore   store.Store
+		auditStore     store.AuditStore
 		identityStore  authz.Store
 		leader         api.LeaderResolver
 		cluster        api.ClusterInfo
@@ -192,6 +193,7 @@ func run() error {
 		raftNode, raftPeers, raftProbe = node, peers, probe
 		replicated := raftstore.NewStore(node)
 		backendStore = replicated
+		auditStore = replicated
 		identityStore = replicated
 		leader = leaderAdapter{node: node, apiPort: listenPort(cfg.Listen)}
 		cluster = clusterAdapter{node: node}
@@ -207,6 +209,7 @@ func run() error {
 			return err
 		}
 		backendStore = local
+		auditStore = local
 		identityStore = local
 		snapshotSource = backup.SnapshotSourceFunc(func(ctx context.Context) (backup.Document, uint64, error) {
 			doc, err := local.ExportDocument(ctx)
@@ -298,18 +301,20 @@ func run() error {
 	}
 
 	server, err := api.New(api.Options{
-		Store:        backendStore,
-		Keys:         keyRing,
-		Identities:   identityStore,
-		Audit:        audit.New(os.Stdout),
-		Token:        cfg.Token,
-		Logger:       logger,
-		Leader:       leader,
-		Cluster:      cluster,
-		UI:           uiHandler,
-		Backup:       backupService,
-		KeyEscrow:    keyEscrowService,
-		ClusterAdmin: clusterAdmin,
+		Store:          backendStore,
+		AuditLog:       auditStore,
+		AuditRetention: audit.Retention{MaxEvents: cfg.Audit.MaxEvents, MaxAge: cfg.Audit.MaxAge},
+		Keys:           keyRing,
+		Identities:     identityStore,
+		Audit:          audit.New(os.Stdout),
+		Token:          cfg.Token,
+		Logger:         logger,
+		Leader:         leader,
+		Cluster:        cluster,
+		UI:             uiHandler,
+		Backup:         backupService,
+		KeyEscrow:      keyEscrowService,
+		ClusterAdmin:   clusterAdmin,
 	})
 	if err != nil {
 		return err
@@ -333,6 +338,10 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if auditStore != nil {
+		go runAuditPrune(ctx, auditStore, cfg.Audit, leaderCheck, logger)
+	}
 
 	select {
 	case <-ctx.Done():
@@ -384,6 +393,30 @@ func startRaft(cfg config.Config) (*raftstore.Node, []raftstore.BootstrapPeer, r
 // bootstrapRaft runs after the API is listening. Every voter must be reachable
 // and none may already own a cluster; the lowest voter ID creates the
 // configuration. --raft-bootstrap only forces the candidate for recovery.
+// runAuditPrune applies age retention on the leader at most once an hour.
+func runAuditPrune(ctx context.Context, auditLog store.AuditStore, cfg config.AuditConfig, isLeader func() bool, logger *slog.Logger) {
+	retention := audit.Retention{MaxEvents: cfg.MaxEvents, MaxAge: cfg.MaxAge}
+	prune := func() {
+		if !isLeader() {
+			return
+		}
+		if err := auditLog.PruneAudit(ctx, retention); err != nil && !errors.Is(err, store.ErrUnavailable) {
+			logger.Warn("audit prune failed", "error", err)
+		}
+	}
+	prune()
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			prune()
+		}
+	}
+}
+
 func bootstrapRaft(node *raftstore.Node, cfg config.Config, peers []raftstore.BootstrapPeer, probe raftstore.BootstrapProbe, logger *slog.Logger) {
 	deadline := time.Now().Add(60 * time.Second)
 	for {

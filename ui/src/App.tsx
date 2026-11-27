@@ -5,6 +5,7 @@ import { isAuthenticated } from './auth'
 import Layout from './components/Layout'
 import RequireAdmin from './components/RequireAdmin'
 import Access from './pages/Access'
+import Audit from './pages/Audit'
 import Backups from './pages/Backups'
 import Login from './pages/Login'
 import Project from './pages/Project'
@@ -45,6 +46,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <Access />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/audit"
+            element={
+              <RequireAdmin>
+                <Audit />
               </RequireAdmin>
             }
           />

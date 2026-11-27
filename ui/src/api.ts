@@ -202,6 +202,33 @@ export interface KeyEscrowStatus {
   last?: KeyEscrowRunStatus
 }
 
+export interface AuditEvent {
+  id: number
+  ts: string
+  request_id?: string
+  op: string
+  caller?: string
+  caller_id?: string
+  project?: string
+  secret?: string
+  secrets?: string[]
+  field?: string
+  fields?: string[]
+  decision: string
+  revision?: number
+  ciphertext_sha256?: string
+  duration_ms: number
+}
+
+export interface AuditPage {
+  events: AuditEvent[]
+  next_cursor: string | null
+  retention: {
+    max_events: number
+    max_age: string
+  }
+}
+
 export const api = {
   me: (token?: string) => request<Me>('/v1/me', { token }),
 
@@ -264,4 +291,6 @@ export const api = {
   keyEscrowStatus: () => request<KeyEscrowStatus>('/v1/key-escrow/status'),
 
   keyEscrowRun: () => request<{ started: boolean }>('/v1/key-escrow/run', { method: 'POST' }),
+
+  audit: (query: string) => request<AuditPage>(`/v1/audit${query ? `?${query}` : ''}`),
 }
