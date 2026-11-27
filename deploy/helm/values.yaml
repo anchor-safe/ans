@@ -37,6 +37,16 @@ backup:
     caSecret: ""
     caKey: "ca.crt"
 
+# Opt-in disaster recovery. When enabled, every fresh pod imports the SAME
+# logical snapshot before the Raft cluster bootstraps. An existing store.db is
+# never overwritten. Reuses backup.s3 for endpoint, bucket and credentials; the
+# snapshot object key must end in .snapshot.json.gz so its manifest can be
+# derived. Stop the old cluster first: restoring into live nodes risks split
+# brain.
+restore:
+  enabled: false
+  objectKey: ""
+
 # age-encrypted keyset escrow. Use a different bucket and Secret from backups.
 keyEscrow:
   enabled: false

@@ -1,0 +1,89 @@
+name: anchor-safe-raft3
+
+# Local three-node Raft environment for tests only. It uses plaintext peer
+# traffic and the shared dev keys from ../../devkeys. Bootstrap is automatic:
+# all nodes get the same peer list and the lowest voter ID creates the cluster.
+# Use deploy/helm for a real deployment with peer TLS, backups and escrow.
+#
+#   make dev-raft3          # start and keep attached
+#   make raft3-smoke        # start, drill failover, stop
+#   make raft3-down         # stop and remove
+#
+# Data lives in ../../data/raft3/nodeN; delete that directory for a clean
+# cluster.
+
+x-node: &node
+  build:
+    context: ../..
+    dockerfile: deploy/backend/Dockerfile
+  image: ${ANS_BACKEND_IMAGE:-anchor-safe/ans-backend:dev}
+  user: "${ANS_UID:-1000}:${ANS_GID:-1000}"
+  environment:
+    ANS_TOKEN: "${ANS_TOKEN:-dev-token-0123456789}"
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+    interval: 5s
+    timeout: 2s
+    retries: 12
+  restart: unless-stopped
+
+services:
+  node0:
+    <<: *node
+    command:
+      - --listen=:8080
+      - --data-dir=/data
+      - --key-file=/keys/master.key
+      - --log-level=info
+      - --raft-enabled
+      - --raft-id=node0
+      - --raft-bind=0.0.0.0:8300
+      - --raft-advertise=node0:8300
+      - --raft-peers=node0@node0:8300,node1@node1:8300,node2@node2:8300
+      - --raft-probe-urls=http://node0:8080,http://node1:8080,http://node2:8080
+    ports:
+      - "${ANS_RAFT3_API_0:-8080}:8080"
+      - "${ANS_RAFT3_RAFT_0:-8300}:8300"
+    volumes:
+      - ../../data/raft3/node0:/data
+      - ../../devkeys:/keys
+
+  node1:
+    <<: *node
+    command:
+      - --listen=:8080
+      - --data-dir=/data
+      - --key-file=/keys/master.key
+      - --log-level=info
+      - --raft-enabled
+      - --raft-id=node1
+      - --raft-bind=0.0.0.0:8300
+      - --raft-advertise=node1:8300
+      - --raft-peers=node0@node0:8300,node1@node1:8300,node2@node2:8300
+      - --raft-probe-urls=http://node0:8080,http://node1:8080,http://node2:8080
+    ports:
+      - "${ANS_RAFT3_API_1:-8081}:8080"
+      - "${ANS_RAFT3_RAFT_1:-8301}:8300"
+    volumes:
+      - ../../data/raft3/node1:/data
+      - ../../devkeys:/keys
+
+  node2:
+    <<: *node
+    command:
+      - --listen=:8080
+      - --data-dir=/data
+      - --key-file=/keys/master.key
+      - --log-level=info
+      - --raft-enabled
+      - --raft-id=node2
+      - --raft-bind=0.0.0.0:8300
+      - --raft-advertise=node2:8300
+      - --raft-peers=node0@node0:8300,node1@node1:8300,node2@node2:8300
+      - --raft-probe-urls=http://node0:8080,http://node1:8080,http://node2:8080
+    ports:
+      - "${ANS_RAFT3_API_2:-8082}:8080"
+      - "${ANS_RAFT3_RAFT_2:-8302}:8300"
+    volumes:
+      - ../../data/raft3/node2:/data
+      - ../../devkeys:/keys

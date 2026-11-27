@@ -15,8 +15,9 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - `put_project` is an index CAS plus secret puts/deletes in one bbolt transaction; `delete_project` removes the index and every `project/` secret. Outcomes go in `ApplyResult.Code`, not in a Raft error.
 - `Snapshot`/`Restore` serialize `meta`, identities, indexes and secret records as snapshot schema 3 JSON; restore replaces the whole state.
 - `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores.
-- `BootstrapIfNeeded` bootstraps at most once: skipped when local state exists, skipped when a peer probe reports an existing cluster, single-node mode for dev.
-- `Store` exposes the contract: `ListProjects` and `ReadProject` run `VerifyLeader` once; `ReadProject` provides a callback-scoped reader; `PutProject` (index + secret puts/deletes) and `DeleteProject` propose through `raft.Apply`.
+- `BootstrapIfNeeded` bootstraps at most once and automatically: skipped when local state exists; with peers configured, every voter must be reachable and none may already own a cluster, then the lowest voter ID creates the configuration. `Force` (`--raft-bootstrap`) is recovery-only; single-node mode is for dev.
+- Membership methods (`AddVoter`, `RemoveVoter`, `TransferLeader`, `WaitForVoter`) are leader-only, enforce the three-voter and minimum-two rules, refuse leader removal without transfer, and expose a bounded catch-up probe.
+- `Store` exposes the contract: `ListProjects` and `ReadProject` run `VerifyLeader` once, then a per-term `WaitLeaderApplied` barrier; `ReadProject` provides a callback-scoped reader; `PutProject` (index + secret puts/deletes) and `DeleteProject` propose through `raft.Apply`.
 - `Status()` returns identity, leader, term, applied index and members for `/v1/cluster`.
 
 ## Key files
@@ -24,7 +25,8 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - `internal/store/raft/fsm.go` — commands, apply, meta, CAS, read helpers.
 - `internal/store/raft/snapshot.go` — export, persist, restore.
 - `internal/store/raft/node.go` — Raft wrapper, stream layer, ownership, `Status`, `InitMeta`.
-- `internal/store/raft/bootstrap.go` — one-time bootstrap and peer probe contract.
+- `internal/store/raft/bootstrap.go` — automatic bootstrap from the peer list, deterministic candidate, peer probe contract.
+- `internal/store/raft/membership.go` — guarded add/remove/transfer and bounded catch-up.
 - `internal/store/raft/store.go` — `store.Store` adapter and error mapping.
 
 ## Public contracts
@@ -47,7 +49,9 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - The FSM must stay deterministic: no clock, no randomness; encrypt before `raft.Apply` so every node applies identical bytes.
 - Never put plaintext in commands or snapshots; the log is replicated to every node's disk.
 - Reads on a non-leader fail with `ErrUnavailable`; forwarding is the API's job, not this package's.
-- Bootstrapping a fresh ordinal 0 while peers hold state creates a second cluster — always probe; if no peer is reachable, defer.
+- A new or restarted leader can briefly expose an intermediate replay state; `WaitLeaderApplied` inserts one barrier in the leader's term before reads.
+- A fresh node bootstraps only when every configured voter is reachable and none reports a cluster; the lowest voter ID creates the configuration. A node with existing `raft.db` never bootstraps.
+- `--raft-bootstrap` / `Force` is recovery-only: use it on one node, with the others stopped, or two candidates can race.
 - `New` closes only the resources it created; injected transports and stores belong to the caller.
 - A restored node with existing state must never bootstrap; `HasExistingState` guards this.
 - Snapshot schema 3 is required; restore rejects schema 1/2 and any unknown schema.

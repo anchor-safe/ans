@@ -197,6 +197,88 @@ func TestNewRejectsBadURL(t *testing.T) {
 	}
 }
 
+func TestClusterMethods(t *testing.T) {
+	var removeBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/cluster":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"cluster_id": "cluster-1", "store_id": "store-1", "leader": "n0",
+				"term": 7, "applied_index": 42,
+				"members": []map[string]any{
+					{"id": "n0", "address": "n0:8300", "voter": true, "leader": true},
+					{"id": "n1", "address": "n1:8300", "voter": true},
+				},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/cluster/voters":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["api_url"] == nil || body["api_url"] == "" {
+				w.WriteHeader(http.StatusAccepted)
+				_ = json.NewEncoder(w).Encode(map[string]any{"added": true, "catching_up": true})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"added": true, "catching_up": false})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/cluster/voters/n1/remove":
+			_ = json.NewDecoder(r.Body).Decode(&removeBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{"removed": true})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/cluster/leader-transfer":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["id"] != "n1" {
+				t.Errorf("transfer body = %v", body)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"transferred": true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "not_found"}})
+		}
+	}))
+	defer srv.Close()
+
+	c, err := New(srv.URL, "test-token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := context.Background()
+
+	status, err := c.ClusterStatus(ctx)
+	if err != nil {
+		t.Fatalf("ClusterStatus: %v", err)
+	}
+	if status.ClusterID != "cluster-1" || status.StoreID != "store-1" || status.Leader == nil || *status.Leader != "n0" {
+		t.Fatalf("status = %+v", status)
+	}
+	if len(status.Members) != 2 || !status.Members[0].Leader || status.Members[1].Leader {
+		t.Fatalf("members = %+v", status.Members)
+	}
+
+	catchingUp, err := c.AddVoter(ctx, "n2", "n2:8300", "")
+	if err != nil {
+		t.Fatalf("AddVoter: %v", err)
+	}
+	if !catchingUp {
+		t.Fatal("AddVoter without api_url must report catching up")
+	}
+	catchingUp, err = c.AddVoter(ctx, "n2", "n2:8300", "http://n2:8080")
+	if err != nil {
+		t.Fatalf("AddVoter with api_url: %v", err)
+	}
+	if catchingUp {
+		t.Fatal("AddVoter with api_url must report caught up")
+	}
+
+	if err := c.RemoveVoter(ctx, "n1", true); err != nil {
+		t.Fatalf("RemoveVoter: %v", err)
+	}
+	if removeBody["dead"] != true {
+		t.Fatalf("remove body = %v", removeBody)
+	}
+	if err := c.TransferLeader(ctx, "n1"); err != nil {
+		t.Fatalf("TransferLeader: %v", err)
+	}
+}
+
 func asError(err error, target **Error) bool {
 	e, ok := err.(*Error)
 	if ok {
