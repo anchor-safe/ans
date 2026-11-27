@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "slug": "token-lifecycle",
+  "base_sha": "820df8b21260b00dbb34fd035a5a3fd21435536d",
+  "head_sha": "a213dac3f137305e39946206a56f5784f4276fb9",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-27T08:14:36Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "a213dac3f137305e39946206a56f5784f4276fb9",
+      "subject": "feat(token-lifecycle): optional expiry, perpetual tokens and rotation"
+    }
+  ],
+  "files": [
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/cli_test.go",
+      "status": "M",
+      "additions": 85,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "TestCLITokenLifecycle"
+      ]
+    },
+    {
+      "path": "cmd/ans/token.go",
+      "status": "M",
+      "additions": 77,
+      "deletions": 6,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 21,
+      "deletions": 8,
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "expires_in"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/api/auth.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 100,
+      "deletions": 4,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/identities_test.go",
+      "status": "M",
+      "additions": 229,
+      "tasks": [
+        "T2.1",
+        "T2.2"
+      ],
+      "anchors": [
+        "TestExpiredIdentityRejected",
+        "TestIdentityExpiryLifecycle"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz.go",
+      "status": "M",
+      "additions": 30,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz_test.go",
+      "status": "M",
+      "additions": 69,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestIdentityExpiry"
+      ]
+    },
+    {
+      "path": "internal/authz/authztest/storetest.go",
+      "status": "M",
+      "additions": 54,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/client/client_test.go",
+      "status": "M",
+      "additions": 81,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/client/identity.go",
+      "status": "M",
+      "additions": 24,
+      "deletions": 3,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/client/identity_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestExportImportDocument"
+      ]
+    },
+    {
+      "path": "test/token-lifecycle/drill.sh",
+      "status": "A",
+      "additions": 103,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 10,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 12,
+      "deletions": 4,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/format.test.ts",
+      "status": "M",
+      "additions": 26,
+      "deletions": 1,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "expiryLabel"
+      ]
+    },
+    {
+      "path": "ui/src/format.ts",
+      "status": "M",
+      "additions": 29,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 74,
+      "deletions": 5,
+      "tasks": [
+        "T3.2"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/token-lifecycle/contracts/api.md",
+    ".specs/active/token-lifecycle/data-model.md",
+    ".specs/active/token-lifecycle/spec.md",
+    ".specs/active/token-lifecycle/tasks.md",
+    ".specs/active/token-lifecycle/trace-meta.json",
+    ".specs/active/token-lifecycle/verify.md"
+  ]
+}
