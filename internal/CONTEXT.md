@@ -2,63 +2,60 @@
 
 ## Purpose
 
-Owns everything except process wiring and CLI UX: the encrypted record format, the key, persistence, the HTTP contract and audit events. This is the only place allowed to hold or use the master key.
+Owns everything except process wiring and CLI UX: the encrypted record format, the key, persistence, the HTTP contract, audit events, encrypted backups and key escrow. This is the only place allowed to hold or use the master key.
 
 ## Responsibilities
 
-- Owns: `Record`/`Index`/`SecretDocument` formats and typed AAD, Tink keyset lifecycle, bbolt/Raft-backed persistence, scoped identities and authorization, HTTP `/v1` contract, resolver grammar, audit events, request validation, encrypted S3 backup snapshots and offline restore.
-- Does not own: CLI UX (apart from the backend `restore` subcommand), process startup, Helm packaging, Argo CD integration, web UI, key escrow.
+- Owns: `Record`/`Index`/`SecretDocument` formats and typed AAD, Tink keyset lifecycle, bbolt/Raft persistence, scoped identities, HTTP `/v1`, resolver grammar, audit, encrypted S3 backups, age key escrow and offline restore.
+- Does not own: CLI UX (apart from `ans-backend restore`), process startup, Helm packaging, Argo CD integration, web UI, KMS/Vault wrappers, key rotation or automatic key fetch.
 
 ## How it works
 
-- `model`: schema-3 `Index` maps secret names to opaque IDs/revisions/field names; `SecretDocument` holds one secret’s values. Both exist only in memory. `Record` is the persisted ciphertext envelope. Also owns name/ID regexes, size limits, `AADIndex` and `AADSecret` (kind + project + secret ID + revision).
-- `crypto`: loads or creates the Tink keyset; `Encrypt` marshals a document, seals it with the AAD, and returns a record; `Decrypt` reverses it and re-validates project and revision.
-- `store`: persistence contract. `ReadProject` verifies leadership once and exposes an index/secret reader; `PutProject` is one index CAS plus secret puts/deletes; `DeleteProject` removes the index and every secret. `authz.Store` persists identities with hash-only tokens.
-- `store/bbolt`: single-file adapter; `meta` holds the store id, `projects` maps project name to index JSON, `secrets` maps `project/<opaque-id>` to secret JSON. The bbolt file lock enforces one writer. `ExportDocument`/`ImportDocument` round-trip the logical backup document.
-- `store/raft`: replicated FSM with `store.db`, `raft.db` and snapshots; its snapshot uses the shared `backup.Document`, and `ExportDocument`/`ImportDocument` expose the same logical state.
-- `store/storetest`: reusable contract suite plus an in-memory store used by tests.
-- `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secret out of logs. `backup.*` covers S3 endpoint, schedule, TLS/CA and the explicit insecure-TLS opt-in; S3 credentials are env/Secret only.
-- `audit`: one JSON line per operation, no values; `ciphertext_sha256` only.
-- `authz`: scope strings `project` and `project/secret`, additive viewer/editor roles, an opt-in `default_viewer` baseline for every project, and deny-by-default decisions.
-- `resolve`: `ans:<project>/<secret>#<field>` (canonical wrapped form) and annotation-scoped `<secret#field>` parsing, ops and fail-closed substitution.
-- `api`: chi router with bearer auth, `Cache-Control: no-store`, request id, project/secret/field handlers, filtered metadata reads, secret reveal, batch resolve, health and readiness. Admin-only `/v1/backups/*` exposes status, history and run-now through the leader-forwarding group.
-- `backup`: schema-3 logical `Document` (encrypted records, identities, meta), manifest+checksum+key fingerprint, gzip temp archive, S3-compatible client, single-flight service and UTC leader-only cron scheduler. It contains ciphertext and token hashes, never the keyset.
-- `restore`: verifies manifest/checksum/schema/key fingerprint, then imports into a fresh bbolt or Raft-FSM data directory. It is offline only and never exposed under `/v1`.
+- `model`: schema-3 `Index` maps secret names to opaque IDs/revisions/fields; `SecretDocument` holds in-memory values; `Record` is the persisted ciphertext envelope. Owns name/ID regexes, caps and typed AAD.
+- `crypto`: loads/creates the Tink keyset; `Encrypt` seals a document with AAD, `Decrypt` reverses it and re-validates project/revision.
+- `store`: `ReadProject` verifies leadership and exposes a reader; `PutProject` is one index CAS plus secret puts/deletes; `authz.Store` keeps hash-only identities.
+- `store/bbolt`: one file; `meta` store id, `projects` indexes, `secrets` `project/<opaque-id>`, identities/hash index. `ExportDocument`/`ImportDocument` round-trip backups.
+- `store/raft`: replicated FSM on `store.db` plus `raft.db`/snapshots; its snapshot uses the shared backup document; export/import expose the same logical state.
+- `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secrets out of logs. `backup.*` and `key_escrow.*` have separate S3 destinations and env/Secret credentials.
+- `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default.
+- `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution.
+- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, health/readiness; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding.
+- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, S3 client, single-flight service, UTC leader-only scheduler.
+- `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status and encrypted-key fetch for restore.
+- `restore`: verifies manifest/checksum/schema/key fingerprint (or unwraps escrow first) and imports into a fresh bbolt or Raft-FSM directory; offline only.
 
 ## Key files
 
 - `internal/model/model.go` — record/document types, validation, AAD.
 - `internal/crypto/crypto.go` — keyset lifecycle and AEAD.
-- `internal/store/bbolt/bbolt.go` — storage adapter and lock.
-- `internal/store/raft/snapshot.go` — shared logical snapshot and export.
-- `internal/backup/document.go`, `service.go`, `scheduler.go` — snapshot format, upload service and leader-only scheduler.
-- `internal/api/backups.go` — admin status/history/run-now handlers.
-- `internal/restore/restore.go` — offline verify and import.
-- `internal/api/projects.go`, `internal/api/secrets.go`, `internal/api/handlers.go` — project/secret/field handlers, resolve and audit.
+- `internal/store/bbolt/bbolt.go` — storage adapter/lock; `export.go` — backup import/export.
+- `internal/store/raft/snapshot.go` — shared logical snapshot/export; `restore.go` — FSM import.
+- `internal/backup/document.go`, `service.go`, `scheduler.go` — snapshot format, upload, leader-only schedule.
+- `internal/keyescrow/age.go`, `service.go`, `fetch.go` — age wrap/unwrap, escrow upload and restore unlock.
+- `internal/api/backups.go`, `keyescrow.go` — admin status/history/run-now handlers; `internal/restore/restore.go` — offline import.
 
 ## Public contracts
 
 - `store.Store` (`StoreID`, `ListProjects`, `ReadProject`, `PutProject`, `DeleteProject`, `Close`), `ProjectReader`, and `ErrNotFound`/`ErrRevisionConflict`.
-- HTTP contract in the archived secret-core contracts; error codes are part of it. Backup endpoints are additive admin-only routes.
-- `backup.Document`/`Manifest` and the object layout in the s3-backups `contracts/backup.md`; `backup.Service`/`Scheduler` and `restore.Options` are the Go seams.
-- Persisted format: `Record.v = 1`, `Index.Schema`/`SecretDocument.Schema = 3`, typed AAD `ans:v1|...|index|...` and `ans:v1|...|secret|<id>|...`. Schema 1/2 is rejected with `ErrSchemaUnsupported`; there is no compatibility reader.
+- HTTP contract in the archived secret-core contracts; backup and key-escrow endpoints are additive admin-only routes.
+- Snapshot/manifest contracts: the s3-backups `contracts/backup.md`; key escrow contract: the key-escrow `contracts/key-escrow.md`.
+- Persisted format: `Record.v = 1`, `Index.Schema`/`SecretDocument.Schema = 3`, typed AAD `ans:v1|...`; schema 1/2 is rejected, no compatibility reader.
 
 ## Dependencies
 
-`tink-crypto/tink-go/v2`, `go.etcd.io/bbolt`, `go-chi/chi/v5`, `spf13/viper`, `spf13/pflag`, `minio-go/v7`, `robfig/cron/v3`. No cross-repo dependencies.
+`tink-crypto/tink-go/v2`, `go.etcd.io/bbolt`, `go-chi/chi/v5`, `spf13/viper`, `spf13/pflag`, `minio-go/v7`, `robfig/cron/v3`, `filippo.io/age`. No cross-repo dependencies.
 
 ## Consumed by
 
-`cmd/ans-backend` (wires everything, including the backup service and restore subcommand), `cmd/ans` via `internal/client`, `test/leak`, `test/restore` and the Helm/compose backup paths.
+`cmd/ans-backend` (wires backups, escrow and the `restore` subcommand), `cmd/ans` via `internal/client`, `test/leak`, `test/restore` and the Helm/compose backup paths.
 
 ## Gotchas
 
-- Write path is read-modify-write under `Server.mu`; still only one process per data directory because of the bbolt lock.
-- Encrypt the index and every changed secret before the single `PutProject` transaction; plaintext must never reach the store, logs or audit. An index/secret pair must be written together.
-- A decrypt failure sets `readyz` to `not_ready` with `key_mismatch`; it is a circuit breaker, not a per-request flag.
-- One field write rewrites one secret plus the small index; caps are 64 KiB per value and 1 MiB per index/secret/body. Project reads return names only; values require a secret reveal. `ReadProject` performs one leadership check per request.
-- Any Raft adapter must pass `storetest` unchanged and keep plaintext out of the log.
-- Backups never include the keyset; the manifest carries only a key fingerprint. Keep the key in a separate system.
-- Scheduled backups run only on the Raft leader; the source is a consistent FSM/bbolt export, never a live file copy. Restore is offline into a fresh directory; three-node membership rebuild stays the PVC/re-bootstrap procedure.
-- `insecure_skip_verify` disables S3 TLS checks and is off by default; prefer a custom CA. SSE `none` is only for local MinIO.
-- Retention is bucket lifecycle; the backend has no `DeleteObject` path.
+- Write path is read-modify-write under `Server.mu`; one process per data dir due to the bbolt lock.
+- Encrypt the index and every changed secret before the single `PutProject`; plaintext must never reach store, logs or audit.
+- A decrypt failure sets `readyz=not_ready` with `key_mismatch`; it is a circuit breaker, not a per-request flag.
+- Caps: 64 KiB per value, 1 MiB per index/secret/body; project metadata never includes values; one leadership check per `ReadProject`.
+- Backups and escrow never include the keyset; data backup carries `key_sha256`, escrow wraps the keyset to a public age recipient. Keep the age identity and keyset backup separate from S3.
+- Scheduled backups run only on the leader; the source is a consistent FSM/bbolt export, never a live file copy. Restore is offline into a fresh directory; three-node topology rebuild stays PVC/re-bootstrap.
+- Key escrow uses a separate bucket/credentials; a changed keyset re-escrows over the stable `<store-id>/master.key.age` path (rotation is not implemented). Private age identity is restore-only.
+- `insecure_skip_verify` disables S3 TLS checks, off by default; prefer a custom CA. SSE `none` is only for local MinIO. Retention is bucket lifecycle; the backend has no `DeleteObject`.
