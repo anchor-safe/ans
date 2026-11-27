@@ -1,6 +1,6 @@
 # Argo CD Integration
 
-The `ans` plugin resolves Anchor Safe references at render time. It is a thin client of the backend: it holds no key, never writes files, and takes exactly one backend call per render.
+The `ans` plugin resolves Anchor Safe references at render time. It is a thin client of the backend: it holds no key and never logs values. In Helm mode it resolves values before Helm and the rendered stream after it; one values file is passed through stdin, several through short-lived `0600` files.
 
 The same binary works outside Argo:
 
@@ -49,11 +49,83 @@ Re-apply this patch **after every Argo CD upgrade**; an upgrade recreates the De
 
 | Condition | Renderer |
 |---|---|
+| `HELM_REPO_URL` and `HELM_CHART_NAME` are set | `helm template <chart> --repo <url>` (remote chart) |
 | `Chart.yaml` in the source directory | `helm template` (values from `ARGOCD_ENV_HELM_VALUES_FILES`) |
 | `kustomization.yaml`, `kustomization.yml` or `Kustomization` | `kustomize build` |
 | otherwise | every top-level `*.yaml`/`*.yml` in sorted order, marker file excluded |
 
-Remote Helm chart repositories are not supported in this version.
+## Remote Helm charts
+
+An application can keep its values in a private git repository while the chart
+comes from a private Helm repository. The plugin fetches the chart itself; the
+Application source remains the git path with `ans.yaml`.
+
+```yaml
+source:
+  repoURL: https://git.example.com/values.git
+  targetRevision: HEAD
+  path: helm/blackbox-exporter
+  plugin:
+    name: ans
+    env:
+      - name: HELM_REPO_URL
+        value: https://nexus.example.com/repository/helm/
+      - name: HELM_CHART_NAME
+        value: prometheus-blackbox-exporter
+      - name: HELM_CHART_VERSION
+        value: 9.4.0
+      - name: HELM_VALUES_FILES
+        value: values.yaml
+      - name: HELM_CREDENTIALS_TYPE
+        value: NEXUS
+```
+
+`HELM_CHART_VERSION` is optional; pin it in production. `HELM_RELEASE_NAME` is
+optional and defaults to `ARGOCD_APP_NAME`. Remote mode accepts HTTP(S) Helm
+repositories; OCI charts are not supported in this version.
+
+Values are resolved **before** Helm, so chart transformations such as
+`b64enc`, `sha256sum` and `quote` receive the real secret. A single values file
+is sent through stdin; several files are written as ordered `0600` files and
+removed after the render. The rendered stream is resolved again for references
+that live in chart templates or manifests. `values.yaml` is used when
+`HELM_VALUES_FILES` is empty. Inline `HELM_VALUES` and `HELM_SETTINGS` are not
+supported in this version.
+
+### Helm credentials
+
+Credentials are never rendered from values. Mount the Helm repository Secret
+into the plugin sidecar and configure the file names:
+
+```yaml
+argocd:
+  helmHome: /tmp/ans-helm
+  helmCredentials:
+    secretName: pap-helm-we-on-credentials
+    mountPath: /app/ans/secret
+    usernameFile: NEXUS_HELM_USERNAME
+    passwordFile: NEXUS_HELM_PASSWORD
+    # optional: caFile, certFile, keyFile, defaultType,
+    # insecureSkipTLSVerify, passCredentials
+```
+
+The plugin resolves credentials in this order: explicit `HELM_USERNAME_FILE` /
+`HELM_PASSWORD_FILE`, then `HELM_CREDENTIALS_TYPE` with
+`<TYPE>_HELM_USERNAME` / `<TYPE>_HELM_PASSWORD`, then `username` / `password`,
+then a single auto-detected pair. Missing explicit files and ambiguous pairs
+fail the render. The Secret is mounted read-only and its values are never
+logged. The Helm cache/config/data directory is a writable emptyDir.
+
+### Migrating from passwork
+
+The passwork plugin's Helm parameters are compatible: keep
+`HELM_REPO_URL`, `HELM_CHART_NAME`, `HELM_CHART_VERSION`, `HELM_VALUES_FILES`
+and `HELM_CREDENTIALS_TYPE`, and change only `plugin.name` to `ans`. Reuse the
+existing Helm credential Secret by pointing `argocd.helmCredentials` at it.
+Replace `<pap:...>` placeholders with `<ans:...>`; `<pap:...>` is not treated
+as an ans reference and would be deployed literally. After cutover, remove the
+passwork sidecar and its vault credentials; the Helm repository Secret remains
+infrastructure.
 
 ## Grammar
 
@@ -144,9 +216,15 @@ The plugin is fail-closed: any failure emits nothing and fails the sync.
 | `backend_unavailable` | backend down or unreachable | check the Service and `/readyz` |
 | `invalid_yaml` | the rendered source is not YAML | fix the chart or manifest |
 
+Helm and Helm-repository failures are returned as `helm failed: ...` and fail the
+sync. Check the repository URL, chart, version, mounted credentials and the
+writable Helm home.
+
 ## Security notes
 
 - The plugin holds no key; it only receives values from the backend over HTTP.
+- Helm mode resolves values before Helm. A single values file travels through stdin; multiple files use short-lived `0600` temp files that are removed on success and failure. Do not put plaintext secrets in git.
+- Helm repository credentials are mounted read-only and passed to Helm as flags; they are never logged. The chart mounts the Helm home as a writable emptyDir.
 - Values pass through Argo's renderer and cache. Run a dedicated Argo CD instance for secret-heavy applications, restrict access to Redis and the repo-server, and keep them off untrusted networks.
 - The plugin image runs as UID 999 and only needs network access to the backend Service.
 - The annotation domain is provisional; renaming it is a breaking change for annotated resources.

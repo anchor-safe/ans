@@ -98,3 +98,22 @@ argocd:
     repository: anchor-safe/ans-plugin
     tag: "0.1.0"
     pullPolicy: IfNotPresent
+
+  # Writable Helm state for remote chart downloads. Mounted as an emptyDir.
+  helmHome: /tmp/ans-helm
+
+  # Private Helm repository credentials. Leave secretName empty for public
+  # repositories. The Secret is mounted read-only into the plugin sidecar; file
+  # names are configurable and are never rendered from values.
+  helmCredentials:
+    secretName: ""
+    mountPath: /app/ans/secret
+    usernameFile: ""
+    passwordFile: ""
+    caFile: ""
+    certFile: ""
+    keyFile: ""
+    # Fleet-wide fallback for HELM_CREDENTIALS_TYPE; per-app plugin.env wins.
+    defaultType: ""
+    insecureSkipTLSVerify: false
+    passCredentials: false

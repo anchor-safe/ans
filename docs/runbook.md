@@ -240,7 +240,9 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 
 - Verify the sidecar: `kubectl -n argocd get deploy argocd-repo-server -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\n"}{end}' | grep -x ans-plugin`.
 - Failures are fail-closed: the sync message names the code (`reference_not_found`, `unauthenticated`, `backend_unavailable`, ...). See the table in `docs/argo.md`.
-- The plugin holds no key and never logs values. To confirm: `kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin | grep -F '<known-value>'` must return nothing.
+- The plugin holds no key and never logs values. In Helm mode it resolves values before Helm; one values file uses stdin, several use short-lived `0600` files that are removed on success and failure. To confirm no leak: `kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin | grep -F '<known-value>'` must return nothing.
+- Remote Helm charts need a writable Helm home (the chart mounts an emptyDir at `argocd.helmHome`) and a private repository Secret. Set `argocd.helmCredentials.secretName` and the matching file names; the plugin reads them read-only and passes `--username`/`--password` to Helm.
+- For a passwork migration, keep the existing Helm repository Secret and `HELM_*` plugin parameters, switch `plugin.name` to `ans`, and replace `<pap:...>` with `<ans:...>`. Remove the passwork sidecar only after the apps render correctly.
 - A repository without `ans.yaml` is rendered natively; the plugin does not touch it.
 
 ## Access control
