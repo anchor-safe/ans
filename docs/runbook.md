@@ -324,6 +324,8 @@ The automated version is `go test -race ./test/raft/`.
 - Admins read the retained log at `GET /v1/audit` or the **Audit** page: newest-first, filters, cursor pagination, retention metadata. Reads are leader-served and leader-forwarded.
 - Retention is bounded by `ANS_AUDIT_MAX_EVENTS` (default 10000) and `ANS_AUDIT_MAX_AGE` (default 2160h/90d). Count is enforced on append; the leader prunes age hourly. Oldest events are evicted first.
 - A successful allow operation fails closed with `503 not_ready` if its audit append cannot commit. A denied operation still returns its denial. A mutation may have applied before the 503: reconcile with a read/revision retry before retrying blindly.
+- Identity create/rotate are atomic: the identity and its `identity_create`/`identity_rotate` event commit together. If the audit append fails, no identity/token is created; a failed rotation leaves the old token valid.
+- Denied-operation audit is best-effort and bounded to 16 concurrent appends. Excess denied events are dropped with a log line; the `401`/`403` response is unchanged and is never delayed by the audit log.
 - Follower-local `auth_expired` and other pre-forward denials remain on stdout; the replicated view covers leader-served operations. Keep shipping stdout to your SIEM (Loki, Vector, Filebeat) and correlate through `request_id`.
 - Snapshots and logical backups include retained audit records. Old backups without audit restore with an empty log; backup size follows retention.
 - Run the local drill with `make audit-drill`; it writes, filters, paginates, restarts and re-reads the log.

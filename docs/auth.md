@@ -61,6 +61,8 @@ Backup and key-escrow administration (`/v1/backups/*`, `/v1/key-escrow/*` and th
 
 Audit read (`GET /v1/audit` and the Audit page) is admin-only. It returns value-free events only: no values, tokens, keys or plaintext. Successful allow operations fail closed if their audit append cannot commit; a denied operation still returns its denial.
 
+Identity create and rotate write the identity and its audit event atomically: a failed audit append returns `503` without creating a token, and a failed rotation leaves the old token valid. Denied-operation audit is best-effort and bounded; a dropped deny event does not change the `401`/`403` response.
+
 Give each person their own token. Do not hand out the root token: it can read every project and manage identities.
 
 ## The Argo CD plugin

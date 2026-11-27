@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "slug": "audit-hardening",
+  "base_sha": "b5d77b428849aecbe903f54e8a4bf7301ece4df1",
+  "head_sha": "e9c36ae899c8f2d63d04ef11931e80d43b291f4c",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-11-27T11:36:55Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "e9c36ae899c8f2d63d04ef11931e80d43b291f4c",
+      "subject": "feat(audit-hardening): atomic identity audit and bounded deny appends"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "atomic"
+      ]
+    },
+    {
+      "path": "internal/api/audit_atomic_test.go",
+      "status": "A",
+      "additions": 101,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "TestAtomicIdentityCreateAndRotate"
+      ]
+    },
+    {
+      "path": "internal/api/audit_emit_test.go",
+      "status": "M",
+      "additions": 9,
+      "deletions": 4,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit_queue_test.go",
+      "status": "A",
+      "additions": 86,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "TestDenyAuditConcurrencyBounded"
+      ]
+    },
+    {
+      "path": "internal/api/auth_test.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/cluster_membership_test.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 6,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 10,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/authz/store.go",
+      "status": "M",
+      "additions": 7,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/audit.go",
+      "status": "M",
+      "additions": 29,
+      "deletions": 25,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/audit_test.go",
+      "status": "M",
+      "additions": 55,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestAtomicIdentityAudit"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity.go",
+      "status": "M",
+      "additions": 42,
+      "deletions": 23,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/audit.go",
+      "status": "M",
+      "additions": 48,
+      "deletions": 35,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/audit_test.go",
+      "status": "M",
+      "additions": 51,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestRaftAtomicIdentityAudit"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 22,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/audit_test.go",
+      "status": "M",
+      "additions": 46,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestMemoryAtomicIdentityAudit"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 112,
+      "deletions": 11,
+      "tasks": [
+        "T1.1"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    "test/audit/read_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/audit-hardening/spec.md",
+    ".specs/active/audit-hardening/tasks.md",
+    ".specs/active/audit-hardening/trace-meta.json"
+  ]
+}

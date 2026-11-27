@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -71,5 +72,50 @@ func TestMemoryAuditRetention(t *testing.T) {
 	page, err = store.ListAudit(ctx, audit.ListOptions{})
 	if err != nil || len(page.Records) != 1 || page.Records[0].Caller != "newer" {
 		t.Fatalf("count retention = %+v, %v", page, err)
+	}
+}
+
+func TestMemoryAtomicIdentityAudit(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemory()
+	identity := authz.Identity{ID: "id-1", Name: "alice", TokenHash: authz.HashToken("token-1"), CreatedAt: time.Unix(1, 0).UTC()}
+	event := auditEvent("identity_create", "root", time.Now().UTC())
+	if err := store.PutIdentityWithAudit(ctx, identity, event, audit.Retention{}); err != nil {
+		t.Fatalf("PutIdentityWithAudit: %v", err)
+	}
+	if got, err := store.GetIdentityByHash(ctx, identity.TokenHash); err != nil || got.ID != identity.ID {
+		t.Fatalf("identity = %+v, %v", got, err)
+	}
+	page, err := store.ListAudit(ctx, audit.ListOptions{})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "identity_create" {
+		t.Fatalf("audit = %+v, %v", page, err)
+	}
+
+	conflict := authz.Identity{ID: "id-2", Name: "bob", TokenHash: identity.TokenHash, CreatedAt: time.Unix(1, 0).UTC()}
+	if err := store.PutIdentityWithAudit(ctx, conflict, auditEvent("identity_create", "root", time.Now().UTC()), audit.Retention{}); err != authz.ErrConflict {
+		t.Fatalf("conflict = %v", err)
+	}
+	if _, err := store.GetIdentity(ctx, conflict.ID); err != authz.ErrNotFound {
+		t.Fatalf("conflict identity exists: %v", err)
+	}
+	page, _ = store.ListAudit(ctx, audit.ListOptions{})
+	if len(page.Records) != 1 {
+		t.Fatalf("conflict wrote audit: %+v", page)
+	}
+
+	rotated := identity
+	rotated.TokenHash = authz.HashToken("token-2")
+	if err := store.PutIdentityWithAudit(ctx, rotated, auditEvent("identity_rotate", "root", time.Now().UTC()), audit.Retention{}); err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	if _, err := store.GetIdentityByHash(ctx, identity.TokenHash); err != authz.ErrNotFound {
+		t.Fatalf("old hash still resolves: %v", err)
+	}
+	if got, err := store.GetIdentityByHash(ctx, rotated.TokenHash); err != nil || got.ID != identity.ID {
+		t.Fatalf("new hash = %+v, %v", got, err)
+	}
+	page, _ = store.ListAudit(ctx, audit.ListOptions{})
+	if len(page.Records) != 2 {
+		t.Fatalf("rotation audit = %+v", page)
 	}
 }

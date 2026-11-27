@@ -15,7 +15,6 @@ import (
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
-	"github.com/anchor-safe/ans/internal/authz/authztest"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/keyescrow"
@@ -34,6 +33,13 @@ func (s *failingAuditStore) AppendAudit(ctx context.Context, events []audit.Even
 	return s.Memory.AppendAudit(ctx, events, retention)
 }
 
+func (s *failingAuditStore) PutIdentityWithAudit(ctx context.Context, identity authz.Identity, event audit.Event, retention audit.Retention) error {
+	if s.fail.Load() {
+		return errors.New("audit unavailable")
+	}
+	return s.Memory.PutIdentityWithAudit(ctx, identity, event, retention)
+}
+
 func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 	keys, err := crypto.Create(filepath.Join(t.TempDir(), "keys", "master.key"))
 	if err != nil {
@@ -41,13 +47,12 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 	}
 	base := storetest.NewMemory()
 	auditLog := &failingAuditStore{Memory: base}
-	identities := authztest.NewMemory()
 	var auditBuf bytes.Buffer
 	server, err := api.New(api.Options{
 		Store:        base,
 		AuditLog:     auditLog,
 		Keys:         keys,
-		Identities:   identities,
+		Identities:   base,
 		Audit:        audit.New(&auditBuf),
 		Token:        testToken,
 		Cluster:      stubCluster{status: api.ClusterStatus{ClusterID: "cluster-1", StoreID: "store-1"}},
@@ -83,7 +88,7 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewID: %v", err)
 	}
-	if err := identities.PutIdentity(context.Background(), authz.Identity{
+	if err := base.PutIdentity(context.Background(), authz.Identity{
 		ID: id, Name: "viewer", TokenHash: authz.HashToken(viewerToken), CreatedAt: time.Unix(1, 0).UTC(),
 	}); err != nil {
 		t.Fatalf("PutIdentity: %v", err)

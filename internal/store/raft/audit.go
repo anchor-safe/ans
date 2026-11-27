@@ -43,50 +43,63 @@ func writeAuditMeta(bucket *bolt.Bucket, next, count uint64) error {
 	return bucket.Put([]byte(auditCountKey), countRaw)
 }
 
+func validateAuditEvents(events []audit.Event) error {
+	for _, event := range events {
+		if event.Time == "" || event.Op == "" || event.Decision == "" {
+			return fmt.Errorf("audit time, op and decision are required")
+		}
+		if _, err := time.Parse(time.RFC3339Nano, event.Time); err != nil {
+			return fmt.Errorf("audit time must be RFC3339")
+		}
+	}
+	return nil
+}
+
+func appendAuditTx(tx *bolt.Tx, events []audit.Event, maxEvents int) error {
+	if len(events) == 0 {
+		return nil
+	}
+	bucket := tx.Bucket([]byte(auditBucket))
+	meta := tx.Bucket([]byte(auditMetaBucket))
+	next := readAuditMeta(meta, auditNextIDKey)
+	count := readAuditMeta(meta, auditCountKey)
+	for _, event := range events {
+		next++
+		raw, err := json.Marshal(audit.Record{ID: next, Event: event})
+		if err != nil {
+			return err
+		}
+		if err := bucket.Put(auditKey(next), raw); err != nil {
+			return err
+		}
+		count++
+	}
+	if maxEvents > 0 {
+		for count > uint64(maxEvents) {
+			cursor := bucket.Cursor()
+			key, _ := cursor.First()
+			if key == nil {
+				break
+			}
+			if err := cursor.Delete(); err != nil {
+				return err
+			}
+			count--
+		}
+	}
+	return writeAuditMeta(meta, next, count)
+}
+
 func (f *FSM) applyAppendAudit(cmd command) ApplyResult {
 	if len(cmd.Audit) == 0 {
 		return ApplyResult{}
 	}
-	for _, event := range cmd.Audit {
-		if event.Time == "" || event.Op == "" || event.Decision == "" {
-			return ApplyResult{Code: codeInvalid, Message: "audit time, op and decision are required"}
-		}
-		if _, err := time.Parse(time.RFC3339Nano, event.Time); err != nil {
-			return ApplyResult{Code: codeInvalid, Message: "audit time must be RFC3339"}
-		}
+	if err := validateAuditEvents(cmd.Audit); err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
 	}
-	err := f.db.Update(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte(auditBucket))
-		meta := tx.Bucket([]byte(auditMetaBucket))
-		next := readAuditMeta(meta, auditNextIDKey)
-		count := readAuditMeta(meta, auditCountKey)
-		for _, event := range cmd.Audit {
-			next++
-			raw, err := json.Marshal(audit.Record{ID: next, Event: event})
-			if err != nil {
-				return err
-			}
-			if err := bucket.Put(auditKey(next), raw); err != nil {
-				return err
-			}
-			count++
-		}
-		if cmd.AuditMax > 0 {
-			for count > uint64(cmd.AuditMax) {
-				cursor := bucket.Cursor()
-				key, _ := cursor.First()
-				if key == nil {
-					break
-				}
-				if err := cursor.Delete(); err != nil {
-					return err
-				}
-				count--
-			}
-		}
-		return writeAuditMeta(meta, next, count)
-	})
-	if err != nil {
+	if err := f.db.Update(func(tx *bolt.Tx) error {
+		return appendAuditTx(tx, cmd.Audit, cmd.AuditMax)
+	}); err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
 	}
 	return ApplyResult{}

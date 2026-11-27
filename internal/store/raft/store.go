@@ -171,6 +171,27 @@ func (s *Store) PutIdentity(_ context.Context, identity authz.Identity) error {
 	}
 }
 
+// PutIdentityWithAudit writes the identity and its audit event in one command.
+func (s *Store) PutIdentityWithAudit(_ context.Context, identity authz.Identity, event audit.Event, retention audit.Retention) error {
+	result, err := s.node.ApplyCommand(command{
+		Op:       opPutIdentity,
+		Identity: &identity,
+		Audit:    []audit.Event{event},
+		AuditMax: retention.MaxEvents,
+	})
+	if err != nil {
+		return mapLeadershipError(err)
+	}
+	switch result.Code {
+	case "":
+		return nil
+	case codeConflict:
+		return authz.ErrConflict
+	default:
+		return fmt.Errorf("fsm rejected identity: %s", result.Message)
+	}
+}
+
 // DeleteIdentity applies a delete command through Raft.
 func (s *Store) DeleteIdentity(_ context.Context, id string) error {
 	result, err := s.node.ApplyCommand(command{Op: opDeleteIdentity, IdentityID: id})
@@ -230,4 +251,5 @@ func (s *Store) PruneAudit(_ context.Context, retention audit.Retention) error {
 }
 
 var _ authz.Store = (*Store)(nil)
+var _ authz.AuditedStore = (*Store)(nil)
 var _ store.AuditStore = (*Store)(nil)

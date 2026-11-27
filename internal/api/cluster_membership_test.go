@@ -17,7 +17,6 @@ import (
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
-	"github.com/anchor-safe/ans/internal/authz/authztest"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/store/raft"
 	"github.com/anchor-safe/ans/internal/store/storetest"
@@ -83,10 +82,11 @@ func newClusterEnv(t *testing.T, leader api.LeaderResolver, admin api.ClusterAdm
 	if err != nil {
 		t.Fatalf("create key: %v", err)
 	}
-	identities := authztest.NewMemory()
+	identities := storetest.NewMemory()
 	var auditBuf bytes.Buffer
 	server, err := api.New(api.Options{
-		Store:        storetest.NewMemory(),
+		Store:        identities,
+		AuditLog:     identities,
 		Keys:         keys,
 		Identities:   identities,
 		Token:        testToken,

@@ -8,6 +8,7 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 )
 
@@ -17,6 +18,7 @@ const (
 )
 
 var _ authz.Store = (*Store)(nil)
+var _ authz.AuditedStore = (*Store)(nil)
 
 // ListIdentities returns identities sorted by name and id.
 func (s *Store) ListIdentities(context.Context) ([]authz.Identity, error) {
@@ -94,6 +96,25 @@ func (s *Store) GetIdentityByHash(_ context.Context, hash string) (authz.Identit
 
 // PutIdentity inserts or updates an identity and keeps the hash index in sync.
 func (s *Store) PutIdentity(_ context.Context, identity authz.Identity) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		return putIdentityTx(tx, identity)
+	})
+}
+
+// PutIdentityWithAudit writes the identity and its audit event in one transaction.
+func (s *Store) PutIdentityWithAudit(_ context.Context, identity authz.Identity, event audit.Event, retention audit.Retention) error {
+	if err := validateAuditEvent(event); err != nil {
+		return err
+	}
+	return s.db.Update(func(tx *bolt.Tx) error {
+		if err := putIdentityTx(tx, identity); err != nil {
+			return err
+		}
+		return appendAuditTx(tx, []audit.Event{event}, retention)
+	})
+}
+
+func putIdentityTx(tx *bolt.Tx, identity authz.Identity) error {
 	if identity.ID == "" || identity.TokenHash == "" {
 		return fmt.Errorf("identity id and token hash are required")
 	}
@@ -101,31 +122,29 @@ func (s *Store) PutIdentity(_ context.Context, identity authz.Identity) error {
 	if err != nil {
 		return fmt.Errorf("encode identity: %w", err)
 	}
-	return s.db.Update(func(tx *bolt.Tx) error {
-		identities, err := tx.CreateBucketIfNotExists([]byte(identitiesBucket))
-		if err != nil {
-			return err
-		}
-		hashes, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket))
-		if err != nil {
-			return err
-		}
-		if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
-			return authz.ErrConflict
-		}
-		if current := identities.Get([]byte(identity.ID)); current != nil {
-			var old authz.Identity
-			if err := json.Unmarshal(current, &old); err == nil && old.TokenHash != identity.TokenHash {
-				if err := hashes.Delete([]byte(old.TokenHash)); err != nil {
-					return err
-				}
+	identities, err := tx.CreateBucketIfNotExists([]byte(identitiesBucket))
+	if err != nil {
+		return err
+	}
+	hashes, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket))
+	if err != nil {
+		return err
+	}
+	if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
+		return authz.ErrConflict
+	}
+	if current := identities.Get([]byte(identity.ID)); current != nil {
+		var old authz.Identity
+		if err := json.Unmarshal(current, &old); err == nil && old.TokenHash != identity.TokenHash {
+			if err := hashes.Delete([]byte(old.TokenHash)); err != nil {
+				return err
 			}
 		}
-		if err := identities.Put([]byte(identity.ID), raw); err != nil {
-			return err
-		}
-		return hashes.Put([]byte(identity.TokenHash), []byte(identity.ID))
-	})
+	}
+	if err := identities.Put([]byte(identity.ID), raw); err != nil {
+		return err
+	}
+	return hashes.Put([]byte(identity.TokenHash), []byte(identity.ID))
 }
 
 // DeleteIdentity removes an identity and its hash index entry.

@@ -588,18 +588,24 @@ func (s *Server) writeAudit(event audit.Event) {
 
 // emit writes stdout and best-effort replicated audit. Use it for denials and
 // events that must not change the operation outcome. The replicated append is
-// asynchronous so a slow or unavailable log cannot delay a deny response.
+// bounded and asynchronous so a slow log cannot delay a deny response.
 func (s *Server) emit(ctx context.Context, event audit.Event) {
 	event = s.fillAudit(ctx, event)
 	s.writeAudit(event)
 	if s.auditLog == nil {
 		return
 	}
-	go func() {
-		if err := s.auditLog.AppendAudit(context.WithoutCancel(ctx), []audit.Event{event}, s.auditRet); err != nil {
-			s.logger.Error("audit append failed", "error", err)
-		}
-	}()
+	select {
+	case s.auditSlots <- struct{}{}:
+		go func() {
+			defer func() { <-s.auditSlots }()
+			if err := s.auditLog.AppendAudit(context.WithoutCancel(ctx), []audit.Event{event}, s.auditRet); err != nil {
+				s.logger.Error("audit append failed", "error", err)
+			}
+		}()
+	default:
+		s.logger.Warn("audit append dropped; deny audit queue is full", "op", event.Op)
+	}
 }
 
 // emitCritical writes stdout and requires the replicated append to succeed.
