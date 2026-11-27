@@ -91,6 +91,16 @@ describe('api client', () => {
     })
   })
 
+  it('sends expires_in on create and rotate', async () => {
+    respond(201, { id: 'id-1', name: 'alice', token: 'ans_created', expires_at: null, expired: false })
+    await api.createIdentity('alice', false, false, {}, 0)
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toMatchObject({ expires_in: 0 })
+
+    respond(200, { id: 'id-1', name: 'alice', token: 'ans_rotated', expires_at: null, expired: false })
+    await api.rotateIdentity('id-1', 3600)
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({ expires_in: 3600 })
+  })
+
   it('starts a backup with a POST', async () => {
     respond(202, { started: true })
     await expect(api.backupRun()).resolves.toEqual({ started: true })

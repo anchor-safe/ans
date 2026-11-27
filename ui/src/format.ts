@@ -53,3 +53,32 @@ export function relativeTime(value: string, now: Date = new Date()): string {
   const label = `${MONTHS[then.getMonth()]} ${then.getDate()}`
   return then.getFullYear() === now.getFullYear() ? label : `${label}, ${then.getFullYear()}`
 }
+
+/** Human label for a token expiry; `null` means the token never expires. */
+export function expiryLabel(expiresAt: string | null | undefined, expired: boolean, now: Date = new Date()): string {
+  if (!expiresAt) {
+    return 'Never expires'
+  }
+  const date = new Date(expiresAt)
+  if (Number.isNaN(date.getTime())) {
+    return 'Unknown expiry'
+  }
+  const label = `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
+  if (expired || date.getTime() <= now.getTime()) {
+    return `Expired ${label}`
+  }
+  return `Expires ${label}`
+}
+
+/** True when a finite expiry is within the next seven days. */
+export function expiresSoon(expiresAt: string | null | undefined, now: Date = new Date(), days = 7): boolean {
+  if (!expiresAt) {
+    return false
+  }
+  const date = new Date(expiresAt)
+  if (Number.isNaN(date.getTime())) {
+    return false
+  }
+  const delta = date.getTime() - now.getTime()
+  return delta > 0 && delta <= days * DAY
+}

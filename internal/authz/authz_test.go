@@ -1,8 +1,11 @@
 package authz
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRolesAndBindings(t *testing.T) {
@@ -243,5 +246,71 @@ func TestNewID(t *testing.T) {
 	second, _ := NewID()
 	if len(first) != 32 || first == second {
 		t.Fatalf("ids = %q %q", first, second)
+	}
+}
+
+func TestIdentityExpiry(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	if (Identity{}).Expired(now) {
+		t.Fatal("a nil expiry must never expire")
+	}
+	future := now.Add(time.Hour)
+	if (Identity{ExpiresAt: &future}).Expired(now) {
+		t.Fatal("a future expiry must stay valid")
+	}
+	past := now.Add(-time.Hour)
+	if !(Identity{ExpiresAt: &past}).Expired(now) {
+		t.Fatal("a past expiry must be expired")
+	}
+	exact := now
+	if !(Identity{ExpiresAt: &exact}).Expired(now) {
+		t.Fatal("the expiry instant itself must be expired")
+	}
+}
+
+func TestExpiryFromSeconds(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	expiry, err := ExpiryFromSeconds(now, 3600)
+	if err != nil || expiry == nil || !expiry.Equal(now.Add(time.Hour)) {
+		t.Fatalf("3600 seconds = %v, %v", expiry, err)
+	}
+	if expiry, err := ExpiryFromSeconds(now, 0); err != nil || expiry != nil {
+		t.Fatalf("0 seconds = %v, %v; want never", expiry, err)
+	}
+	if _, err := ExpiryFromSeconds(now, -1); !errors.Is(err, ErrInvalidTokenTTL) {
+		t.Fatalf("negative ttl error = %v", err)
+	}
+	if _, err := ExpiryFromSeconds(now, int64(MaxTokenTTL/time.Second)+1); !errors.Is(err, ErrInvalidTokenTTL) {
+		t.Fatalf("over-max ttl error = %v", err)
+	}
+	if expiry, err := ExpiryFromSeconds(now, int64(MaxTokenTTL/time.Second)); err != nil || expiry == nil {
+		t.Fatalf("max ttl = %v, %v", expiry, err)
+	}
+}
+
+func TestIdentityExpiryJSON(t *testing.T) {
+	legacy := []byte(`{"id":"id-1","name":"alice","token_hash":"h","created_at":"2026-01-01T00:00:00Z"}`)
+	var identity Identity
+	if err := json.Unmarshal(legacy, &identity); err != nil {
+		t.Fatalf("decode legacy identity: %v", err)
+	}
+	if identity.ExpiresAt != nil {
+		t.Fatalf("legacy expiry = %v; want nil", identity.ExpiresAt)
+	}
+	raw, err := json.Marshal(identity)
+	if err != nil {
+		t.Fatalf("encode perpetual identity: %v", err)
+	}
+	if strings.Contains(string(raw), "expires_at") {
+		t.Fatalf("perpetual identity must omit expires_at: %s", raw)
+	}
+	expiry := time.Unix(2000, 0).UTC()
+	identity.ExpiresAt = &expiry
+	raw, err = json.Marshal(identity)
+	if err != nil {
+		t.Fatalf("encode finite identity: %v", err)
+	}
+	if !strings.Contains(string(raw), `"expires_at":"1970-01-01T00:33:20Z"`) {
+		t.Fatalf("finite identity expiry missing: %s", raw)
 	}
 }

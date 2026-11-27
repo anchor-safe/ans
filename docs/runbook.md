@@ -249,9 +249,12 @@ Identity and role management are documented in `docs/auth.md`.
 
 - The root token is the break-glass admin. It comes from the chart Secret (`ans-anchor-safe-token`) and cannot be revoked through the API.
 - Create one scoped token per person, for a project or a single secret:
-  `ans --token "$ROOT" token create --name alice --project payments:viewer`
+  `ans --token "$ROOT" token create --name alice --project payments:viewer --expires-in 720h`
   or `ans --token "$ROOT" token create --name bob --secret payments/database:viewer`.
+- New tokens default to 90 days. Use `--no-expiry` only for a service account that cannot rotate; `expires_in: 0` has the same meaning through the API.
 - The token is printed once; hand it over and never store it in Git or a ticket.
+- `ans token list` shows the expiry and `valid`/`expired` state. An expired token returns `401`; extend it with an identity update or issue a new one.
+- Rotate a leaked token with `ans token rotate <id>`: the old token stops working immediately and the new token is printed once.
 - Revoke with `ans token revoke <id>`; it takes effect immediately on every node.
 - The Argo plugin gets a `viewer` service token for the projects or secrets it renders, never an admin token.
 - Rotate the root by changing the Secret value and restarting the StatefulSet; scoped identities are unaffected.

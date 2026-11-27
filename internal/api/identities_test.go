@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -19,6 +20,8 @@ type identityResponse struct {
 	Bindings      map[string]string `json:"bindings"`
 	Token         string            `json:"token"`
 	CreatedAt     string            `json:"created_at"`
+	ExpiresAt     *string           `json:"expires_at"`
+	Expired       bool              `json:"expired"`
 }
 
 func TestIdentityCRUD(t *testing.T) {
@@ -199,5 +202,231 @@ func TestDefaultViewerIdentity(t *testing.T) {
 	}
 	if me.DefaultViewer {
 		t.Fatalf("legacy identity must default to false: %s", body)
+	}
+}
+
+func parseExpiry(t *testing.T, raw string) time.Time {
+	t.Helper()
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t.Fatalf("parse expiry %q: %v", raw, err)
+	}
+	return parsed
+}
+
+func TestIdentityExpiryLifecycle(t *testing.T) {
+	env := newAuthEnv(t)
+	now := time.Now()
+
+	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities", `{"name":"default"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create default: %d %s", resp.StatusCode, body)
+	}
+	var defaulted identityResponse
+	if err := json.Unmarshal(body, &defaulted); err != nil {
+		t.Fatalf("decode default: %v", err)
+	}
+	if defaulted.ExpiresAt == nil || defaulted.Expired {
+		t.Fatalf("default expiry = %+v", defaulted)
+	}
+	if ttl := parseExpiry(t, *defaulted.ExpiresAt).Sub(now); ttl < authz.DefaultTokenTTL-time.Minute || ttl > authz.DefaultTokenTTL+time.Minute {
+		t.Fatalf("default ttl = %v", ttl)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities", `{"name":"finite","expires_in":3600}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create finite: %d %s", resp.StatusCode, body)
+	}
+	var finite identityResponse
+	if err := json.Unmarshal(body, &finite); err != nil {
+		t.Fatalf("decode finite: %v", err)
+	}
+	if finite.ExpiresAt == nil || finite.Expired {
+		t.Fatalf("finite expiry = %+v", finite)
+	}
+	if ttl := parseExpiry(t, *finite.ExpiresAt).Sub(now); ttl < 3500*time.Second || ttl > 3700*time.Second {
+		t.Fatalf("finite ttl = %v", ttl)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities", `{"name":"forever","expires_in":0}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create perpetual: %d %s", resp.StatusCode, body)
+	}
+	var forever identityResponse
+	if err := json.Unmarshal(body, &forever); err != nil {
+		t.Fatalf("decode perpetual: %v", err)
+	}
+	if forever.ExpiresAt != nil || forever.Expired {
+		t.Fatalf("perpetual expiry = %+v", forever)
+	}
+
+	for _, invalid := range []string{
+		`{"name":"negative","expires_in":-1}`,
+		fmt.Sprintf(`{"name":"toolong","expires_in":%d}`, int64(authz.MaxTokenTTL/time.Second)+1),
+	} {
+		resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities", invalid, testToken)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid create %s: %d %s", invalid, resp.StatusCode, body)
+		}
+	}
+
+	firstExpiry := *finite.ExpiresAt
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPut, "/v1/identities/"+finite.ID,
+		`{"name":"finite","bindings":{}}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update without expires_in: %d %s", resp.StatusCode, body)
+	}
+	var updated identityResponse
+	if err := json.Unmarshal(body, &updated); err != nil {
+		t.Fatalf("decode update: %v", err)
+	}
+	if updated.ExpiresAt == nil || *updated.ExpiresAt != firstExpiry {
+		t.Fatalf("omitted update changed expiry: %+v", updated)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPut, "/v1/identities/"+finite.ID,
+		`{"name":"finite","bindings":{},"expires_in":0}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update to perpetual: %d %s", resp.StatusCode, body)
+	}
+	if err := json.Unmarshal(body, &updated); err != nil {
+		t.Fatalf("decode perpetual update: %v", err)
+	}
+	if updated.ExpiresAt != nil {
+		t.Fatalf("perpetual update expiry = %+v", updated)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPut, "/v1/identities/"+finite.ID,
+		`{"name":"finite","bindings":{},"expires_in":3600}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("restore finite: %d %s", resp.StatusCode, body)
+	}
+	oldToken := finite.Token
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/"+finite.ID+"/rotate", `{}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rotate: %d %s", resp.StatusCode, body)
+	}
+	var rotated identityResponse
+	if err := json.Unmarshal(body, &rotated); err != nil {
+		t.Fatalf("decode rotate: %v", err)
+	}
+	if rotated.Token == "" || rotated.ExpiresAt == nil {
+		t.Fatalf("rotated = %+v", rotated)
+	}
+	if ttl := parseExpiry(t, *rotated.ExpiresAt).Sub(time.Now()); ttl < authz.DefaultTokenTTL-time.Minute || ttl > authz.DefaultTokenTTL+time.Minute {
+		t.Fatalf("rotated finite ttl = %v", ttl)
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", oldToken)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("old token after rotate: %d %s", resp.StatusCode, body)
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", rotated.Token)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("new token after rotate: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/"+finite.ID+"/rotate", `{"expires_in":0}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rotate to perpetual: %d %s", resp.StatusCode, body)
+	}
+	var perpetual identityResponse
+	if err := json.Unmarshal(body, &perpetual); err != nil {
+		t.Fatalf("decode perpetual rotate: %v", err)
+	}
+	if perpetual.ExpiresAt != nil {
+		t.Fatalf("perpetual rotate expiry = %+v", perpetual)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/"+forever.ID+"/rotate", `{}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rotate perpetual: %d %s", resp.StatusCode, body)
+	}
+	var rotatedPerpetual identityResponse
+	if err := json.Unmarshal(body, &rotatedPerpetual); err != nil {
+		t.Fatalf("decode perpetual rotate: %v", err)
+	}
+	if rotatedPerpetual.ExpiresAt != nil || rotatedPerpetual.Token == "" {
+		t.Fatalf("perpetual rotation = %+v", rotatedPerpetual)
+	}
+
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/root/rotate", `{}`, testToken)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("rotate root: %d %s", resp.StatusCode, body)
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/missing/rotate", `{}`, testToken)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("rotate missing: %d %s", resp.StatusCode, body)
+	}
+	if strings.Contains(string(body), `"token"`) {
+		t.Fatalf("missing rotate leaked a token: %s", body)
+	}
+}
+
+func TestExpiredIdentityRejected(t *testing.T) {
+	env := newAuthEnv(t)
+	const expiredToken = "expired-token-0123456789"
+	id, err := authz.NewID()
+	if err != nil {
+		t.Fatalf("NewID: %v", err)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := env.identities.PutIdentity(context.Background(), authz.Identity{
+		ID:        id,
+		Name:      "expired",
+		TokenHash: authz.HashToken(expiredToken),
+		CreatedAt: time.Unix(1, 0).UTC(),
+		ExpiresAt: &past,
+	}); err != nil {
+		t.Fatalf("PutIdentity: %v", err)
+	}
+	resp, body := doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", expiredToken)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expired me: %d %s", resp.StatusCode, body)
+	}
+	if strings.Contains(string(body), "expired") {
+		t.Fatalf("expired reason leaked: %s", body)
+	}
+	auditText := env.audit.String()
+	for _, want := range []string{`"op":"auth_expired"`, `"caller":"expired"`, `"caller_id":"` + id + `"`, `"decision":"deny"`} {
+		if !strings.Contains(auditText, want) {
+			t.Fatalf("audit missing %q: %s", want, auditText)
+		}
+	}
+	if strings.Contains(auditText, expiredToken) {
+		t.Fatalf("audit leaked the token: %s", auditText)
+	}
+
+	const perpetualToken = "perpetual-token-0123456789"
+	env.identity(t, "perpetual", perpetualToken, false, nil)
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", perpetualToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("perpetual me: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestIdentityRotateAuthorization(t *testing.T) {
+	env := newAuthEnv(t)
+	const viewerToken = "viewer-token-0123456789"
+	const editorToken = "editor-token-0123456789"
+	const adminToken = "admin-token-0123456789"
+	env.identity(t, "viewer", viewerToken, false, nil)
+	env.identity(t, "editor", editorToken, false, nil)
+	env.identity(t, "admin", adminToken, true, nil)
+	target := env.identity(t, "target", "target-token-0123456789", false, nil)
+
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  int
+	}{
+		{"viewer", viewerToken, http.StatusForbidden},
+		{"editor", editorToken, http.StatusForbidden},
+		{"admin", adminToken, http.StatusOK},
+		{"root", testToken, http.StatusOK},
+	} {
+		resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities/"+target.ID+"/rotate", `{}`, tc.token)
+		if resp.StatusCode != tc.want {
+			t.Fatalf("%s rotate: %d %s", tc.name, resp.StatusCode, body)
+		}
 	}
 }

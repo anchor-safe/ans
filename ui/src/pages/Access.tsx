@@ -3,7 +3,7 @@ import { ApiError, api, describeError, type CreatedIdentity, type Identity } fro
 import ConfirmDialog from '../components/ConfirmDialog'
 import TokenPanel from '../components/TokenPanel'
 import { ErrorState } from '../components/States'
-import { PencilIcon, PlusIcon, TrashIcon, XIcon } from '../components/icons'
+import { KeyIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../components/icons'
 import {
   Badge,
   Button,
@@ -16,7 +16,7 @@ import {
   Select,
   cx,
 } from '../components/ui'
-import { initials, plural } from '../format'
+import { expiresSoon, expiryLabel, initials, plural } from '../format'
 import { useApi } from '../hooks/useApi'
 
 type Scope = 'project' | 'secret'
@@ -73,12 +73,16 @@ export default function Access() {
   const [name, setName] = useState('')
   const [admin, setAdmin] = useState(false)
   const [defaultViewer, setDefaultViewer] = useState(false)
+  const [expiry, setExpiry] = useState('')
   const [rows, setRows] = useState<BindingRow[]>([])
   const [editing, setEditing] = useState<Identity | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<FormError | null>(null)
   const [created, setCreated] = useState<CreatedIdentity | null>(null)
+  const [rotating, setRotating] = useState<Identity | null>(null)
+  const [rotateBusy, setRotateBusy] = useState(false)
+  const [rotateError, setRotateError] = useState<string | null>(null)
   const [revoking, setRevoking] = useState<Identity | null>(null)
   const [revokeBusy, setRevokeBusy] = useState(false)
   const [revokeError, setRevokeError] = useState<string | null>(null)
@@ -101,6 +105,7 @@ export default function Access() {
     setName('')
     setAdmin(false)
     setDefaultViewer(false)
+    setExpiry('')
     setRows([])
     setEditing(null)
     setFormError(null)
@@ -123,6 +128,7 @@ export default function Access() {
     setName(identity.name)
     setAdmin(identity.admin)
     setDefaultViewer(identity.default_viewer === true)
+    setExpiry('')
     setRows(rowsFromBindings(identity.bindings))
     setEditing(identity)
     setFormError(null)
@@ -171,11 +177,12 @@ export default function Access() {
     }
     setBusy(true)
     setFormError(null)
+    const expiresIn = expiry === '' ? undefined : Number(expiry)
     try {
       if (editing !== null) {
-        await api.updateIdentity(editing.id, name.trim(), admin, defaultViewer, bindings)
+        await api.updateIdentity(editing.id, name.trim(), admin, defaultViewer, bindings, expiresIn)
       } else {
-        const identity = await api.createIdentity(name.trim(), admin, defaultViewer, bindings)
+        const identity = await api.createIdentity(name.trim(), admin, defaultViewer, bindings, expiresIn)
         setCreated(identity)
       }
       setFormOpen(false)
@@ -190,6 +197,31 @@ export default function Access() {
       })
     } finally {
       setBusy(false)
+    }
+  }
+
+  function closeRotate() {
+    setRotating(null)
+    setRotateError(null)
+    setRotateBusy(false)
+  }
+
+  async function confirmRotate() {
+    if (rotating === null) {
+      return
+    }
+    setRotateBusy(true)
+    setRotateError(null)
+    try {
+      const rotated = await api.rotateIdentity(rotating.id)
+      closeRotate()
+      setCreated(rotated)
+      reload()
+    } catch (reason) {
+      const described = describeError(reason)
+      const code = reason instanceof ApiError ? `${reason.code}: ` : ''
+      setRotateError(`${code}${described.message} ${described.action}`.trim())
+      setRotateBusy(false)
     }
   }
 
@@ -293,10 +325,15 @@ export default function Access() {
                         <span className="truncate text-sm font-medium text-ink">{identity.name}</span>
                         {identity.admin && <RoleBadge role="admin" />}
                       </div>
-                      <p className="mt-0.5 text-2xs text-muted">Created {new Date(identity.created_at).toLocaleDateString()}</p>
+                      <p className="mt-0.5 text-2xs text-muted">
+                        Created {new Date(identity.created_at).toLocaleDateString()} ·{' '}
+                        {expiryLabel(identity.expires_at, identity.expired)}
+                      </p>
                     </div>
                     <div className="flex max-w-full flex-wrap items-center justify-end gap-1">
                       {identity.admin && <Badge tone="accent">global admin</Badge>}
+                      {identity.expired && <Badge tone="danger">expired</Badge>}
+                      {!identity.expired && expiresSoon(identity.expires_at) && <Badge tone="warn">expires soon</Badge>}
                       {identity.default_viewer === true && !identity.admin && (
                         <Badge tone="info">viewer by default</Badge>
                       )}
@@ -310,6 +347,9 @@ export default function Access() {
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                      <IconButton label={`Rotate ${identity.name}`} size="sm" onClick={() => setRotating(identity)}>
+                        <KeyIcon className="h-4 w-4" />
+                      </IconButton>
                       <IconButton label={`Edit ${identity.name}`} size="sm" onClick={() => startEdit(identity)}>
                         <PencilIcon className="h-4 w-4" />
                       </IconButton>
@@ -449,6 +489,24 @@ export default function Access() {
             </div>
           </div>
 
+          <div className="max-w-xs">
+            <label htmlFor="identity-expiry" className="mb-1.5 block text-xs font-medium text-ink">
+              Expiry
+            </label>
+            <Select id="identity-expiry" value={expiry} onChange={(event) => setExpiry(event.target.value)} disabled={busy}>
+              <option value="">{editing !== null ? 'Keep current expiry' : 'Default (90 days)'}</option>
+              <option value="2592000">30 days</option>
+              <option value="7776000">90 days</option>
+              <option value="31536000">1 year</option>
+              <option value="0">Never expires</option>
+            </Select>
+            <p className="mt-1 text-2xs leading-snug text-muted">
+              {editing !== null
+                ? 'Leave on “Keep current” to preserve the existing expiry.'
+                : 'New tokens expire after 90 days unless you choose otherwise.'}
+            </p>
+          </div>
+
           {defaultViewer && (
             <p role="note" className="rounded-control border border-warn/30 bg-warn-soft px-2.5 py-2 text-xs leading-snug text-warn">
               This identity can reveal every secret in the workspace. Add editor bindings only where it may change values.
@@ -572,6 +630,17 @@ export default function Access() {
         error={revokeError}
         onConfirm={confirmRevoke}
         onCancel={closeRevoke}
+      />
+
+      <ConfirmDialog
+        open={rotating !== null}
+        title={`Rotate ${rotating?.name ?? ''}?`}
+        description="The current token stops working immediately. The new token is shown once."
+        confirmLabel="Rotate token"
+        busy={rotateBusy}
+        error={rotateError}
+        onConfirm={confirmRotate}
+        onCancel={closeRotate}
       />
     </section>
   )

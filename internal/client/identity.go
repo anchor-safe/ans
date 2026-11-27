@@ -22,6 +22,8 @@ type Identity struct {
 	Admin     bool              `json:"admin"`
 	Bindings  map[string]string `json:"bindings"`
 	CreatedAt time.Time         `json:"created_at"`
+	ExpiresAt *time.Time        `json:"expires_at"`
+	Expired   bool              `json:"expired"`
 }
 
 // CreatedIdentity is returned once, including the token secret.
@@ -50,9 +52,13 @@ func (c *Client) ListIdentities(ctx context.Context) ([]Identity, error) {
 	return out.Identities, nil
 }
 
-// CreateIdentity creates an identity and returns its token once. Admin only.
-func (c *Client) CreateIdentity(ctx context.Context, name string, admin bool, bindings map[string]string) (CreatedIdentity, error) {
+// CreateIdentity creates an identity and returns its token once. expiresIn is
+// in seconds; nil uses the server default and zero means never expires.
+func (c *Client) CreateIdentity(ctx context.Context, name string, admin bool, bindings map[string]string, expiresIn *int64) (CreatedIdentity, error) {
 	body := map[string]any{"name": name, "admin": admin, "bindings": bindings}
+	if expiresIn != nil {
+		body["expires_in"] = *expiresIn
+	}
 	var out CreatedIdentity
 	if err := c.do(ctx, http.MethodPost, "/v1/identities", body, &out); err != nil {
 		return CreatedIdentity{}, err
@@ -60,12 +66,27 @@ func (c *Client) CreateIdentity(ctx context.Context, name string, admin bool, bi
 	return out, nil
 }
 
-// UpdateIdentity changes name, admin flag or bindings. Admin only.
+// UpdateIdentity changes name, admin flag or bindings. Admin only. The expiry
+// is preserved because expires_in is omitted.
 func (c *Client) UpdateIdentity(ctx context.Context, id, name string, admin bool, bindings map[string]string) (Identity, error) {
 	body := map[string]any{"name": name, "admin": admin, "bindings": bindings}
 	var out Identity
 	if err := c.do(ctx, http.MethodPut, "/v1/identities/"+url.PathEscape(id), body, &out); err != nil {
 		return Identity{}, err
+	}
+	return out, nil
+}
+
+// RotateIdentity replaces an identity token and returns the new one once.
+// expiresIn is in seconds; nil preserves the current expiry mode.
+func (c *Client) RotateIdentity(ctx context.Context, id string, expiresIn *int64) (CreatedIdentity, error) {
+	body := map[string]any{}
+	if expiresIn != nil {
+		body["expires_in"] = *expiresIn
+	}
+	var out CreatedIdentity
+	if err := c.do(ctx, http.MethodPost, "/v1/identities/"+url.PathEscape(id)+"/rotate", body, &out); err != nil {
+		return CreatedIdentity{}, err
 	}
 	return out, nil
 }

@@ -81,6 +81,36 @@ type Identity struct {
 	Bindings      map[string]Role `json:"bindings,omitempty"`
 	TokenHash     string          `json:"token_hash,omitempty"`
 	CreatedAt     time.Time       `json:"created_at"`
+	ExpiresAt     *time.Time      `json:"expires_at,omitempty"`
+}
+
+const (
+	// DefaultTokenTTL is the lifetime of a new finite token.
+	DefaultTokenTTL = 90 * 24 * time.Hour
+	// MaxTokenTTL is the longest accepted finite lifetime.
+	MaxTokenTTL = 10 * 365 * 24 * time.Hour
+)
+
+// ErrInvalidTokenTTL is returned for a negative or overly long token lifetime.
+var ErrInvalidTokenTTL = errors.New("invalid token ttl")
+
+// Expired reports whether the identity's token is no longer valid at now.
+// A nil ExpiresAt means the token never expires.
+func (i Identity) Expired(now time.Time) bool {
+	return i.ExpiresAt != nil && !now.Before(*i.ExpiresAt)
+}
+
+// ExpiryFromSeconds converts a token lifetime in seconds into an optional
+// expiry. Zero means never; negative and over-MaxTokenTTL values are rejected.
+func ExpiryFromSeconds(now time.Time, seconds int64) (*time.Time, error) {
+	if seconds < 0 || seconds > int64(MaxTokenTTL/time.Second) {
+		return nil, ErrInvalidTokenTTL
+	}
+	if seconds == 0 {
+		return nil, nil
+	}
+	expiry := now.Add(time.Duration(seconds) * time.Second).UTC()
+	return &expiry, nil
 }
 
 // baselineRole is the role granted without a scope binding. DefaultViewer is
