@@ -19,11 +19,15 @@ Each node stores `store.db` (FSM), `raft.db` (log and stable store) and `snapsho
 ## Install
 
 ```bash
-helm upgrade --install ans deploy/helm -n argocd \
-  --set image.repository=registry.example.com/anchor-safe/ans-backend \
-  --set argocd.enabled=true \
-  --set argocd.pluginImage.repository=registry.example.com/anchor-safe/ans-plugin
+helm registry login ghcr.io -u <github-user>
+helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
+  --version 0.1.0 \
+  -n argocd \
+  --set argocd.enabled=true
 ```
+
+The chart defaults to `ghcr.io/anchor-safe` images. See
+[docs/release.md](release.md) for image and chart publishing.
 
 The pre-install Job generates a keyset and publishes it as `ans-anchor-safe-key`. If the Secret already exists the Job leaves it untouched, so a Helm upgrade cannot regenerate the key. The backend mounts the Secret into an init container which copies it to `0600` in the pod; the main container never sees a group-readable key.
 

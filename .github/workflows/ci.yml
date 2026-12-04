@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: go build ./...
+
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.4
+      - run: helm lint deploy/helm
+      - run: helm template ans deploy/helm --set argocd.enabled=true >/dev/null
+      - name: Render Argo patch with Helm credentials
+        run: |
+          helm template ans deploy/helm \
+            --set argocd.enabled=true \
+            --set argocd.helmCredentials.secretName=ci-helm-creds \
+            --set argocd.helmCredentials.usernameFile=NEXUS_HELM_USERNAME \
+            --set argocd.helmCredentials.passwordFile=NEXUS_HELM_PASSWORD \
+            >/dev/null
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/backend/Dockerfile
+          push: false
+          load: false
+          tags: ans-backend:ci
+      - name: Build plugin image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/plugin/Dockerfile
+          push: false
+          load: false
+          tags: ans-plugin:ci

@@ -13,7 +13,6 @@ data:
     metadata:
       name: ans
     spec:
-      version: v0.1.0
       allowConcurrency: true
       lockRepo: false
       discover:

@@ -8,6 +8,9 @@
 /ans
 /ans-backend
 
+# Release workspace (chart packages, checksums, digests)
+/dist/
+
 # Local config and stores
 *.db
 ans.yaml

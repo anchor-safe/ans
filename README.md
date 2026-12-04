@@ -66,6 +66,32 @@ docker compose -f deploy/compose/docker-compose.yml logs backend | grep 's3cr3t-
 
 `make test-race` runs the same check as an automated test in `test/leak`.
 
+## Release images and chart
+
+GitHub Actions publishes tagged releases to GitHub Container Registry:
+
+| Artifact | Reference |
+|---|---|
+| Backend | `ghcr.io/anchor-safe/ans-backend:<version>` |
+| Argo plugin | `ghcr.io/anchor-safe/ans-plugin:<version>` |
+| Helm chart | `oci://ghcr.io/anchor-safe/charts/anchor-safe:<version>` |
+
+The chart defaults point at `ghcr.io/anchor-safe`. Install a release into the
+Argo CD namespace when the plugin is enabled:
+
+```bash
+helm registry login ghcr.io -u <github-user>
+helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
+  --version 0.1.0 \
+  -n argocd \
+  --set argocd.enabled=true
+```
+
+GHCR packages are private by default; make `ans-backend`, `ans-plugin` and
+`charts/anchor-safe` public, or configure image pull secrets for the backend and
+repo-server pods. CI and release details, including version checks and local
+equivalents, are in [docs/release.md](docs/release.md).
+
 ## Configuration
 
 Configuration precedence: flags > environment > file > defaults. Environment variables use the `ANS_` prefix.

@@ -1,0 +1,87 @@
+# Release and CI
+
+Anchor Safe publishes container images and the Helm chart from GitHub Actions.
+There is no separate registry configuration in the repository; the workflow
+uses the GitHub token and the repository owner.
+
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests, pushes to `master`, and manual
+dispatch:
+
+- `go test -race ./...`, `go vet ./...`, `go build ./...`
+- UI `npm ci`, `npm run build`, `npm test`
+- `helm lint` and `helm template` with and without Helm credentials
+- backend and plugin image builds (no push)
+
+## Release
+
+`.github/workflows/release.yml` runs on a `v*` tag. It:
+
+1. Verifies the tag, `deploy/helm/Chart.yaml` `version`/`appVersion`, and
+   `deploy/plugin/versions.env` `ANS_VERSION` all match.
+2. Builds and pushes `linux/amd64` images:
+   - `ghcr.io/<owner>/ans-backend:<version>`
+   - `ghcr.io/<owner>/ans-plugin:<version>`
+   - `latest` tags for both
+3. Packages and pushes the chart:
+   - `oci://ghcr.io/<owner>/charts/anchor-safe:<version>`
+4. Attaches the chart package, checksums, and image digests to the GitHub
+   Release.
+
+`<owner>` is the lower-cased GitHub repository owner (`anchor-safe` for this
+repository).
+
+## Versioning
+
+The release tag is the source of truth. Keep these equal before tagging:
+
+- tag `vX.Y.Z`
+- `deploy/helm/Chart.yaml` `version`
+- `deploy/helm/Chart.yaml` `appVersion`
+- `deploy/plugin/versions.env` `ANS_VERSION`
+
+`deploy/plugin/versions.env` also pins Helm and Kustomize for the plugin image;
+the release workflow passes them as build arguments.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## Install from GHCR
+
+The chart defaults already point at `ghcr.io/anchor-safe`; override the
+repositories only for a mirror or a local build.
+
+```bash
+helm registry login ghcr.io -u <github-user>
+helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
+  --version 0.1.0 \
+  -n argocd \
+  --set argocd.enabled=true
+```
+
+When `argocd.enabled=true`, install the chart into the Argo CD namespace and
+apply the repo-server patch after every Argo CD upgrade, as described in
+`docs/argo.md`.
+
+## Private packages
+
+GHCR packages are private by default. Either make the three packages
+(`ans-backend`, `ans-plugin`, `charts/anchor-safe`) public, or configure image
+pull secrets for the backend and repo-server pods. The chart currently has no
+`imagePullSecrets` value, so a private-package deployment needs a manual patch
+or a chart extension.
+
+## Local equivalents
+
+```bash
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.1.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.1.0  .
+helm package deploy/helm --destination dist --version 0.1.0 --app-version 0.1.0
+helm push dist/anchor-safe-0.1.0.tgz oci://ghcr.io/anchor-safe/charts
+```
+
+Use the same version checks locally before tagging; the release workflow will
+reject mismatches.

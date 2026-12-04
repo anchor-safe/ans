@@ -1,5 +1,5 @@
 image:
-  repository: anchor-safe/ans-backend
+  repository: ghcr.io/anchor-safe/ans-backend
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
@@ -95,7 +95,7 @@ argocd:
   enabled: false
   repoServerName: argocd-repo-server
   pluginImage:
-    repository: anchor-safe/ans-plugin
+    repository: ghcr.io/anchor-safe/ans-plugin
     tag: "0.1.0"
     pullPolicy: IfNotPresent
 

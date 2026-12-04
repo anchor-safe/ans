@@ -11,23 +11,29 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
 
 ## Install
 
-1. Build and push both images:
+1. Release images and the chart are published to GHCR by the release workflow:
+   `ghcr.io/anchor-safe/ans-backend:<version>`, `ghcr.io/anchor-safe/ans-plugin:<version>`,
+   and `oci://ghcr.io/anchor-safe/charts/anchor-safe:<version>`. The chart
+   defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t registry.example.com/anchor-safe/ans-backend:0.1.0 .
-docker build -f deploy/plugin/Dockerfile  -t registry.example.com/anchor-safe/ans-plugin:0.1.0  .
-docker push registry.example.com/anchor-safe/ans-backend:0.1.0
-docker push registry.example.com/anchor-safe/ans-plugin:0.1.0
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.1.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.1.0  .
 ```
 
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
 
 ```bash
-helm upgrade --install ans deploy/helm -n argocd \
-  --set image.repository=registry.example.com/anchor-safe/ans-backend \
-  --set argocd.enabled=true \
-  --set argocd.pluginImage.repository=registry.example.com/anchor-safe/ans-plugin
+helm registry login ghcr.io -u <github-user>
+helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
+  --version 0.1.0 \
+  -n argocd \
+  --set argocd.enabled=true
 ```
+
+Use `--set image.repository=...` and `--set argocd.pluginImage.repository=...`
+for a mirror. GHCR packages are private by default; make them public or configure
+image pull secrets. See [docs/release.md](release.md) for the release process.
 
 The first start generates the key at `/keys/master.key` on its own PVC and a 32-character token in `ans-anchor-safe-token`. No unseal, no manual key generation.
 
