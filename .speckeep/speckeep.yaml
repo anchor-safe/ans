@@ -20,6 +20,7 @@ agents:
     targets:
         - opencode
 templates:
+    do: do.md
     spec: spec.md
     plan: plan.md
     tasks: tasks.md
@@ -30,13 +31,6 @@ templates:
     inspect_report: inspect.md
     verify_report: verify.md
     constitution: constitution.md
-    constitution_prompt: prompts/constitution.md
-    spec_prompt: prompts/spec.md
-    inspect_prompt: prompts/inspect.md
-    plan_prompt: prompts/plan.md
-    tasks_prompt: prompts/tasks.md
-    implement_prompt: prompts/implement.md
-    verify_prompt: prompts/verify.md
 scripts:
     run_speckeep: run-speckeep.sh
     check_ready: check-ready.sh
@@ -47,6 +41,8 @@ scripts:
     link_agents: link-agents.sh
     list_specs: list-specs.sh
     show_spec: show-spec.sh
+workflow:
+    approvals: package
 trace:
     ignore:
         - vendor/
