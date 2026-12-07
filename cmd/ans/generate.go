@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/anchor-safe/ans/internal/client"
 	"github.com/anchor-safe/ans/internal/generate"
 	"github.com/anchor-safe/ans/internal/resolve"
 )
@@ -34,16 +36,21 @@ func newGenerateCommand(g *globals) *cobra.Command {
 				return err
 			}
 			resolver := &resolve.Resolver{Backend: &clientBackend{client: c}}
+			app := argoApplicationRef()
+			register := func(refs []string) {
+				registerApplicationRefs(cmd.Context(), c, app, refs)
+			}
 
 			values := valuesFiles()
 			helmSource := remote != nil || generate.Detect(path) == generate.Helm
+			var valuesRefs []string
 			var valuesStdin []byte
 			var cleanup func()
 			if helmSource {
 				if len(values) == 0 && hasValuesFile(path) {
 					values = []string{"values.yaml"}
 				}
-				values, valuesStdin, cleanup, err = prepareValues(cmd.Context(), resolver, path, values)
+				values, valuesStdin, valuesRefs, cleanup, err = prepareValues(cmd.Context(), resolver, path, values, register)
 				if err != nil {
 					return err
 				}
@@ -65,6 +72,18 @@ func newGenerateCommand(g *globals) *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "detected source: %s\n", kind)
+
+			if app != nil {
+				renderedRefs, err := resolve.Collect(rendered)
+				if err != nil {
+					return err
+				}
+				all := append([]string(nil), valuesRefs...)
+				for _, ref := range renderedRefs {
+					all = append(all, ref.Key())
+				}
+				register(uniqueRefs(all))
+			}
 
 			out, err := resolver.Process(cmd.Context(), rendered)
 			if err != nil {
@@ -92,51 +111,68 @@ func valuesFiles() []string {
 	return files
 }
 
-// prepareValues resolves references in Helm values before Helm runs. A single
-// file is returned as an in-memory stream so no plaintext file is written;
-// multiple files are written as ordered 0600 temp files and removed by cleanup.
-func prepareValues(ctx context.Context, resolver *resolve.Resolver, baseDir string, files []string) ([]string, []byte, func(), error) {
+// prepareValues collects and registers references, then resolves values before
+// Helm runs. A single file is returned as an in-memory stream; multiple files
+// are written as ordered 0600 temp files and removed by cleanup.
+func prepareValues(ctx context.Context, resolver *resolve.Resolver, baseDir string, files []string, register func([]string)) ([]string, []byte, []string, func(), error) {
 	if len(files) == 0 {
-		return nil, nil, func() {}, nil
+		return nil, nil, nil, func() {}, nil
 	}
-	if len(files) == 1 {
-		raw, err := readValuesFile(baseDir, files[0])
+
+	type rawValues struct {
+		name string
+		raw  []byte
+	}
+	raws := make([]rawValues, 0, len(files))
+	refs := make([]string, 0)
+	for _, file := range files {
+		raw, err := readValuesFile(baseDir, file)
 		if err != nil {
-			return nil, nil, func() {}, err
+			return nil, nil, nil, func() {}, err
 		}
-		processed, err := resolver.Process(ctx, raw)
+		collected, err := resolve.Collect(raw)
 		if err != nil {
-			return nil, nil, func() {}, fmt.Errorf("resolve values %s: %w", files[0], err)
+			return nil, nil, nil, func() {}, fmt.Errorf("collect values %s: %w", file, err)
 		}
-		return nil, processed, func() {}, nil
+		for _, ref := range collected {
+			refs = append(refs, ref.Key())
+		}
+		raws = append(raws, rawValues{name: file, raw: raw})
+	}
+	refs = uniqueRefs(refs)
+	if register != nil && len(refs) > 0 {
+		register(refs)
+	}
+
+	if len(raws) == 1 {
+		processed, err := resolver.Process(ctx, raws[0].raw)
+		if err != nil {
+			return nil, nil, nil, func() {}, fmt.Errorf("resolve values %s: %w", raws[0].name, err)
+		}
+		return nil, processed, refs, func() {}, nil
 	}
 
 	dir, err := os.MkdirTemp("", "ans-values-")
 	if err != nil {
-		return nil, nil, func() {}, fmt.Errorf("create values temp dir: %w", err)
+		return nil, nil, nil, func() {}, fmt.Errorf("create values temp dir: %w", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 
-	paths := make([]string, 0, len(files))
-	for index, file := range files {
-		raw, err := readValuesFile(baseDir, file)
+	paths := make([]string, 0, len(raws))
+	for index, item := range raws {
+		processed, err := resolver.Process(ctx, item.raw)
 		if err != nil {
 			cleanup()
-			return nil, nil, func() {}, err
-		}
-		processed, err := resolver.Process(ctx, raw)
-		if err != nil {
-			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("resolve values %s: %w", file, err)
+			return nil, nil, nil, func() {}, fmt.Errorf("resolve values %s: %w", item.name, err)
 		}
 		target := filepath.Join(dir, fmt.Sprintf("values-%d.yaml", index))
 		if err := os.WriteFile(target, processed, 0o600); err != nil {
 			cleanup()
-			return nil, nil, func() {}, fmt.Errorf("write resolved values %s: %w", file, err)
+			return nil, nil, nil, func() {}, fmt.Errorf("write resolved values %s: %w", item.name, err)
 		}
 		paths = append(paths, target)
 	}
-	return paths, nil, cleanup, nil
+	return paths, nil, refs, cleanup, nil
 }
 
 func readValuesFile(baseDir, file string) ([]byte, error) {
@@ -154,6 +190,49 @@ func readValuesFile(baseDir, file string) ([]byte, error) {
 func hasValuesFile(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, "values.yaml"))
 	return err == nil && !info.IsDir()
+}
+
+// argoApplicationRef returns the CMP application identity. It is nil outside
+// Argo, where refresh registration is not needed.
+func argoApplicationRef() *client.ApplicationRef {
+	name := strings.TrimSpace(os.Getenv("ARGOCD_APP_NAME"))
+	if name == "" {
+		return nil
+	}
+	return &client.ApplicationRef{
+		Name:     name,
+		Project:  strings.TrimSpace(os.Getenv("ARGOCD_APP_PROJECT_NAME")),
+		Repo:     strings.TrimSpace(os.Getenv("ARGOCD_APP_SOURCE_REPO_URL")),
+		Path:     strings.TrimSpace(os.Getenv("ARGOCD_APP_SOURCE_PATH")),
+		Revision: strings.TrimSpace(os.Getenv("ARGOCD_APP_SOURCE_TARGET_REVISION")),
+	}
+}
+
+// registerApplicationRefs is best-effort: the index improves refresh targeting
+// but must never fail a render.
+func registerApplicationRefs(ctx context.Context, c *client.Client, app *client.ApplicationRef, refs []string) {
+	if app == nil {
+		return
+	}
+	next := *app
+	next.Refs = uniqueRefs(refs)
+	if err := c.RegisterApplicationRefs(ctx, next); err != nil {
+		fmt.Fprintf(os.Stderr, "register application refs: %v\n", err)
+	}
+}
+
+func uniqueRefs(refs []string) []string {
+	seen := make(map[string]struct{}, len(refs))
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		if _, ok := seen[ref]; ok {
+			continue
+		}
+		seen[ref] = struct{}{}
+		out = append(out, ref)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // remoteOptions returns nil when HELM_REPO_URL is unset, preserving the local

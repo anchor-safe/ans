@@ -11,6 +11,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store"
 )
 
 func validDocument() Document {
@@ -40,6 +41,14 @@ func validDocument() Document {
 				Decision: "allow",
 			},
 		}},
+		Refs: []store.AppRef{{
+			AppNamespace: "argocd",
+			AppName:      "blackbox",
+			Project:      "default",
+			SourceRepo:   "https://git.example/apps.git",
+			SourcePath:   "helm/blackbox",
+			Refs:         []string{"payments/database#password"},
+		}},
 	}
 }
 
@@ -64,6 +73,10 @@ func TestDocumentValidate(t *testing.T) {
 		{"audit id", func(d *Document) { d.Audit[0].ID = 0 }},
 		{"audit order", func(d *Document) { d.Audit = append(d.Audit, d.Audit[0]) }},
 		{"audit incomplete", func(d *Document) { d.Audit[0].Op = "" }},
+		{"app name", func(d *Document) { d.Refs[0].AppName = "" }},
+		{"app ref", func(d *Document) { d.Refs[0].Refs = []string{"not-a-ref"} }},
+		{"empty app refs", func(d *Document) { d.Refs[0].Refs = nil }},
+		{"duplicate app refs", func(d *Document) { d.Refs = append(d.Refs, d.Refs[0]) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

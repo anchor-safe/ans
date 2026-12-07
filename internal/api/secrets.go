@@ -10,6 +10,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -91,6 +92,7 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Secret: req.Name})
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "secret_create",
 		Project:    project,
@@ -207,6 +209,7 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	changed := doc == nil || !sameFields(doc.Fields, req.Fields)
 	now := s.now().UTC()
 	if doc != nil {
 		if req.IfRevision != doc.Revision {
@@ -238,6 +241,9 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if changed {
+		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Secret: secretName})
 	}
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "write_secret",
@@ -292,6 +298,7 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretDelete, Project: project, Secret: secretName})
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "secret_delete",
 		Project:          project,

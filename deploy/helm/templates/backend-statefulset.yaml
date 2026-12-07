@@ -151,6 +151,36 @@ spec:
                 secretKeyRef:
                   name: {{ include "anchor-safe.fullname" . }}-token
                   key: token
+            {{- if .Values.argocd.refresh.enabled }}
+            {{- if not .Values.argocd.refresh.existingSecret }}
+            {{- fail "argocd.refresh.existingSecret is required when argocd.refresh.enabled is true" }}
+            {{- end }}
+            - name: ANS_ARGOCD_REFRESH_ENABLED
+              value: "true"
+            - name: ANS_ARGOCD_URL
+              value: {{ required "argocd.refresh.url is required when refresh is enabled" .Values.argocd.refresh.url | quote }}
+            - name: ANS_ARGOCD_APP_NAMESPACE
+              value: {{ .Values.argocd.refresh.appNamespace | quote }}
+            - name: ANS_ARGOCD_REFRESH_DEBOUNCE
+              value: {{ .Values.argocd.refresh.debounce | quote }}
+            - name: ANS_ARGOCD_REFRESH_CONCURRENCY
+              value: {{ .Values.argocd.refresh.concurrency | quote }}
+            - name: ANS_ARGOCD_REFRESH_TIMEOUT
+              value: {{ .Values.argocd.refresh.timeout | quote }}
+            - name: ANS_ARGOCD_REFRESH_RETRIES
+              value: {{ .Values.argocd.refresh.retries | quote }}
+            - name: ANS_ARGOCD_INSECURE_SKIP_TLS_VERIFY
+              value: {{ .Values.argocd.refresh.insecureSkipTLSVerify | quote }}
+            - name: ANS_ARGOCD_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.argocd.refresh.existingSecret }}
+                  key: {{ .Values.argocd.refresh.tokenKey }}
+            {{- if .Values.argocd.refresh.caSecret }}
+            - name: ANS_ARGOCD_CA_FILE
+              value: /argocd-ca/{{ .Values.argocd.refresh.caKey }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.backup.enabled }}
             {{- if not .Values.backup.s3.existingSecret }}
             {{- fail "backup.s3.existingSecret is required when backup.enabled is true" }}
@@ -281,6 +311,11 @@ spec:
               mountPath: /key-escrow-ca
               readOnly: true
             {{- end }}
+            {{- if and .Values.argocd.refresh.enabled .Values.argocd.refresh.caSecret }}
+            - name: argocd-ca
+              mountPath: /argocd-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: key-src
           secret:
@@ -304,6 +339,12 @@ spec:
         - name: key-escrow-ca
           secret:
             secretName: {{ .Values.keyEscrow.s3.caSecret }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if and .Values.argocd.refresh.enabled .Values.argocd.refresh.caSecret }}
+        - name: argocd-ca
+          secret:
+            secretName: {{ .Values.argocd.refresh.caSecret }}
             defaultMode: 0440
         {{- end }}
         {{- if .Values.restore.enabled }}

@@ -15,6 +15,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -23,37 +24,43 @@ const maxConcurrentDenyAudit = 16
 
 // Options configures a Server.
 type Options struct {
-	Store          store.Store
-	AuditLog       store.AuditStore
-	AuditRetention audit.Retention
-	Keys           *crypto.KeyRing
-	Identities     authz.Store
-	Audit          *audit.Logger
-	Token          string
-	Logger         *slog.Logger
-	Now            func() time.Time
-	Leader         LeaderResolver
-	Cluster        ClusterInfo
-	HTTPClient     *http.Client
-	UI             http.Handler
-	Backup         BackupService
-	KeyEscrow      KeyEscrowService
-	ClusterAdmin   ClusterAdmin
+	Store            store.Store
+	References       store.ReferenceStore
+	Refresh          refresh.ChangeSink
+	ArgoAppNamespace string
+	AuditLog         store.AuditStore
+	AuditRetention   audit.Retention
+	Keys             *crypto.KeyRing
+	Identities       authz.Store
+	Audit            *audit.Logger
+	Token            string
+	Logger           *slog.Logger
+	Now              func() time.Time
+	Leader           LeaderResolver
+	Cluster          ClusterInfo
+	HTTPClient       *http.Client
+	UI               http.Handler
+	Backup           BackupService
+	KeyEscrow        KeyEscrowService
+	ClusterAdmin     ClusterAdmin
 }
 
 // Server implements http.Handler for the Anchor Safe API.
 type Server struct {
-	store      store.Store
-	auditLog   store.AuditStore
-	auditRet   audit.Retention
-	auditSlots chan struct{}
-	keys       *crypto.KeyRing
-	identities authz.Store
-	authorizer authz.Authorizer
-	rootToken  string
-	audit      *audit.Logger
-	logger     *slog.Logger
-	now        func() time.Time
+	store            store.Store
+	references       store.ReferenceStore
+	refresh          refresh.ChangeSink
+	argoAppNamespace string
+	auditLog         store.AuditStore
+	auditRet         audit.Retention
+	auditSlots       chan struct{}
+	keys             *crypto.KeyRing
+	identities       authz.Store
+	authorizer       authz.Authorizer
+	rootToken        string
+	audit            *audit.Logger
+	logger           *slog.Logger
+	now              func() time.Time
 
 	mu           sync.RWMutex
 	degraded     atomic.Value
@@ -81,22 +88,31 @@ func New(opts Options) (*Server, error) {
 			auditLog = candidate
 		}
 	}
+	references := opts.References
+	if references == nil {
+		if candidate, ok := opts.Store.(store.ReferenceStore); ok {
+			references = candidate
+		}
+	}
 	s := &Server{
-		store:        opts.Store,
-		auditLog:     auditLog,
-		auditRet:     opts.AuditRetention,
-		auditSlots:   make(chan struct{}, maxConcurrentDenyAudit),
-		keys:         opts.Keys,
-		identities:   opts.Identities,
-		rootToken:    opts.Token,
-		audit:        opts.Audit,
-		logger:       opts.Logger,
-		now:          opts.Now,
-		leader:       opts.Leader,
-		clusterInfo:  opts.Cluster,
-		backup:       opts.Backup,
-		keyEscrow:    opts.KeyEscrow,
-		clusterAdmin: opts.ClusterAdmin,
+		store:            opts.Store,
+		references:       references,
+		refresh:          opts.Refresh,
+		argoAppNamespace: opts.ArgoAppNamespace,
+		auditLog:         auditLog,
+		auditRet:         opts.AuditRetention,
+		auditSlots:       make(chan struct{}, maxConcurrentDenyAudit),
+		keys:             opts.Keys,
+		identities:       opts.Identities,
+		rootToken:        opts.Token,
+		audit:            opts.Audit,
+		logger:           opts.Logger,
+		now:              opts.Now,
+		leader:           opts.Leader,
+		clusterInfo:      opts.Cluster,
+		backup:           opts.Backup,
+		keyEscrow:        opts.KeyEscrow,
+		clusterAdmin:     opts.ClusterAdmin,
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -139,6 +155,7 @@ func New(opts Options) (*Server, error) {
 			r.Get("/projects/{project}/secrets/{secret}/fields/{field}", s.getField)
 			r.Delete("/projects/{project}/secrets/{secret}/fields/{field}", s.deleteField)
 			r.Post("/resolve", s.resolve)
+			r.Post("/applications/refs", s.registerApplicationRefs)
 			r.Get("/identities", s.listIdentities)
 			r.Post("/identities", s.createIdentity)
 			r.Put("/identities/{id}", s.updateIdentity)

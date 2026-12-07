@@ -10,6 +10,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -199,6 +200,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindProjectDelete, Project: project})
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "project_delete",
 		Project:    project,

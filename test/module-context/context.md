@@ -6,7 +6,7 @@ Cross-package tests that prove the product promises rather than a single unit: n
 
 ## Responsibilities
 
-- Owns: `leak` (plaintext never reaches disk, logs or audit) and `restore` (backup/restore drill, negative case without the key).
+- Owns: `leak` (plaintext never reaches disk, logs or audit), `restore` (backup/restore drill, negative case without the key), and the kind e2e refresh rotation (`REFRESH=1`).
 - Does not own: API semantics (see `internal/api` tests), crypto or storage unit tests.
 
 ## How it works
@@ -20,6 +20,7 @@ Cross-package tests that prove the product promises rather than a single unit: n
 
 - `test/leak/leak_test.go` — plaintext leakage proof (`TestMarkerNeverReachesDiskLogsOrAudit`).
 - `test/restore/restore_test.go` — backup/restore drill (`TestRestoreDrill`).
+- `test/e2e-kind/run.sh` — plugin sync and `REFRESH=1` secret rotation/hard-refresh/audit path.
 
 ## Public contracts
 

@@ -40,6 +40,16 @@ func TestExportImportDocument(t *testing.T) {
 	}}, audit.Retention{}); err != nil {
 		t.Fatalf("AppendAudit: %v", err)
 	}
+	if err := source.UpsertAppRefs(ctx, store.AppRef{
+		AppNamespace: "argocd",
+		AppName:      "blackbox",
+		Project:      "default",
+		SourceRepo:   "https://git.example/apps.git",
+		SourcePath:   "helm/blackbox",
+		Refs:         []string{"payments/database#password"},
+	}); err != nil {
+		t.Fatalf("UpsertAppRefs: %v", err)
+	}
 	doc, err := source.ExportDocument(ctx)
 	if err != nil {
 		t.Fatalf("ExportDocument: %v", err)
@@ -47,7 +57,7 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.Close(); err != nil {
 		t.Fatalf("Close source: %v", err)
 	}
-	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 3 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 {
+	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 3 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 || len(doc.Refs) != 1 {
 		t.Fatalf("document = %+v", doc)
 	}
 
@@ -90,6 +100,10 @@ func TestExportImportDocument(t *testing.T) {
 	page, err := restored.ListAudit(ctx, audit.ListOptions{})
 	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
 		t.Fatalf("restored audit = %+v, %v", page, err)
+	}
+	apps, err := restored.AppsForField(ctx, "payments", "database", "password")
+	if err != nil || len(apps) != 1 || apps[0].AppName != "blackbox" {
+		t.Fatalf("restored app refs = %+v, %v", apps, err)
 	}
 
 	if err := ImportDocument(dest, doc); err == nil {

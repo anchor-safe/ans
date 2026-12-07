@@ -1,0 +1,34 @@
+# internal/client — typed Anchor Safe HTTP client
+
+## Purpose
+
+Provide the typed client used by the CLI, CMP resolver and tests.
+
+## Responsibilities
+
+- Owns: project/secret/field/token/cluster requests, resolve, application ref
+  registration and API error decoding.
+- Does not own: rendering, storage or authorization.
+
+## How it works
+
+- `New` validates the base URL and stores the bearer token.
+- `Resolve` sends a distinct ref batch; `RegisterApplicationRefs` posts an
+  application/source and value-free ref list.
+- Errors decode the shared `{error:{code,...}}` envelope into `client.Error`.
+
+## Key files
+
+- `client.go`.
+
+## Contracts
+
+- Timeout 60s; `Authorization: Bearer`.
+- `RegisterApplicationRefs` is idempotent; empty refs clear the source.
+- `IsNotFound`/`IsUnauthenticated` map common statuses.
+
+## Gotchas
+
+- Never log the token or values.
+- Registration is best-effort in the caller; the method returns transport/API
+  errors without retrying.

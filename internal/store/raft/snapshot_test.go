@@ -9,6 +9,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/backup"
+	"github.com/anchor-safe/ans/internal/store"
 )
 
 type bufferSink struct {
@@ -30,6 +31,15 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	applyRaw(t, source, command{Op: opAppendAudit, Audit: []audit.Event{{
 		Time: time.Unix(1_700_000_000, 0).UTC().Format(time.RFC3339Nano), Op: "reveal", Caller: "alice", Decision: "allow",
 	}}})
+	app := store.AppRef{
+		AppNamespace: "argocd",
+		AppName:      "blackbox",
+		Project:      "default",
+		SourceRepo:   "https://git.example/apps.git",
+		SourcePath:   "helm/blackbox",
+		Refs:         []string{"payments/database#password"},
+	}
+	applyRaw(t, source, command{Op: opPutAppRefs, AppRef: &app})
 
 	snapshot, err := source.Snapshot()
 	if err != nil {
@@ -81,6 +91,10 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	page, err := target.ListAudit(audit.ListOptions{})
 	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
 		t.Fatalf("audit after restore = %+v, %v", page, err)
+	}
+	apps, err := target.AppsForField("payments", "database", "password")
+	if err != nil || len(apps) != 1 || apps[0].AppName != "blackbox" {
+		t.Fatalf("app refs after restore = %+v, %v", apps, err)
 	}
 }
 
