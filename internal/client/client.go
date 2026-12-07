@@ -240,6 +240,47 @@ func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, er
 	return out.Values, nil
 }
 
+// ApplicationRef identifies one Argo CD application source and its refs.
+type ApplicationRef struct {
+	Name      string
+	Namespace string
+	Project   string
+	Repo      string
+	Path      string
+	Revision  string
+	Refs      []string
+}
+
+// RegisterApplicationRefs replaces the reference set for one application
+// source. Empty refs clear the source. The endpoint carries no values.
+func (c *Client) RegisterApplicationRefs(ctx context.Context, app ApplicationRef) error {
+	refs := app.Refs
+	if refs == nil {
+		refs = []string{}
+	}
+	body := struct {
+		Application struct {
+			Name      string `json:"name"`
+			Namespace string `json:"namespace"`
+			Project   string `json:"project"`
+			Source    struct {
+				Repo     string `json:"repo"`
+				Path     string `json:"path"`
+				Revision string `json:"revision"`
+			} `json:"source"`
+		} `json:"application"`
+		Refs []string `json:"refs"`
+	}{}
+	body.Application.Name = app.Name
+	body.Application.Namespace = app.Namespace
+	body.Application.Project = app.Project
+	body.Application.Source.Repo = app.Repo
+	body.Application.Source.Path = app.Path
+	body.Application.Source.Revision = app.Revision
+	body.Refs = refs
+	return c.do(ctx, http.MethodPost, "/v1/applications/refs", body, nil)
+}
+
 // ClusterMember is one Raft member in the read-only cluster view.
 type ClusterMember struct {
 	ID      string `json:"id"`

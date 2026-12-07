@@ -13,6 +13,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -237,6 +238,12 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	changed := true
+	if doc != nil {
+		if old, ok := doc.Fields[field]; ok && old.Value == req.Value {
+			changed = false
+		}
+	}
 	now := s.now().UTC()
 	if doc == nil {
 		id, err := model.NewSecretID()
@@ -257,6 +264,9 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if changed {
+		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldSet, Project: project, Secret: secretName, Field: field})
 	}
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "put",
@@ -383,6 +393,7 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldDelete, Project: project, Secret: secretName, Field: field})
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:               "delete",
 		Project:          project,

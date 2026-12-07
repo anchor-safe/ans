@@ -6,7 +6,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 
 ## Responsibilities
 
-- Owns: `Record`/`Index`/`SecretDocument` formats and typed AAD, Tink keyset lifecycle, bbolt/Raft persistence, scoped identities, HTTP `/v1`, resolver grammar, audit, encrypted S3 backups, age key escrow and offline restore.
+- Owns: `Record`/`Index`/`SecretDocument` formats and typed AAD, Tink keyset lifecycle, bbolt/Raft persistence, scoped identities, HTTP `/v1`, resolver grammar, audit, encrypted S3 backups, age key escrow, offline restore, application reference targeting and Argo refresh scheduling.
 - Does not own: CLI UX (apart from `ans-backend restore`), process startup, Helm packaging, Argo CD integration, web UI, KMS/Vault wrappers, key rotation or automatic key fetch.
 
 ## How it works
@@ -18,8 +18,11 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `store/raft`: replicated FSM on `store.db` plus `raft.db`/snapshots; its snapshot uses the shared backup document; export/import expose the same logical state.
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secrets out of logs. `backup.*` and `key_escrow.*` have separate S3 destinations and env/Secret credentials.
 - `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default.
-- `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution.
-- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, health/readiness; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding.
+- `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution; `Collect` lets the plugin register refs before resolving.
+- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
+- `store/refindex` and the bbolt/Raft adapters persist a field-level `app_refs`/`field_refs` index; `store.ReferenceStore` is additive to `store.Store`.
+- `refresh`: maps changes to applications, debounces, calls Argo `refresh=hard`, audits the final result and reconciles indexed apps at startup.
+- `audit`: value-free events; `argo_refresh` adds application/app_namespace and never a value.
 - `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, S3 client, single-flight service, UTC leader-only scheduler.
 - `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status and encrypted-key fetch for restore.
 - `restore`: verifies manifest/checksum/schema/key fingerprint (or unwraps escrow first) and imports into a fresh bbolt or Raft-FSM directory; offline only.
@@ -33,10 +36,14 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `internal/backup/document.go`, `service.go`, `scheduler.go` — snapshot format, upload, leader-only schedule.
 - `internal/keyescrow/age.go`, `service.go`, `fetch.go` — age wrap/unwrap, escrow upload and restore unlock.
 - `internal/api/backups.go`, `keyescrow.go` — admin status/history/run-now handlers; `internal/restore/restore.go` — offline import.
+- `internal/api/applications.go`, `changes.go` — reference registration and refresh change hooks.
+- `internal/store/refindex/refindex.go` — app/field reference buckets.
+- `internal/refresh/coordinator.go`, `argo.go`, `audit.go` — targeting, hard refresh and audit.
 
 ## Public contracts
 
 - `store.Store` (`StoreID`, `ListProjects`, `ReadProject`, `PutProject`, `DeleteProject`, `Close`), `ProjectReader`, and `ErrNotFound`/`ErrRevisionConflict`.
+- `store.ReferenceStore` (`UpsertAppRefs`, `DeleteAppRefs`, `AppsForField`, `AppsForSecret`, `AppsForProject`, `ListAppRefs`) and the normalized `project/secret#field` ref format.
 - HTTP contract in the archived secret-core contracts; backup and key-escrow endpoints are additive admin-only routes.
 - Snapshot/manifest contracts: the s3-backups `contracts/backup.md`; key escrow contract: the key-escrow `contracts/key-escrow.md`.
 - Persisted format: `Record.v = 1`, `Index.Schema`/`SecretDocument.Schema = 3`, typed AAD `ans:v1|...`; schema 1/2 is rejected, no compatibility reader.
@@ -47,7 +54,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 
 ## Consumed by
 
-`cmd/ans-backend` (wires backups, escrow and the `restore` subcommand), `cmd/ans` via `internal/client`, `test/leak`, `test/restore` and the Helm/compose backup paths.
+`cmd/ans-backend` (wires backups, escrow, refresh, and the `restore` subcommand), `cmd/ans` via `internal/client`, `test/leak`, `test/restore`, `test/e2e-kind` and the Helm/compose backup paths.
 
 ## Gotchas
 

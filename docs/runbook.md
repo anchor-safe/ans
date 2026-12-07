@@ -245,6 +245,19 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 - For a passwork migration, keep the existing Helm repository Secret and `HELM_*` plugin parameters, switch `plugin.name` to `ans`, and replace `<pap:...>` with `<ans:...>`. Remove the passwork sidecar only after the apps render correctly.
 - A repository without `ans.yaml` is rendered natively; the plugin does not touch it.
 
+### Automatic Argo refresh
+
+Secret changes can hard-refresh only the applications that registered the changed field.
+
+- Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs only `applications, get`.
+- Registration is automatic from `ans generate`; `ans.yaml` is still the marker.
+- Check `argo_refresh` audit events: `curl /v1/audit?op=argo_refresh` with an admin/view token.
+- A 10s per-app debounce limits rotation storms; tune `debounce` and `concurrency` if Argo load is high.
+- The index is backed up with the store. After an upgrade/old-backup restore it may be empty; hard-refresh the ans apps once or let their next render populate it.
+- Refresh failure is fail-open for the secret write; inspect audit `decision=error` and retry. A deleted application is removed on 404.
+- On restart, indexed apps are refreshed in a staggered pass. This does not restart workloads unless the rendered manifest changed.
+- One Argo instance is supported in this release; disabling the feature requires no data migration.
+
 ## Access control
 
 Identity and role management are documented in `docs/auth.md`.

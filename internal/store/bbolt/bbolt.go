@@ -19,6 +19,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
+	"github.com/anchor-safe/ans/internal/store/refindex"
 )
 
 const (
@@ -75,6 +76,9 @@ func (s *Store) initialize() error {
 		}
 		if _, err := tx.CreateBucketIfNotExists([]byte(secretsBucket)); err != nil {
 			return fmt.Errorf("create secrets bucket: %w", err)
+		}
+		if err := refindex.EnsureBuckets(tx); err != nil {
+			return err
 		}
 		if raw := meta.Get([]byte(schemaKey)); raw != nil && string(raw) != schemaVersion {
 			return fmt.Errorf("store schema %q is unsupported; use a fresh schema-3 store", raw)

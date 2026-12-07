@@ -7,6 +7,7 @@ import (
 
 const (
 	codeInvalidArgument   = "invalid_argument"
+	codeInvalidReference  = "invalid_reference"
 	codeTooManyRefs       = "too_many_refs"
 	codeUnauthenticated   = "unauthenticated"
 	codeNotFound          = "not_found"

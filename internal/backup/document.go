@@ -10,6 +10,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store"
 )
 
 // Schema is the logical snapshot schema. It matches the store schema and the
@@ -32,6 +33,7 @@ type Document struct {
 	Secrets    map[string]model.Record   `json:"secrets,omitempty"`
 	Identities map[string]authz.Identity `json:"identities,omitempty"`
 	Audit      []audit.Record            `json:"audit,omitempty"`
+	Refs       []store.AppRef            `json:"app_refs,omitempty"`
 }
 
 // Validate checks the envelope and identity references without decrypting any
@@ -78,6 +80,19 @@ func (d Document) Validate() error {
 		if record.Time == "" || record.Op == "" || record.Decision == "" {
 			return fmt.Errorf("backup: audit record %d is incomplete", record.ID)
 		}
+	}
+	seenRefs := make(map[string]struct{}, len(d.Refs))
+	for i, app := range d.Refs {
+		if err := app.Validate(); err != nil {
+			return fmt.Errorf("backup: app ref %d: %w", i, err)
+		}
+		if len(app.Refs) == 0 {
+			return fmt.Errorf("backup: app ref %d has no references", i)
+		}
+		if _, exists := seenRefs[app.Key()]; exists {
+			return fmt.Errorf("backup: duplicate app ref %q", app.Key())
+		}
+		seenRefs[app.Key()] = struct{}{}
 	}
 	return nil
 }

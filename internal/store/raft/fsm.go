@@ -16,6 +16,7 @@ import (
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
+	"github.com/anchor-safe/ans/internal/store/refindex"
 )
 
 const (
@@ -34,6 +35,8 @@ const (
 	opDeleteIdentity = "delete_identity"
 	opAppendAudit    = "append_audit"
 	opPruneAudit     = "prune_audit"
+	opPutAppRefs     = "put_app_refs"
+	opDeleteAppRefs  = "delete_app_refs"
 
 	codeConflict = "revision_conflict"
 	codeInvalid  = "invalid"
@@ -78,6 +81,8 @@ type command struct {
 	Audit         []audit.Event   `json:"audit,omitempty"`
 	AuditMax      int             `json:"audit_max,omitempty"`
 	AuditBefore   string          `json:"audit_before,omitempty"`
+	AppRef        *store.AppRef   `json:"app_ref,omitempty"`
+	AppKey        string          `json:"app_key,omitempty"`
 }
 
 // FSM applies replicated commands into a bbolt database.
@@ -109,8 +114,10 @@ func NewFSM(db *bolt.DB) (*FSM, error) {
 		if _, err := tx.CreateBucketIfNotExists([]byte(auditBucket)); err != nil {
 			return err
 		}
-		_, err := tx.CreateBucketIfNotExists([]byte(auditMetaBucket))
-		return err
+		if _, err := tx.CreateBucketIfNotExists([]byte(auditMetaBucket)); err != nil {
+			return err
+		}
+		return refindex.EnsureBuckets(tx)
 	}); err != nil {
 		return nil, fmt.Errorf("init fsm buckets: %w", err)
 	}
@@ -138,6 +145,10 @@ func (f *FSM) Apply(log *hraft.Log) any {
 		return f.applyAppendAudit(cmd)
 	case opPruneAudit:
 		return f.applyPruneAudit(cmd)
+	case opPutAppRefs:
+		return f.applyPutAppRefs(cmd)
+	case opDeleteAppRefs:
+		return f.applyDeleteAppRefs(cmd)
 	default:
 		return ApplyResult{Code: codeInvalid, Message: "unknown command " + cmd.Op}
 	}

@@ -470,3 +470,51 @@ func TestAuditValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestArgoConfigEnvironment(t *testing.T) {
+	t.Setenv("ANS_ARGOCD_REFRESH_ENABLED", "true")
+	t.Setenv("ANS_ARGOCD_URL", "https://argocd.example")
+	t.Setenv("ANS_ARGOCD_TOKEN", "argo-token")
+	t.Setenv("ANS_ARGOCD_APP_NAMESPACE", "argocd")
+	t.Setenv("ANS_ARGOCD_REFRESH_DEBOUNCE", "3s")
+	t.Setenv("ANS_ARGOCD_REFRESH_CONCURRENCY", "2")
+	t.Setenv("ANS_ARGOCD_REFRESH_TIMEOUT", "5s")
+	t.Setenv("ANS_ARGOCD_REFRESH_RETRIES", "1")
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Argo.RefreshEnabled || cfg.Argo.URL != "https://argocd.example" || cfg.Argo.Token != "argo-token" {
+		t.Fatalf("argo config = %+v", cfg.Argo)
+	}
+	if cfg.Argo.Debounce != 3*time.Second || cfg.Argo.Concurrency != 2 || cfg.Argo.Timeout != 5*time.Second || cfg.Argo.Retries != 1 {
+		t.Fatalf("argo tuning = %+v", cfg.Argo)
+	}
+}
+
+func TestArgoConfigValidation(t *testing.T) {
+	base := ArgoConfig{RefreshEnabled: true, URL: "https://argocd.example", Token: "token", AppNamespace: "argocd", Debounce: time.Second, Concurrency: 1, Timeout: time.Second}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("valid argo config rejected: %v", err)
+	}
+	disabled := ArgoConfig{}
+	if err := disabled.Validate(); err != nil {
+		t.Fatalf("disabled argo config rejected: %v", err)
+	}
+	for _, mutate := range []func(*ArgoConfig){
+		func(c *ArgoConfig) { c.URL = "" },
+		func(c *ArgoConfig) { c.URL = "file:///tmp" },
+		func(c *ArgoConfig) { c.Token = "" },
+		func(c *ArgoConfig) { c.AppNamespace = "" },
+		func(c *ArgoConfig) { c.Debounce = 0 },
+		func(c *ArgoConfig) { c.Concurrency = 0 },
+		func(c *ArgoConfig) { c.Timeout = 0 },
+		func(c *ArgoConfig) { c.Retries = -1 },
+	} {
+		cfg := base
+		mutate(&cfg)
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("invalid argo config accepted: %+v", cfg)
+		}
+	}
+}

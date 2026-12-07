@@ -30,6 +30,7 @@ import (
 	"github.com/anchor-safe/ans/internal/config"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/keyescrow"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/restore"
 	"github.com/anchor-safe/ans/internal/store"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
@@ -218,6 +219,33 @@ func run() error {
 	}
 	defer backendStore.Close()
 
+	references, _ := backendStore.(store.ReferenceStore)
+	var refreshSink refresh.ChangeSink
+	var refreshCoordinator *refresh.Coordinator
+	if cfg.Argo.RefreshEnabled {
+		if references == nil {
+			return errors.New("argo refresh requires a reference store")
+		}
+		argoHTTP, err := argoHTTPClient(cfg.Argo)
+		if err != nil {
+			return fmt.Errorf("configure argo client: %w", err)
+		}
+		refreshCoordinator = refresh.New(refresh.Options{
+			Store:       references,
+			Argo:        refresh.NewArgoClient(cfg.Argo.URL, cfg.Argo.Token, cfg.Argo.AppNamespace, argoHTTP),
+			Audit:       auditStore,
+			Retention:   audit.Retention{MaxEvents: cfg.Audit.MaxEvents, MaxAge: cfg.Audit.MaxAge},
+			Debounce:    cfg.Argo.Debounce,
+			Concurrency: cfg.Argo.Concurrency,
+			Timeout:     cfg.Argo.Timeout,
+			Retries:     cfg.Argo.Retries,
+			LeaderCheck: leaderCheck,
+			Logger:      logger,
+		})
+		defer refreshCoordinator.Close()
+		refreshSink = refreshCoordinator
+	}
+
 	var objects backup.ObjectStore
 	if cfg.Backup.Enabled {
 		objects, err = backup.NewS3(backup.S3Options{
@@ -301,20 +329,23 @@ func run() error {
 	}
 
 	server, err := api.New(api.Options{
-		Store:          backendStore,
-		AuditLog:       auditStore,
-		AuditRetention: audit.Retention{MaxEvents: cfg.Audit.MaxEvents, MaxAge: cfg.Audit.MaxAge},
-		Keys:           keyRing,
-		Identities:     identityStore,
-		Audit:          audit.New(os.Stdout),
-		Token:          cfg.Token,
-		Logger:         logger,
-		Leader:         leader,
-		Cluster:        cluster,
-		UI:             uiHandler,
-		Backup:         backupService,
-		KeyEscrow:      keyEscrowService,
-		ClusterAdmin:   clusterAdmin,
+		Store:            backendStore,
+		References:       references,
+		Refresh:          refreshSink,
+		ArgoAppNamespace: cfg.Argo.AppNamespace,
+		AuditLog:         auditStore,
+		AuditRetention:   audit.Retention{MaxEvents: cfg.Audit.MaxEvents, MaxAge: cfg.Audit.MaxAge},
+		Keys:             keyRing,
+		Identities:       identityStore,
+		Audit:            audit.New(os.Stdout),
+		Token:            cfg.Token,
+		Logger:           logger,
+		Leader:           leader,
+		Cluster:          cluster,
+		UI:               uiHandler,
+		Backup:           backupService,
+		KeyEscrow:        keyEscrowService,
+		ClusterAdmin:     clusterAdmin,
 	})
 	if err != nil {
 		return err
@@ -328,6 +359,10 @@ func run() error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpServer.ListenAndServe() }()
 	logger.Info("listening", "addr", cfg.Listen)
+
+	if refreshCoordinator != nil {
+		refreshCoordinator.Start(context.Background())
+	}
 
 	if raftNode != nil {
 		// Automatic bootstrap runs after the API is listening so every node can
@@ -622,6 +657,34 @@ func (c clusterAdapter) Status(context.Context) (api.ClusterStatus, error) {
 		})
 	}
 	return out, nil
+}
+
+func argoHTTPClient(cfg config.ArgoConfig) (*http.Client, error) {
+	transport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("default HTTP transport is unavailable")
+	}
+	cloned := transport.Clone()
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cfg.InsecureSkipVerify {
+		tlsConfig.InsecureSkipVerify = true
+	}
+	if cfg.CAFile != "" {
+		raw, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("read argocd ca file: %w", err)
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(raw) {
+			return nil, errors.New("argocd ca file contains no certificates")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	cloned.TLSClientConfig = tlsConfig
+	return &http.Client{Transport: cloned, Timeout: cfg.Timeout}, nil
 }
 
 func logLevel(name string) slog.Level {

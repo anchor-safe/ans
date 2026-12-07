@@ -12,11 +12,12 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 
 ## How it works
 
-- `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, and passes everything to `api.New`.
+- `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, optionally builds the Argo refresh coordinator, and passes everything to `api.New`.
 - A key load failure does not stop the process: the server starts with a nil keyring, `readyz` reports `key_missing`, and value endpoints return `503 key_unavailable`.
 - Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout.
 - `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
 - `set`, `get` and `delete` take one reference `project/secret#field`; `project create|delete`, `secret create|delete`, `projects`, `secrets` and `fields project/secret` manage structure. `set` reads `--value` or stdin; `get` writes the raw value to stdout without a newline.
+- `ans generate` resolves values before Helm and rendered output after it; under Argo it also collects `project/secret#field` refs and registers the application/source with the backend. Registration is best-effort and never fails a render.
 
 ## Key files
 
@@ -25,6 +26,8 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - `cmd/ans/set.go`, `cmd/ans/get.go`, `cmd/ans/delete.go` — composite-reference value commands.
 - `cmd/ans/projects.go` — project/secret/projects/secrets/fields commands.
 - `cmd/ans/token.go` — identity and project/secret scope commands.
+- `cmd/ans/generate.go` — CMP render, values pre-resolution and reference registration.
+- `cmd/ans-backend/main.go` — refresh coordinator/Argo HTTP wiring and API options.
 
 ## Public contracts
 

@@ -240,6 +240,8 @@ func NewMemory() *Memory {
 		secrets:        map[string]model.Record{},
 		identities:     map[string]authz.Identity{},
 		identityHashes: map[string]string{},
+		appRefs:        map[string]store.AppRef{},
+		fieldApps:      map[string]map[string]struct{}{},
 	}
 }
 
@@ -250,6 +252,8 @@ type Memory struct {
 	secrets        map[string]model.Record
 	identities     map[string]authz.Identity
 	identityHashes map[string]string
+	appRefs        map[string]store.AppRef
+	fieldApps      map[string]map[string]struct{}
 	auditRecords   []audit.Record
 	nextAuditID    uint64
 }
@@ -323,6 +327,124 @@ func (m *Memory) DeleteProject(_ context.Context, project string) error {
 }
 
 func (m *Memory) Close() error { return nil }
+
+// UpsertAppRefs replaces one application source's references.
+func (m *Memory) UpsertAppRefs(_ context.Context, app store.AppRef) error {
+	if err := app.Validate(); err != nil {
+		return err
+	}
+	refs, err := store.NormalizeRefs(app.Refs)
+	if err != nil {
+		return err
+	}
+	app.Refs = refs
+	key := app.Key()
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if old, ok := m.appRefs[key]; ok {
+		m.removeFieldLinksLocked(old)
+	}
+	if len(refs) == 0 {
+		delete(m.appRefs, key)
+		return nil
+	}
+	m.appRefs[key] = app
+	for _, ref := range refs {
+		project, secret, field := splitRef(ref)
+		fieldKey := store.FieldRefPrefix(project, secret, field)
+		if m.fieldApps[fieldKey] == nil {
+			m.fieldApps[fieldKey] = map[string]struct{}{}
+		}
+		m.fieldApps[fieldKey][key] = struct{}{}
+	}
+	return nil
+}
+
+// DeleteAppRefs removes one application source from the index.
+func (m *Memory) DeleteAppRefs(_ context.Context, appKey string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if old, ok := m.appRefs[appKey]; ok {
+		m.removeFieldLinksLocked(old)
+		delete(m.appRefs, appKey)
+	}
+	return nil
+}
+
+func (m *Memory) AppsForField(_ context.Context, project, secret, field string) ([]store.AppRef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	keys := m.fieldApps[store.FieldRefPrefix(project, secret, field)]
+	out := make([]store.AppRef, 0, len(keys))
+	for key := range keys {
+		if app, ok := m.appRefs[key]; ok {
+			out = append(out, cloneAppRef(app))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
+	return out, nil
+}
+
+func (m *Memory) AppsForSecret(_ context.Context, project, secret string) ([]store.AppRef, error) {
+	prefix := project + "/" + secret + "#"
+	return m.appsMatching(func(ref string) bool { return strings.HasPrefix(ref, prefix) })
+}
+
+func (m *Memory) AppsForProject(_ context.Context, project string) ([]store.AppRef, error) {
+	prefix := project + "/"
+	return m.appsMatching(func(ref string) bool { return strings.HasPrefix(ref, prefix) })
+}
+
+func (m *Memory) ListAppRefs(context.Context) ([]store.AppRef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]store.AppRef, 0, len(m.appRefs))
+	for _, app := range m.appRefs {
+		out = append(out, cloneAppRef(app))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
+	return out, nil
+}
+
+func (m *Memory) appsMatching(match func(string) bool) ([]store.AppRef, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]store.AppRef, 0)
+	for _, app := range m.appRefs {
+		for _, ref := range app.Refs {
+			if match(ref) {
+				out = append(out, cloneAppRef(app))
+				break
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
+	return out, nil
+}
+
+func (m *Memory) removeFieldLinksLocked(app store.AppRef) {
+	for _, ref := range app.Refs {
+		project, secret, field := splitRef(ref)
+		fieldKey := store.FieldRefPrefix(project, secret, field)
+		links := m.fieldApps[fieldKey]
+		delete(links, app.Key())
+		if len(links) == 0 {
+			delete(m.fieldApps, fieldKey)
+		}
+	}
+}
+
+func splitRef(ref string) (string, string, string) {
+	project, rest, _ := strings.Cut(ref, "/")
+	secret, field, _ := strings.Cut(rest, "#")
+	return project, secret, field
+}
+
+func cloneAppRef(app store.AppRef) store.AppRef {
+	app.Refs = append([]string(nil), app.Refs...)
+	return app
+}
 
 // ListIdentities returns identities sorted by name and id.
 func (m *Memory) ListIdentities(context.Context) ([]authz.Identity, error) {
@@ -500,8 +622,9 @@ func (r memoryReader) Secrets(ids []string) (map[string]model.Record, error) {
 }
 
 var (
-	_ store.Store        = (*Memory)(nil)
-	_ store.AuditStore   = (*Memory)(nil)
-	_ authz.Store        = (*Memory)(nil)
-	_ authz.AuditedStore = (*Memory)(nil)
+	_ store.Store          = (*Memory)(nil)
+	_ store.AuditStore     = (*Memory)(nil)
+	_ store.ReferenceStore = (*Memory)(nil)
+	_ authz.Store          = (*Memory)(nil)
+	_ authz.AuditedStore   = (*Memory)(nil)
 )

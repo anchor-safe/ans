@@ -66,6 +66,17 @@ type Resolver struct {
 	MaxRefs int
 }
 
+// Collect returns the distinct references in input without resolving them.
+// It lets the CMP plugin register references before a backend call, so a
+// missing field can still trigger a later refresh.
+func Collect(input []byte) ([]Ref, error) {
+	docs, err := inspectStream(input)
+	if err != nil {
+		return nil, err
+	}
+	return collectRefs(docs)
+}
+
 // Process resolves every reference in input and returns the transformed stream.
 // On any failure it returns nil and a typed error, so callers never emit a
 // partially resolved document.

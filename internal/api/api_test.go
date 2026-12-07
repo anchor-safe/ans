@@ -17,6 +17,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store/bbolt"
 )
 
@@ -48,14 +49,20 @@ func newEnv(t *testing.T, dir, keyPath string) *env {
 
 func newEnvWith(t *testing.T, st *bbolt.Store, keys *crypto.KeyRing) *env {
 	t.Helper()
+	return newEnvWithRefresh(t, st, keys, nil)
+}
+
+func newEnvWithRefresh(t *testing.T, st *bbolt.Store, keys *crypto.KeyRing, sink refresh.ChangeSink) *env {
+	t.Helper()
 	var auditBuf, logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	server, err := api.New(api.Options{
-		Store:  st,
-		Keys:   keys,
-		Audit:  audit.New(&auditBuf),
-		Token:  testToken,
-		Logger: logger,
+		Store:   st,
+		Keys:    keys,
+		Audit:   audit.New(&auditBuf),
+		Token:   testToken,
+		Logger:  logger,
+		Refresh: sink,
 	})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)

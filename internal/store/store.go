@@ -5,6 +5,10 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
@@ -21,7 +25,96 @@ var (
 	ErrUnavailable = errors.New("store unavailable")
 	// ErrNotInitialized is returned before the store identity exists.
 	ErrNotInitialized = errors.New("store not initialized")
+	// ErrInvalidReference is returned for a malformed application reference.
+	ErrInvalidReference = errors.New("invalid reference")
 )
+
+// AppRef records the fields of one Argo CD application source.
+type AppRef struct {
+	AppNamespace   string    `json:"app_namespace"`
+	AppName        string    `json:"app_name"`
+	Project        string    `json:"project,omitempty"`
+	SourceRepo     string    `json:"source_repo,omitempty"`
+	SourcePath     string    `json:"source_path,omitempty"`
+	SourceRevision string    `json:"source_revision,omitempty"`
+	Refs           []string  `json:"refs"`
+	UpdatedAt      time.Time `json:"updated_at,omitempty"`
+}
+
+// Key returns the stable identity of one application source.
+func (a AppRef) Key() string {
+	return AppRefKey(a.AppNamespace, a.AppName, a.SourceRepo, a.SourcePath)
+}
+
+// AppRefKey builds the stable key for an application source. NUL separators
+// keep keys unambiguous even when repository URLs contain slashes.
+func AppRefKey(namespace, name, repo, path string) string {
+	return strings.Join([]string{namespace, name, repo, path}, "\x00")
+}
+
+// FieldRefKey builds one reverse-index key for a field and application source.
+func FieldRefKey(project, secret, field, appKey string) string {
+	return strings.Join([]string{project, secret, field, appKey}, "\x00")
+}
+
+// FieldRefPrefix returns the prefix for all applications using one field.
+func FieldRefPrefix(project, secret, field string) string {
+	return strings.Join([]string{project, secret, field, ""}, "\x00")
+}
+
+// NormalizeRefs validates and sorts project/secret#field references.
+func NormalizeRefs(refs []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(refs))
+	out := make([]string, 0, len(refs))
+	for _, raw := range refs {
+		ref := strings.TrimSpace(raw)
+		project, rest, ok := strings.Cut(ref, "/")
+		if !ok || project == "" || strings.Contains(project, "#") {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidReference, raw)
+		}
+		secret, field, ok := strings.Cut(rest, "#")
+		if !ok || !model.ValidProject(project) || !model.ValidSecret(secret) || !model.ValidField(field) {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidReference, raw)
+		}
+		normalized := project + "/" + secret + "#" + field
+		if _, exists := seen[normalized]; exists {
+			continue
+		}
+		seen[normalized] = struct{}{}
+		out = append(out, normalized)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Validate checks the application/source identity and its references.
+func (a AppRef) Validate() error {
+	if strings.TrimSpace(a.AppNamespace) == "" || strings.TrimSpace(a.AppName) == "" {
+		return fmt.Errorf("%w: application namespace and name are required", ErrInvalidReference)
+	}
+	if _, err := NormalizeRefs(a.Refs); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ReferenceStore records which application sources use which fields. It is
+// additive; Store implementations may expose it alongside Store.
+type ReferenceStore interface {
+	// UpsertAppRefs replaces the refs for one application source. Empty refs
+	// remove the source from the index.
+	UpsertAppRefs(ctx context.Context, app AppRef) error
+	// DeleteAppRefs removes one application source from the index.
+	DeleteAppRefs(ctx context.Context, appKey string) error
+	// AppsForField returns applications using project/secret#field.
+	AppsForField(ctx context.Context, project, secret, field string) ([]AppRef, error)
+	// AppsForSecret returns applications using any field of the secret.
+	AppsForSecret(ctx context.Context, project, secret string) ([]AppRef, error)
+	// AppsForProject returns applications using any secret of the project.
+	AppsForProject(ctx context.Context, project string) ([]AppRef, error)
+	// ListAppRefs returns every indexed application source sorted by key.
+	ListAppRefs(ctx context.Context) ([]AppRef, error)
+}
 
 // ProjectIndex is one project's encrypted index record.
 type ProjectIndex struct {

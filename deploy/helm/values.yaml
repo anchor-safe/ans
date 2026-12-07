@@ -75,7 +75,7 @@ raft:
 keySecret:
   # Defaults to <fullname>-key. Holds the single keyset shared by all nodes.
   name: ""
-  kubectlImage: rancher/kubectl:v1.31.0
+  kubectlImage: alpine/k8s:1.31.0
 
 service:
   type: ClusterIP
@@ -98,6 +98,23 @@ argocd:
     repository: ghcr.io/anchor-safe/ans-plugin
     tag: "0.1.0"
     pullPolicy: IfNotPresent
+
+  # Automatic hard refresh of affected applications after a secret change.
+  # Disabled by default; requires an Argo CD API URL and a scoped token Secret.
+  refresh:
+    enabled: false
+    url: ""
+    appNamespace: argocd
+    existingSecret: ""
+    tokenKey: token
+    # Optional custom CA Secret for the Argo CD API.
+    caSecret: ""
+    caKey: "ca.crt"
+    insecureSkipTLSVerify: false
+    debounce: 10s
+    concurrency: 4
+    timeout: 30s
+    retries: 5
 
   # Writable Helm state for remote chart downloads. Mounted as an emptyDir.
   helmHome: /tmp/ans-helm

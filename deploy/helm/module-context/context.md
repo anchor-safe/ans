@@ -1,0 +1,42 @@
+# deploy/helm — Anchor Safe chart
+
+## Purpose
+
+Install the backend/Raft StatefulSet, token/key/peer TLS Secrets, optional
+backup/escrow jobs, the CMP plugin ConfigMap and the Argo repo-server sidecar
+patch.
+
+## Responsibilities
+
+- Owns: chart values, StatefulSet/service/key job, CMP ConfigMap, repo-server
+  patch, refresh configuration/token/CA wiring.
+- Does not own: the CMP sidecar image contents or Argo CD itself.
+
+## How it works
+
+- `values.yaml` controls images, Raft, persistence, backup/escrow and `argocd`:
+  plugin image/helm credentials plus `argocd.refresh`.
+- `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh and mounts an
+  optional Argo CA Secret.
+- `repo-server-patch.yaml` adds the `ans-plugin` sidecar, Helm home, credential
+  Secret mount and optional CMP fields.
+
+## Key files
+
+- `values.yaml`, `templates/backend-statefulset.yaml`.
+- `templates/cmp-configmap.yaml`, `templates/repo-server-patch.yaml`.
+- `templates/NOTES.txt`, `_helpers.tpl`.
+
+## Contracts
+
+- Chart defaults point at `ghcr.io/anchor-safe`.
+- Refresh is disabled by default; enabling requires `argocd.refresh.url` and
+  `argocd.refresh.existingSecret`.
+- The Argo token needs only `applications, get`; CA is optional.
+
+## Gotchas
+
+- Install into the Argo namespace when the plugin/refresh is enabled.
+- Re-apply the repo-server patch after every Argo upgrade.
+- Private GHCR packages need public packages or image pull secrets (not a chart
+  value yet).

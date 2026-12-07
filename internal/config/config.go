@@ -6,6 +6,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -22,6 +23,21 @@ const MinTokenLength = 16
 type AuditConfig struct {
 	MaxEvents int
 	MaxAge    time.Duration
+}
+
+// ArgoConfig configures automatic hard refreshes for affected applications.
+type ArgoConfig struct {
+	RefreshEnabled     bool
+	URL                string
+	Token              string
+	TokenFile          string
+	AppNamespace       string
+	CAFile             string
+	InsecureSkipVerify bool
+	Debounce           time.Duration
+	Concurrency        int
+	Timeout            time.Duration
+	Retries            int
 }
 
 // BackupConfig configures logical snapshots to S3-compatible storage.
@@ -74,6 +90,7 @@ type Config struct {
 	Audit     AuditConfig
 	Backup    BackupConfig
 	KeyEscrow KeyEscrowConfig
+	Argo      ArgoConfig
 
 	RaftEnabled   bool
 	RaftID        string
@@ -102,6 +119,17 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("log-level", "", "log level: debug, info, warn or error")
 	fs.Int("audit-max-events", 0, "maximum retained audit events")
 	fs.Duration("audit-max-age", 0, "maximum retained audit age")
+	fs.Bool("argocd-refresh-enabled", false, "hard-refresh affected Argo CD applications after secret changes")
+	fs.String("argocd-url", "", "Argo CD API base URL")
+	fs.String("argocd-token", "", "Argo CD API token")
+	fs.String("argocd-token-file", "", "file containing the Argo CD API token")
+	fs.String("argocd-app-namespace", "", "namespace holding Argo CD Applications")
+	fs.String("argocd-ca-file", "", "custom CA bundle for the Argo CD API")
+	fs.Bool("argocd-insecure-skip-tls-verify", false, "skip Argo CD TLS certificate verification (unsafe)")
+	fs.Duration("argocd-refresh-debounce", 0, "per-application refresh debounce")
+	fs.Int("argocd-refresh-concurrency", 0, "maximum concurrent Argo CD refreshes")
+	fs.Duration("argocd-refresh-timeout", 0, "timeout for one Argo CD refresh")
+	fs.Int("argocd-refresh-retries", 0, "retries for transient Argo CD failures")
 	fs.Bool("raft-enabled", false, "replicate the store with Raft")
 	fs.String("raft-id", "", "Raft server id (defaults to the hostname)")
 	fs.String("raft-bind", "", "Raft listen address")
@@ -153,6 +181,17 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("log_level", "info")
 	v.SetDefault("audit.max_events", 10000)
 	v.SetDefault("audit.max_age", "2160h")
+	v.SetDefault("argocd.refresh_enabled", false)
+	v.SetDefault("argocd.url", "")
+	v.SetDefault("argocd.token", "")
+	v.SetDefault("argocd.token_file", "")
+	v.SetDefault("argocd.app_namespace", "argocd")
+	v.SetDefault("argocd.ca_file", "")
+	v.SetDefault("argocd.insecure_skip_tls_verify", false)
+	v.SetDefault("argocd.refresh.debounce", "10s")
+	v.SetDefault("argocd.refresh.concurrency", 4)
+	v.SetDefault("argocd.refresh.timeout", "30s")
+	v.SetDefault("argocd.refresh.retries", 5)
 	v.SetDefault("raft_enabled", false)
 	v.SetDefault("raft_id", "")
 	v.SetDefault("raft_bind", "0.0.0.0:8300")
@@ -214,6 +253,17 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"log-level", "log_level"},
 		{"audit-max-events", "audit.max_events"},
 		{"audit-max-age", "audit.max_age"},
+		{"argocd-refresh-enabled", "argocd.refresh_enabled"},
+		{"argocd-url", "argocd.url"},
+		{"argocd-token", "argocd.token"},
+		{"argocd-token-file", "argocd.token_file"},
+		{"argocd-app-namespace", "argocd.app_namespace"},
+		{"argocd-ca-file", "argocd.ca_file"},
+		{"argocd-insecure-skip-tls-verify", "argocd.insecure_skip_tls_verify"},
+		{"argocd-refresh-debounce", "argocd.refresh.debounce"},
+		{"argocd-refresh-concurrency", "argocd.refresh.concurrency"},
+		{"argocd-refresh-timeout", "argocd.refresh.timeout"},
+		{"argocd-refresh-retries", "argocd.refresh.retries"},
 		{"raft-enabled", "raft_enabled"},
 		{"raft-id", "raft_id"},
 		{"raft-bind", "raft_bind"},
@@ -269,6 +319,19 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			MaxEvents: v.GetInt("audit.max_events"),
 			MaxAge:    v.GetDuration("audit.max_age"),
 		},
+		Argo: ArgoConfig{
+			RefreshEnabled:     v.GetBool("argocd.refresh_enabled"),
+			URL:                v.GetString("argocd.url"),
+			Token:              v.GetString("argocd.token"),
+			TokenFile:          v.GetString("argocd.token_file"),
+			AppNamespace:       v.GetString("argocd.app_namespace"),
+			CAFile:             v.GetString("argocd.ca_file"),
+			InsecureSkipVerify: v.GetBool("argocd.insecure_skip_tls_verify"),
+			Debounce:           v.GetDuration("argocd.refresh.debounce"),
+			Concurrency:        v.GetInt("argocd.refresh.concurrency"),
+			Timeout:            v.GetDuration("argocd.refresh.timeout"),
+			Retries:            v.GetInt("argocd.refresh.retries"),
+		},
 		Backup: BackupConfig{
 			Enabled:            v.GetBool("backup.enabled"),
 			Endpoint:           v.GetString("backup.s3.endpoint"),
@@ -322,6 +385,13 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			return Config{}, fmt.Errorf("read token file: %w", err)
 		}
 		cfg.Token = strings.TrimSpace(string(b))
+	}
+	if cfg.Argo.Token == "" && cfg.Argo.TokenFile != "" {
+		b, err := os.ReadFile(cfg.Argo.TokenFile)
+		if err != nil {
+			return Config{}, fmt.Errorf("read argocd token file: %w", err)
+		}
+		cfg.Argo.Token = strings.TrimSpace(string(b))
 	}
 	return cfg, nil
 }
@@ -411,6 +481,42 @@ func (b BackupConfig) Validate() error {
 	return errors.Join(errs...)
 }
 
+// Validate checks the Argo refresh settings when the feature is enabled.
+func (a ArgoConfig) Validate() error {
+	if !a.RefreshEnabled {
+		return nil
+	}
+	var errs []error
+	u, err := url.Parse(strings.TrimSpace(a.URL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		errs = append(errs, errors.New("argocd url must be an absolute http(s) URL"))
+	}
+	if strings.TrimSpace(a.Token) == "" {
+		errs = append(errs, errors.New("argocd token is required when refresh is enabled"))
+	}
+	if strings.TrimSpace(a.AppNamespace) == "" {
+		errs = append(errs, errors.New("argocd app namespace is required"))
+	}
+	if a.Debounce <= 0 {
+		errs = append(errs, errors.New("argocd refresh debounce must be positive"))
+	}
+	if a.Concurrency <= 0 {
+		errs = append(errs, errors.New("argocd refresh concurrency must be positive"))
+	}
+	if a.Timeout <= 0 {
+		errs = append(errs, errors.New("argocd refresh timeout must be positive"))
+	}
+	if a.Retries < 0 {
+		errs = append(errs, errors.New("argocd refresh retries must not be negative"))
+	}
+	if a.CAFile != "" {
+		if _, err := os.Stat(a.CAFile); err != nil {
+			errs = append(errs, fmt.Errorf("argocd ca file: %w", err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Validate reports every missing or invalid required setting at once.
 func (c Config) Validate() error {
 	if c.InitKey {
@@ -457,6 +563,9 @@ func (c Config) Validate() error {
 	} else if c.RaftSingle || c.RaftBootstrap {
 		errs = append(errs, errors.New("raft flags require raft-enabled"))
 	}
+	if err := c.Argo.Validate(); err != nil {
+		errs = append(errs, err)
+	}
 	if err := c.Backup.Validate(); err != nil {
 		errs = append(errs, err)
 	}
@@ -491,6 +600,10 @@ func (c Config) Redacted() map[string]string {
 	if c.KeyEscrow.SecretKey != "" {
 		keyEscrowSecret = "set"
 	}
+	argoToken := "unset"
+	if c.Argo.Token != "" {
+		argoToken = "set"
+	}
 	return map[string]string{
 		"listen":                          c.Listen,
 		"data_dir":                        c.DataDir,
@@ -499,6 +612,16 @@ func (c Config) Redacted() map[string]string {
 		"log_level":                       c.LogLevel,
 		"audit.max_events":                fmt.Sprintf("%d", c.Audit.MaxEvents),
 		"audit.max_age":                   c.Audit.MaxAge.String(),
+		"argocd.refresh_enabled":          fmt.Sprintf("%t", c.Argo.RefreshEnabled),
+		"argocd.url":                      c.Argo.URL,
+		"argocd.app_namespace":            c.Argo.AppNamespace,
+		"argocd.ca_file":                  c.Argo.CAFile,
+		"argocd.insecure_skip_tls_verify": fmt.Sprintf("%t", c.Argo.InsecureSkipVerify),
+		"argocd.debounce":                 c.Argo.Debounce.String(),
+		"argocd.concurrency":              fmt.Sprintf("%d", c.Argo.Concurrency),
+		"argocd.timeout":                  c.Argo.Timeout.String(),
+		"argocd.retries":                  fmt.Sprintf("%d", c.Argo.Retries),
+		"argocd.token":                    argoToken,
 		"raft_enabled":                    fmt.Sprintf("%t", c.RaftEnabled),
 		"raft_id":                         c.RaftID,
 		"raft_bind":                       c.RaftBind,

@@ -1,0 +1,42 @@
+# internal/api — HTTP contract
+
+## Purpose
+
+Expose the `/v1` API: bearer auth, project/secret/field operations, resolve,
+identity/cluster/backup admin routes, application reference registration and
+refresh change hooks.
+
+## Responsibilities
+
+- Owns: request validation, status/error envelope, authorization checks,
+  no-store/request-id middleware, leader forwarding, audit calls and write
+  change notification.
+- Does not own: storage, crypto, resolver grammar or Argo refresh execution.
+
+## How it works
+
+- `router.go` builds chi routes; all `/v1` routes authenticate and require a key.
+- `applications.go` implements `POST /v1/applications/refs`; empty refs clear
+  the application/source, and `ReferenceStore` is optional (503 when absent).
+- Successful field/secret/project writes call `notifyChange`; same-value writes
+  do not. Changes are value-free `refresh.Change` values.
+- `resolve` authorizes every ref and returns values plus project revisions.
+
+## Key files
+
+- `router.go`, `handlers.go`, `secrets.go`, `projects.go`, `applications.go`, `changes.go`.
+- `errors.go`, `validation.go`, `auth.go`, `authorize.go`, `forward.go`.
+
+## Contracts
+
+- Error envelope `{error:{code,message,details}}`; no-store and request id headers.
+- Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs.
+- Audit remains value-free; refresh events use `argo_refresh`.
+
+## Gotchas
+
+- Never put values in logs, audit or refresh registrations.
+- Write notification is best-effort and must stay out of the failure path.
+- `ARGOCD_APP_NAMESPACE` is not the Application namespace; the backend uses
+  `argocd.refresh.appNamespace` for registrations that omit one, falling back to
+  `argocd` when unset.

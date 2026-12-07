@@ -133,6 +133,59 @@ as an ans reference and would be deployed literally. After cutover, remove the
 passwork sidecar and its vault credentials; the Helm repository Secret remains
 infrastructure.
 
+## Automatic refresh on secret change
+
+The plugin registers the applications and fields it rendered. When a secret
+field is committed, the backend hard-refreshes only the applications registered
+for that field. No ApplicationSet label or manual annotation is required;
+`ans.yaml` remains the discovery marker.
+
+- The index is field-level and replicated with the store and backups.
+- Same-value writes do not refresh; field/secret/project deletion does.
+- Refreshes are coalesced per application with a 10s debounce and bounded
+  concurrency; a 404 removes the deleted application from the index.
+- Refresh is best-effort and audited as `argo_refresh`; a failed Argo call never
+  rolls back the secret write. A 2xx response still audits `error` when Argo
+  reports a `ComparisonError` or `InvalidSpecError`.
+- On backend restart and after a Raft leader change, the leader refreshes
+  indexed applications in a staggered pass; followers do not refresh.
+- One Argo CD instance is supported. `argocd.refresh.appNamespace` is the
+  default Application namespace for registrations that omit one (`argocd`
+  when unset).
+
+Enable it in chart values and provide a scoped Argo CD token Secret:
+
+```yaml
+argocd:
+  refresh:
+    enabled: true
+    url: https://argocd-server.argocd.svc
+    appNamespace: argocd
+    existingSecret: ans-argo-refresh-token
+    tokenKey: token
+    # optional:
+    caSecret: ""
+    insecureSkipTLSVerify: false
+    debounce: 10s
+    concurrency: 4
+    timeout: 30s
+    retries: 5
+```
+
+The Argo account needs only `applications, get`; it does not need sync or
+admin. Example RBAC:
+
+```csv
+p, role:ans-refresh, applications, get, */*, allow
+g, ans-refresh, role:ans-refresh
+```
+
+Create the token once and store it in a Kubernetes Secret; never put it in Git.
+After enabling on an existing installation, hard-refresh the ans applications
+once (or let their next render register them) so the index is populated before
+the first secret change. Manual-sync applications become OutOfSync rather than
+being deployed; automated-sync applications apply the new value.
+
 ## Grammar
 
 ```

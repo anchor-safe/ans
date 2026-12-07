@@ -12,6 +12,7 @@ import (
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store/refindex"
 )
 
 type fsmSnapshot struct {
@@ -81,6 +82,11 @@ func (f *FSM) export() (backup.Document, error) {
 				return err
 			}
 		}
+		refs, err := refindex.List(tx)
+		if err != nil {
+			return err
+		}
+		doc.Refs = refs
 		auditRecords := tx.Bucket([]byte(auditBucket))
 		if auditRecords == nil {
 			return nil
@@ -187,6 +193,12 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 			if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
 				return err
 			}
+		}
+		if err := refindex.Clear(tx); err != nil {
+			return err
+		}
+		if err := refindex.Import(tx, doc.Refs); err != nil {
+			return err
 		}
 		auditRecords, err := tx.CreateBucketIfNotExists([]byte(auditBucket))
 		if err != nil {

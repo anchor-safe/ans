@@ -16,6 +16,8 @@ type Event struct {
 	Time             string   `json:"ts"`
 	RequestID        string   `json:"request_id,omitempty"`
 	Op               string   `json:"op"`
+	Application      string   `json:"application,omitempty"`
+	AppNamespace     string   `json:"app_namespace,omitempty"`
 	Caller           string   `json:"caller,omitempty"`
 	CallerID         string   `json:"caller_id,omitempty"`
 	Project          string   `json:"project,omitempty"`

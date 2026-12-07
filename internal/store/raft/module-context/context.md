@@ -6,14 +6,15 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 
 ## Responsibilities
 
-- Owns: command set (`init_meta`, `put_project`, `delete_project`, identity commands), deterministic apply, CAS by revision, FSM snapshots, the Raft node wrapper, TLS peer transport, bootstrap/join, `Status()`.
+- Owns: command set (`init_meta`, `put_project`, `delete_project`, `put_app_refs`, `delete_app_refs`, identity commands), deterministic apply, CAS by revision, FSM snapshots, the Raft node wrapper, TLS peer transport, bootstrap/join, `Status()`.
 - Does not own: encryption, the API, forwarding between nodes, key provisioning. The API forwards non-leader requests before calling this store.
 
 ## How it works
 
 - `FSM` applies JSON commands into buckets `meta`, `projects` and identity buckets of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch. Project records hold schema-3 index ciphertext; secrets live under `project/<id>` records.
 - `put_project` is an index CAS plus secret puts/deletes in one bbolt transaction; `delete_project` removes the index and every `project/` secret. Outcomes go in `ApplyResult.Code`, not in a Raft error.
-- `Snapshot`/`Restore` serialize `meta`, identities, indexes and secret records as snapshot schema 3 JSON; restore replaces the whole state.
+- `put_app_refs`/`delete_app_refs` update the app/field reference buckets deterministically; `append_audit` keeps refresh results value-free.
+- `Snapshot`/`Restore` serialize `meta`, identities, indexes, secret records and application refs as snapshot schema 3 JSON; restore replaces the whole state.
 - `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores.
 - `BootstrapIfNeeded` bootstraps at most once and automatically: skipped when local state exists; with peers configured, every voter must be reachable and none may already own a cluster, then the lowest voter ID creates the configuration. `Force` (`--raft-bootstrap`) is recovery-only; single-node mode is for dev.
 - Membership methods (`AddVoter`, `RemoveVoter`, `TransferLeader`, `WaitForVoter`) are leader-only, enforce the three-voter and minimum-two rules, refuse leader removal without transfer, and expose a bounded catch-up probe.
