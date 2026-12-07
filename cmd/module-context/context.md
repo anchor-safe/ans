@@ -18,7 +18,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - A missing or unreadable key stops startup; `--init-key` is the only path that
   creates a key. `readyz` still reports `key_missing`/`key_mismatch` when the
   process is running with a bad key.
-- Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout.
+- Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout, then cancels and waits for a running backup/key-escrow worker (30s bound).
 - `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
 - `set`, `get` and `delete` take one reference `project/secret#field`; `project create|delete`, `secret create|delete`, `projects`, `secrets` and `fields project/secret` manage structure. `set` reads `--value` or stdin; `get` writes the raw value to stdout without a newline.
 - `token create --can-register-apps` grants the identity the refresh-registration capability; `--admin` implies it.

@@ -81,6 +81,19 @@ service:
   type: ClusterIP
   port: 80
 
+# Optional disruption budget for the Raft StatefulSet. Keep minAvailable at 2
+# for a three-node cluster so quorum survives voluntary disruptions.
+pdb:
+  enabled: false
+  minAvailable: 2
+
+# Optional ingress isolation for the backend. The default allows pods in the
+# release namespace; add extra namespace labels when the caller lives elsewhere.
+# The API itself is plain HTTP: terminate TLS in front of the Service.
+networkPolicy:
+  enabled: false
+  extraNamespaceSelector: {}
+
 resources:
   requests:
     cpu: 50m

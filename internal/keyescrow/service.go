@@ -33,6 +33,7 @@ type ServiceOptions struct {
 	Recipient string
 	Prefix    string
 	StoreID   StoreIDFunc
+	Timeout   time.Duration
 	Now       func() time.Time
 	Logger    *slog.Logger
 }
@@ -65,9 +66,11 @@ type Service struct {
 	opts ServiceOptions
 	now  func() time.Time
 
-	mu      sync.Mutex
-	running bool
-	last    *RunStatus
+	mu        sync.Mutex
+	running   bool
+	runCancel context.CancelFunc
+	last      *RunStatus
+	wg        sync.WaitGroup
 }
 
 // NewService returns an escrow service. Disabled services report status but
@@ -76,6 +79,9 @@ func NewService(opts ServiceOptions) *Service {
 	now := opts.Now
 	if now == nil {
 		now = time.Now
+	}
+	if opts.Timeout <= 0 {
+		opts.Timeout = 30 * time.Second
 	}
 	logger := opts.Logger
 	if logger == nil {
@@ -115,8 +121,48 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.reserve(); err != nil {
 		return err
 	}
-	go func() { _, _ = s.run(context.WithoutCancel(ctx)) }()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.opts.Timeout)
+	s.mu.Lock()
+	s.runCancel = cancel
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer func() {
+			cancel()
+			s.mu.Lock()
+			s.runCancel = nil
+			s.mu.Unlock()
+		}()
+		_, _ = s.run(ctx)
+	}()
 	return nil
+}
+
+// Wait blocks until an in-flight escrow run finishes or ctx expires.
+func (s *Service) Wait(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-done:
+		return nil
+	}
+}
+
+// Close cancels a running escrow and waits for it within ctx.
+func (s *Service) Close(ctx context.Context) error {
+	s.mu.Lock()
+	cancel := s.runCancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	return s.Wait(ctx)
 }
 
 func (s *Service) reserve() error {

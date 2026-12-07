@@ -19,12 +19,13 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secrets out of logs. `backup.*` and `key_escrow.*` have separate S3 destinations and env/Secret credentials.
 - `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default, the explicit `can_register_apps` capability for refresh registration, and atomic identity update/delete audit on the replicated stores.
 - `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution; `Collect` lets the plugin register refs before resolving.
-- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
+- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness and unauthenticated `/metrics`; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
+- `metrics`: Prometheus registry and value-free HTTP/readiness/audit metrics.
 - `store/refindex` and the bbolt/Raft adapters persist a field-level `app_refs`/`field_refs` index; `store.ReferenceStore` is additive to `store.Store`.
 - `refresh`: maps changes to applications, debounces, calls Argo `refresh=hard`, audits the final result and reconciles indexed apps at startup.
 - `audit`: value-free events; `argo_refresh` adds application/app_namespace and never a value.
-- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, S3 client, single-flight service, UTC leader-only scheduler.
-- `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status and encrypted-key fetch for restore.
+- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, S3 client, single-flight service with bounded `Close`, UTC leader-only scheduler.
+- `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status, encrypted-key fetch for restore and a bounded async `Close`.
 - `restore`: verifies manifest/checksum/schema/key fingerprint (or unwraps escrow first) and imports into a fresh bbolt or Raft-FSM directory; offline only.
 
 ## Key files

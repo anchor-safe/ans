@@ -14,6 +14,7 @@ import (
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/crypto"
+	"github.com/anchor-safe/ans/internal/metrics"
 	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -42,6 +43,7 @@ type Options struct {
 	Backup           BackupService
 	KeyEscrow        KeyEscrowService
 	ClusterAdmin     ClusterAdmin
+	Metrics          *metrics.Metrics
 }
 
 // Server implements http.Handler for the Anchor Safe API.
@@ -71,6 +73,7 @@ type Server struct {
 	backup       BackupService
 	keyEscrow    KeyEscrowService
 	clusterAdmin ClusterAdmin
+	metrics      *metrics.Metrics
 
 	handler http.Handler
 }
@@ -116,6 +119,7 @@ func New(opts Options) (*Server, error) {
 		backup:           opts.Backup,
 		keyEscrow:        opts.KeyEscrow,
 		clusterAdmin:     opts.ClusterAdmin,
+		metrics:          opts.Metrics,
 		projectLocks:     newKeyedLocks(),
 	}
 	if s.audit == nil {
@@ -138,6 +142,10 @@ func New(opts Options) (*Server, error) {
 	r.Use(requestID)
 	r.Use(recoverer(s.logger))
 	r.Use(requestTimeout(30 * time.Second))
+	r.Use(s.instrument)
+	if s.metrics != nil {
+		r.Handle("/metrics", s.metrics.Handler())
+	}
 	r.Get("/healthz", s.health)
 	r.Get("/readyz", s.ready)
 	r.Route("/v1", func(r chi.Router) {

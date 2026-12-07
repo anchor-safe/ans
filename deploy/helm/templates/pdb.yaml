@@ -1,0 +1,13 @@
+{{- if and .Values.pdb.enabled .Values.raft.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "anchor-safe.fullname" . }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "anchor-safe.selectorLabels" . | nindent 6 }}
+{{- end }}

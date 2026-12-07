@@ -91,8 +91,14 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if reason != "" {
+		if s.metrics != nil {
+			s.metrics.Ready.Set(0)
+		}
 		writeJSON(w, http.StatusServiceUnavailable, statusResponse{Status: "not_ready", Reason: reason})
 		return
+	}
+	if s.metrics != nil {
+		s.metrics.Ready.Set(1)
 	}
 	writeJSON(w, http.StatusOK, statusResponse{Status: "ready"})
 }
@@ -630,6 +636,9 @@ func (s *Server) emit(ctx context.Context, event audit.Event) {
 			}
 		}()
 	default:
+		if s.metrics != nil {
+			s.metrics.AuditDropped.Inc()
+		}
 		s.logger.Warn("audit append dropped; deny audit queue is full", "op", event.Op)
 	}
 }

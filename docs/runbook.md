@@ -43,6 +43,20 @@ delete the data file.
 - `/readyz` requires a known Raft leader; a follower is ready only while it
   knows the leader URL.
 
+## Metrics and lifecycle
+
+- `GET /metrics` exposes Prometheus text: `ans_http_requests_total`,
+  `ans_http_request_duration_seconds`, `ans_ready`, `ans_up` and
+  `ans_audit_dropped_total`. It is unauthenticated like `/healthz`; keep it on
+  the private network and never add secret labels.
+- On SIGTERM the backend drains HTTP, cancels and waits for a running backup or
+  key-escrow upload (30s bound), then closes the store.
+- Enable `pdb.enabled` for a three-node cluster so voluntary disruptions keep
+  quorum. Enable `networkPolicy.enabled` to allow ingress only from the release
+  namespace (or extra namespaces via `networkPolicy.extraNamespaceSelector`).
+- The backend pod does not mount a service-account token. TLS is terminated
+  outside the chart; do not expose the plain-HTTP Service directly.
+
 ## Backup
 
 The store is useless without its key, and the key is useless without the store. Back them up **separately**.
