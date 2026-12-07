@@ -17,13 +17,14 @@ type Me struct {
 
 // Identity is identity metadata without any token material.
 type Identity struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
-	Admin     bool              `json:"admin"`
-	Bindings  map[string]string `json:"bindings"`
-	CreatedAt time.Time         `json:"created_at"`
-	ExpiresAt *time.Time        `json:"expires_at"`
-	Expired   bool              `json:"expired"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Admin           bool              `json:"admin"`
+	CanRegisterApps bool              `json:"can_register_apps"`
+	Bindings        map[string]string `json:"bindings"`
+	CreatedAt       time.Time         `json:"created_at"`
+	ExpiresAt       *time.Time        `json:"expires_at"`
+	Expired         bool              `json:"expired"`
 }
 
 // CreatedIdentity is returned once, including the token secret.
@@ -55,7 +56,13 @@ func (c *Client) ListIdentities(ctx context.Context) ([]Identity, error) {
 // CreateIdentity creates an identity and returns its token once. expiresIn is
 // in seconds; nil uses the server default and zero means never expires.
 func (c *Client) CreateIdentity(ctx context.Context, name string, admin bool, bindings map[string]string, expiresIn *int64) (CreatedIdentity, error) {
-	body := map[string]any{"name": name, "admin": admin, "bindings": bindings}
+	return c.CreateIdentityWithCapabilities(ctx, name, admin, false, bindings, expiresIn)
+}
+
+// CreateIdentityWithCapabilities additionally grants the refresh-registration
+// capability. It is additive to CreateIdentity for callers that need it.
+func (c *Client) CreateIdentityWithCapabilities(ctx context.Context, name string, admin, canRegisterApps bool, bindings map[string]string, expiresIn *int64) (CreatedIdentity, error) {
+	body := map[string]any{"name": name, "admin": admin, "can_register_apps": canRegisterApps, "bindings": bindings}
 	if expiresIn != nil {
 		body["expires_in"] = *expiresIn
 	}

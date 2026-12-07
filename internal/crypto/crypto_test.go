@@ -188,6 +188,16 @@ func TestDecryptRejectsUnknownRecordVersion(t *testing.T) {
 	}
 }
 
+func TestLoadMissingKeyDoesNotCreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keys", "master.key")
+	if _, err := Load(path); err == nil {
+		t.Fatal("Load missing key succeeded")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Load created the key: %v", err)
+	}
+}
+
 func TestLoadRejectsLoosePermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "master.key")
 	if _, err := Create(path); err != nil {

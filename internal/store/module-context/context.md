@@ -38,3 +38,5 @@ the reusable contract suite and in-memory test backend.
 - Never store plaintext; reference records contain names only.
 - Upsert replaces refs atomically per application source; no write when unchanged.
 - Multi-source apps need the source repo/path in the key.
+- `AppRef.Validate` rejects control characters and caps namespace/name/repo/path/
+  revision lengths; `AppRefKey` uses NUL separators and relies on that validation.

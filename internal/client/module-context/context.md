@@ -15,6 +15,8 @@ Provide the typed client used by the CLI, CMP resolver and tests.
 - `New` validates the base URL and stores the bearer token.
 - `Resolve` sends a distinct ref batch; `RegisterApplicationRefs` posts an
   application/source and value-free ref list.
+- `CreateIdentityWithCapabilities` sends the additive `can_register_apps` field;
+  `CreateIdentity` keeps the previous signature and defaults it to false.
 - Errors decode the shared `{error:{code,...}}` envelope into `client.Error`.
 
 ## Key files

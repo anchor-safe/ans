@@ -52,6 +52,53 @@ func TestRegisterApplicationRefs(t *testing.T) {
 	}
 }
 
+func TestRegisterApplicationRefsAuthorization(t *testing.T) {
+	e := newAuthEnv(t)
+	viewerToken := createIdentityToken(t, e, `{"name":"viewer","bindings":{"payments":"viewer"}}`)
+	registrarToken := createIdentityToken(t, e, `{"name":"registrar","can_register_apps":true,"bindings":{"payments":"viewer"}}`)
+	body := `{
+		"application": {"name": "blackbox", "source": {"repo": "https://git.example/apps.git", "path": "helm/blackbox"}},
+		"refs": ["payments/database#password"]
+	}`
+	refs := e.identities.(store.ReferenceStore)
+
+	resp, raw := doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/applications/refs", body, viewerToken)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("viewer register = %d %s", resp.StatusCode, raw)
+	}
+	if apps, err := refs.AppsForField(context.Background(), "payments", "database", "password"); err != nil || len(apps) != 0 {
+		t.Fatalf("viewer changed index: %+v, %v", apps, err)
+	}
+
+	resp, raw = doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/applications/refs", body, registrarToken)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("registrar register = %d %s", resp.StatusCode, raw)
+	}
+	if apps, err := refs.AppsForField(context.Background(), "payments", "database", "password"); err != nil || len(apps) != 1 {
+		t.Fatalf("registrar index = %+v, %v", apps, err)
+	}
+
+	foreign := `{
+		"application": {"name": "blackbox", "source": {"path": "helm/blackbox"}},
+		"refs": ["billing/database#password"]
+	}`
+	resp, raw = doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/applications/refs", foreign, registrarToken)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign register = %d %s", resp.StatusCode, raw)
+	}
+	if apps, err := refs.AppsForField(context.Background(), "billing", "database", "password"); err != nil || len(apps) != 0 {
+		t.Fatalf("foreign changed index: %+v, %v", apps, err)
+	}
+
+	resp, raw = doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/applications/refs", body, testToken)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("admin register = %d %s", resp.StatusCode, raw)
+	}
+	if !strings.Contains(e.audit.String(), `"op":"applications_register"`) || !strings.Contains(e.audit.String(), `"decision":"deny"`) {
+		t.Fatalf("missing deny audit: %s", e.audit.String())
+	}
+}
+
 func TestRegisterApplicationRefsValidation(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
 
@@ -68,6 +115,18 @@ func TestRegisterApplicationRefsValidation(t *testing.T) {
 	resp, raw = e.request(t, http.MethodPost, "/v1/applications/refs", `{"application":{"name":"x"},"refs":[]}`, "")
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d %s", resp.StatusCode, raw)
+	}
+
+	resp, raw = e.request(t, http.MethodPost, "/v1/applications/refs",
+		`{"application":{"name":"x","source":{"repo":"bad\u0000repo"}},"refs":["payments/database#password"]}`, testToken)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "invalid_reference") {
+		t.Fatalf("control character = %d %s", resp.StatusCode, raw)
+	}
+
+	longRepo := `{"application":{"name":"x","source":{"repo":"` + strings.Repeat("a", 2049) + `"}},"refs":["payments/database#password"]}`
+	resp, raw = e.request(t, http.MethodPost, "/v1/applications/refs", longRepo, testToken)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "invalid_reference") {
+		t.Fatalf("long repo = %d %s", resp.StatusCode, raw)
 	}
 }
 

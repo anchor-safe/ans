@@ -54,15 +54,6 @@ func requireValue(w http.ResponseWriter, value string) bool {
 	return false
 }
 
-// writeStorageError maps persistence failures to API responses.
-func (s *Server) writeStorageError(w http.ResponseWriter, err error) {
-	if errors.Is(err, model.ErrDocumentTooLarge) {
-		writeError(w, http.StatusRequestEntityTooLarge, codePayloadTooLarge, "project document exceeds the size limit", nil)
-		return
-	}
-	s.fail(w, err)
-}
-
 func writeDecodeError(w http.ResponseWriter, err error) {
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {

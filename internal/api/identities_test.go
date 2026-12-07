@@ -13,22 +13,23 @@ import (
 )
 
 type identityResponse struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Admin         bool              `json:"admin"`
-	DefaultViewer bool              `json:"default_viewer"`
-	Bindings      map[string]string `json:"bindings"`
-	Token         string            `json:"token"`
-	CreatedAt     string            `json:"created_at"`
-	ExpiresAt     *string           `json:"expires_at"`
-	Expired       bool              `json:"expired"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Admin           bool              `json:"admin"`
+	DefaultViewer   bool              `json:"default_viewer"`
+	CanRegisterApps bool              `json:"can_register_apps"`
+	Bindings        map[string]string `json:"bindings"`
+	Token           string            `json:"token"`
+	CreatedAt       string            `json:"created_at"`
+	ExpiresAt       *string           `json:"expires_at"`
+	Expired         bool              `json:"expired"`
 }
 
 func TestIdentityCRUD(t *testing.T) {
 	env := newAuthEnv(t)
 
 	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities",
-		`{"name":"alice","bindings":{"payments":"viewer","payments/database":"editor"}}`, testToken)
+		`{"name":"alice","can_register_apps":true,"bindings":{"payments":"viewer","payments/database":"editor"}}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create: %d %s", resp.StatusCode, body)
 	}
@@ -36,7 +37,7 @@ func TestIdentityCRUD(t *testing.T) {
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.ID == "" || created.Token == "" || created.Name != "alice" || created.Bindings["payments"] != "viewer" || created.Bindings["payments/database"] != "editor" {
+	if created.ID == "" || created.Token == "" || created.Name != "alice" || !created.CanRegisterApps || created.Bindings["payments"] != "viewer" || created.Bindings["payments/database"] != "editor" {
 		t.Fatalf("created = %+v", created)
 	}
 	if len(created.Token) < 40 {
@@ -313,7 +314,7 @@ func TestIdentityExpiryLifecycle(t *testing.T) {
 	if rotated.Token == "" || rotated.ExpiresAt == nil {
 		t.Fatalf("rotated = %+v", rotated)
 	}
-	if ttl := parseExpiry(t, *rotated.ExpiresAt).Sub(time.Now()); ttl < authz.DefaultTokenTTL-time.Minute || ttl > authz.DefaultTokenTTL+time.Minute {
+	if ttl := time.Until(parseExpiry(t, *rotated.ExpiresAt)); ttl < authz.DefaultTokenTTL-time.Minute || ttl > authz.DefaultTokenTTL+time.Minute {
 		t.Fatalf("rotated finite ttl = %v", ttl)
 	}
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", oldToken)
