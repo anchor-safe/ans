@@ -30,6 +30,7 @@ import (
 	"github.com/anchor-safe/ans/internal/config"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/keyescrow"
+	"github.com/anchor-safe/ans/internal/metrics"
 	"github.com/anchor-safe/ans/internal/refresh"
 	"github.com/anchor-safe/ans/internal/restore"
 	"github.com/anchor-safe/ans/internal/store"
@@ -187,7 +188,7 @@ func run() error {
 	)
 
 	if cfg.RaftEnabled {
-		node, peers, probe, err := startRaft(cfg)
+		node, peers, probe, err := startRaft(cfg, logger)
 		if err != nil {
 			return err
 		}
@@ -286,7 +287,15 @@ func run() error {
 			return fmt.Errorf("backup schedule: %w", err)
 		}
 		scheduler.Start()
-		defer scheduler.Stop()
+		defer func() {
+			backupService.Cancel()
+			done := scheduler.Stop()
+			select {
+			case <-done.Done():
+			case <-time.After(30 * time.Second):
+				logger.Warn("backup did not stop within 30s")
+			}
+		}()
 	}
 
 	var keyEscrowObjects backup.ObjectStore
@@ -317,6 +326,13 @@ func run() error {
 		StoreID:   backendStore.StoreID,
 		Logger:    logger,
 	})
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := keyEscrowService.Close(ctx); err != nil {
+			logger.Warn("key escrow did not stop within 30s", "error", err)
+		}
+	}()
 	if cfg.KeyEscrow.Enabled {
 		if err := keyEscrowService.Start(context.Background()); err != nil {
 			logger.Warn("key escrow startup run was not started", "error", err)
@@ -328,6 +344,7 @@ func run() error {
 		logger.Error("ui assets are unavailable; serving the API only", "error", uiErr)
 	}
 
+	metricRegistry := metrics.New()
 	server, err := api.New(api.Options{
 		Store:            backendStore,
 		References:       references,
@@ -346,6 +363,7 @@ func run() error {
 		Backup:           backupService,
 		KeyEscrow:        keyEscrowService,
 		ClusterAdmin:     clusterAdmin,
+		Metrics:          metricRegistry,
 	})
 	if err != nil {
 		return err
@@ -406,7 +424,7 @@ func appVersion() string {
 	return "dev"
 }
 
-func startRaft(cfg config.Config) (*raftstore.Node, []raftstore.BootstrapPeer, raftstore.BootstrapProbe, error) {
+func startRaft(cfg config.Config, logger *slog.Logger) (*raftstore.Node, []raftstore.BootstrapPeer, raftstore.BootstrapProbe, error) {
 	tlsConfig, err := peerTLS(cfg)
 	if err != nil {
 		return nil, nil, nil, err
@@ -422,6 +440,7 @@ func startRaft(cfg config.Config) (*raftstore.Node, []raftstore.BootstrapPeer, r
 		AdvertiseAddress: cfg.RaftAdvertise,
 		TLSConfig:        tlsConfig,
 		Timeouts:         raftstore.DefaultTimeouts(),
+		Logger:           logger,
 	})
 	if err != nil {
 		return nil, nil, nil, err

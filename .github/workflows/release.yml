@@ -55,10 +55,11 @@ jobs:
           context: .
           file: deploy/backend/Dockerfile
           push: true
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           tags: |
             ghcr.io/${{ steps.version.outputs.owner }}/ans-backend:${{ steps.version.outputs.version }}
-            ghcr.io/${{ steps.version.outputs.owner }}/ans-backend:latest
 
       - name: Build and push plugin image
         id: plugin
@@ -67,13 +68,25 @@ jobs:
           context: .
           file: deploy/plugin/Dockerfile
           push: true
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           build-args: |
             HELM_VERSION=${{ steps.version.outputs.helm_version }}
             KUSTOMIZE_VERSION=${{ steps.version.outputs.kustomize_version }}
           tags: |
             ghcr.io/${{ steps.version.outputs.owner }}/ans-plugin:${{ steps.version.outputs.version }}
-            ghcr.io/${{ steps.version.outputs.owner }}/ans-plugin:latest
+
+      - name: Move latest tags for stable releases
+        if: ${{ !contains(steps.version.outputs.version, '-') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for image in ans-backend ans-plugin; do
+            docker buildx imagetools create \
+              -t "ghcr.io/${{ steps.version.outputs.owner }}/${image}:latest" \
+              "ghcr.io/${{ steps.version.outputs.owner }}/${image}:${{ steps.version.outputs.version }}"
+          done
 
       - uses: azure/setup-helm@v4
         with:

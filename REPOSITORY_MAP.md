@@ -4,6 +4,7 @@
 
 - `internal/` — backend core: model/crypto, bbolt/Raft storage, HTTP API, audit, backups, escrow, restore — `internal/module-context/context.md`, `internal/module-context/changelog/`
 - `internal/api/` — `/v1` routes, auth, write change hooks, reference registration — `internal/api/module-context/context.md`, `internal/api/module-context/changelog/`
+- `internal/metrics/` — Prometheus registry and value-free backend metrics — `internal/metrics/module-context/context.md`, `internal/metrics/module-context/changelog/`
 - `internal/store/` — `Store`/`AuditStore`/`ReferenceStore` contracts and shared test backend — `internal/store/module-context/context.md`
 - `internal/store/raft/` — replicated FSM, Raft node and store adapter — `internal/store/raft/module-context/context.md`
 - `internal/store/refindex/` — application/field reference buckets and index export — `internal/store/refindex/module-context/context.md`, `internal/store/refindex/module-context/changelog/`

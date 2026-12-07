@@ -3,13 +3,14 @@
 ## Purpose
 
 Install the backend/Raft StatefulSet, token/key/peer TLS Secrets, optional
-backup/escrow jobs, the CMP plugin ConfigMap and the Argo repo-server sidecar
-patch.
+PDB/NetworkPolicy and the CMP ConfigMap/repo-server patch. The backend pod
+disables service-account token automounting; TLS is terminated outside the
+chart.
 
 ## Responsibilities
 
-- Owns: chart values, StatefulSet/service/key job, CMP ConfigMap, repo-server
-  patch, refresh configuration/token/CA wiring.
+- Owns: chart values, StatefulSet/service/key job, PDB/NetworkPolicy, CMP
+  ConfigMap, repo-server patch, refresh configuration/token/CA wiring.
 - Does not own: the CMP sidecar image contents or Argo CD itself.
 
 ## How it works

@@ -74,6 +74,29 @@ func testService(t *testing.T) (*Service, *memObjects, string) {
 	return service, objects, dir
 }
 
+func TestServiceCloseCancelsRun(t *testing.T) {
+	service, _, _ := testService(t)
+	service.opts.Source = SnapshotSourceFunc(func(ctx context.Context) (Document, uint64, error) {
+		<-ctx.Done()
+		return Document{}, 0, ctx.Err()
+	})
+	if err := service.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for !service.Running() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := service.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if service.Running() {
+		t.Fatal("service still running after Close")
+	}
+}
+
 func TestServiceRun(t *testing.T) {
 	service, objects, tempDir := testService(t)
 	status, err := service.Run(context.Background())

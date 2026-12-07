@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -90,6 +92,7 @@ type Options struct {
 	SnapshotStore    hraft.SnapshotStore
 	FSM              *FSM
 	Timeouts         Timeouts
+	Logger           *slog.Logger
 }
 
 type owned struct {
@@ -192,7 +195,11 @@ func New(opts Options) (*Node, error) {
 	config.SnapshotInterval = timeouts.SnapshotInterval
 	config.SnapshotThreshold = timeouts.SnapshotThreshold
 	config.TrailingLogs = timeouts.TrailingLogs
-	config.LogOutput = io.Discard
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	config.LogOutput = raftLogWriter{logger: logger}
 
 	r, err := hraft.NewRaft(config, n.fsm, n.logStore, n.stableStore, n.snapshotStore, n.transport)
 	if err != nil {
@@ -302,6 +309,25 @@ func (n *Node) closeOwned() {
 	if n.owned.fsmDB != nil {
 		_ = n.owned.fsmDB.Close()
 	}
+}
+
+type raftLogWriter struct {
+	logger *slog.Logger
+}
+
+// Write forwards one Raft log line without interpolating command payloads.
+func (w raftLogWriter) Write(p []byte) (int, error) {
+	line := strings.TrimSpace(string(p))
+	if line == "" {
+		return len(p), nil
+	}
+	level := slog.LevelDebug
+	lower := strings.ToLower(line)
+	if strings.Contains(lower, "error") || strings.Contains(lower, "fail") || strings.Contains(lower, "warn") {
+		level = slog.LevelWarn
+	}
+	w.logger.Log(context.Background(), level, "raft", "message", line)
+	return len(p), nil
 }
 
 type streamLayer struct {

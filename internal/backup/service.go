@@ -87,6 +87,7 @@ type Service struct {
 	runCancel context.CancelFunc
 	last      *RunStatus
 	next      *time.Time
+	wg        sync.WaitGroup
 }
 
 // NewService returns a backup service. Disabled services expose status but
@@ -162,11 +163,13 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.reserve(); err != nil {
 		return err
 	}
+	ctx, cancel := s.withTimeout(ctx)
+	s.mu.Lock()
+	s.runCancel = cancel
+	s.mu.Unlock()
+	s.wg.Add(1)
 	go func() {
-		ctx, cancel := s.withTimeout(ctx)
-		s.mu.Lock()
-		s.runCancel = cancel
-		s.mu.Unlock()
+		defer s.wg.Done()
 		defer func() {
 			cancel()
 			s.mu.Lock()
@@ -187,6 +190,27 @@ func (s *Service) Cancel() {
 	if cancel != nil {
 		cancel()
 	}
+}
+
+// Wait blocks until in-flight runs finish or ctx expires.
+func (s *Service) Wait(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-done:
+		return nil
+	}
+}
+
+// Close cancels the current run and waits for it within ctx.
+func (s *Service) Close(ctx context.Context) error {
+	s.Cancel()
+	return s.Wait(ctx)
 }
 
 // Running reports whether a run is active.

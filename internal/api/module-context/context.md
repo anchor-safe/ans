@@ -15,7 +15,7 @@ refresh change hooks.
 
 ## How it works
 
-- `router.go` builds chi routes; all `/v1` routes authenticate and require a key.
+- `router.go` builds chi routes; all `/v1` routes authenticate and require a key. `/metrics` is unauthenticated Prometheus text.
 - `applications.go` implements `POST /v1/applications/refs`; empty refs clear
   the application/source, and `ReferenceStore` is optional (503 when absent).
   Registration requires admin or the `can_register_apps` capability plus view

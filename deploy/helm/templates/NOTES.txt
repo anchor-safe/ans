@@ -2,6 +2,10 @@ Anchor Safe is installed.
 
 Backend (in-cluster): http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
 
+The API speaks plain HTTP. Terminate TLS in front of the Service and keep it on
+a private network. Enable `pdb.enabled` and `networkPolicy.enabled` for
+production-shaped clusters.
+
 Token:
   kubectl -n {{ .Release.Namespace }} get secret {{ include "anchor-safe.fullname" . }}-token -o jsonpath='{.data.token}' | base64 -d; echo
 

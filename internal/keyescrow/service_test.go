@@ -77,6 +77,39 @@ func testEscrowService(t *testing.T) (*Service, *memObjects, string, string) {
 	return service, objects, identityPath, keyPath
 }
 
+type blockingObjects struct {
+	*memObjects
+	once sync.Once
+	done chan struct{}
+}
+
+func (b *blockingObjects) Put(ctx context.Context, _ string, _ io.Reader, _ int64, _ string) error {
+	b.once.Do(func() { close(b.done) })
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestServiceCloseCancelsRun(t *testing.T) {
+	service, objects, _, _ := testEscrowService(t)
+	service.opts.Objects = &blockingObjects{memObjects: objects, done: make(chan struct{})}
+	if err := service.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	select {
+	case <-service.opts.Objects.(*blockingObjects).done:
+	case <-time.After(time.Second):
+		t.Fatal("escrow did not reach Put")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := service.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if service.Status().Running {
+		t.Fatal("service still running after Close")
+	}
+}
+
 func TestServiceRunAndSkip(t *testing.T) {
 	service, objects, identityPath, keyPath := testEscrowService(t)
 	status, err := service.Run(context.Background())
