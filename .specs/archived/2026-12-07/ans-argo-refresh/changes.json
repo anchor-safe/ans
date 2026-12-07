@@ -1,0 +1,708 @@
+{
+  "version": 1,
+  "slug": "ans-argo-refresh",
+  "base_sha": "40ebe5d8cd6dcd65ba4ce276a1c516203ba4d1da",
+  "head_sha": "3070e6fa8edc1cee620b79d4e06d75d9e36c9d8a",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-07T11:02:09Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "3070e6fa8edc1cee620b79d4e06d75d9e36c9d8a",
+      "subject": "feat(refresh): hard-refresh affected Argo CD applications on secret change"
+    }
+  ],
+  "files": [
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 5,
+      "deletions": 2,
+      "tasks": [
+        "T4.5"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 33,
+      "deletions": 93,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 77,
+      "deletions": 14,
+      "tasks": [
+        "T2.1",
+        "T4.1",
+        "T5.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/applications_test.go",
+      "status": "A",
+      "additions": 167,
+      "tasks": [
+        "T2.2",
+        "T2.3"
+      ],
+      "anchors": [
+        "TestGenerateRegistersApplicationRefs",
+        "TestGenerateRegistersBeforeResolveFailure"
+      ]
+    },
+    {
+      "path": "cmd/ans/generate.go",
+      "status": "M",
+      "additions": 103,
+      "deletions": 24,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-07-113316-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "old_path": "cmd/CONTEXT.md",
+      "status": "R",
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-07-113316-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "A",
+      "additions": 42,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 41,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 18,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/context.md",
+      "status": "A",
+      "additions": 36,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 53,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/api_test.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 5,
+      "tasks": [
+        "T3.1",
+        "T3.5"
+      ]
+    },
+    {
+      "path": "internal/api/applications.go",
+      "status": "A",
+      "additions": 76,
+      "tasks": [
+        "T2.1",
+        "T3.4",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/api/applications_test.go",
+      "status": "A",
+      "additions": 139,
+      "tasks": [
+        "T2.1",
+        "T2.3",
+        "T3.5",
+        "T5.2"
+      ],
+      "anchors": [
+        "TestRegisterApplicationRefs",
+        "TestRegisterApplicationRefsUsesConfiguredNamespace"
+      ]
+    },
+    {
+      "path": "internal/api/changes.go",
+      "status": "A",
+      "additions": 35,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/changes_test.go",
+      "status": "A",
+      "additions": 127,
+      "tasks": [
+        "T3.1",
+        "T3.5"
+      ],
+      "anchors": [
+        "TestChangeDetection"
+      ]
+    },
+    {
+      "path": "internal/api/errors.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 11,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "A",
+      "additions": 42,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 59,
+      "deletions": 42,
+      "tasks": [
+        "T2.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 7,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/audit/audit.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/context.md",
+      "status": "A",
+      "additions": 34,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/backup/document.go",
+      "status": "M",
+      "additions": 15,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/backup/document_test.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.4",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "internal/client/client.go",
+      "status": "M",
+      "additions": 41,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/context.md",
+      "status": "A",
+      "additions": 34,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 123,
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "ArgoConfig"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 48,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/context.md",
+      "status": "A",
+      "additions": 36,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/generate/module-context/context.md",
+      "status": "A",
+      "additions": 36,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-07-113316-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "old_path": "internal/CONTEXT.md",
+      "status": "R",
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/refresh/argo.go",
+      "status": "A",
+      "additions": 104,
+      "tasks": [
+        "T3.3",
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/refresh/audit.go",
+      "status": "A",
+      "additions": 31,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "internal/refresh/coordinator.go",
+      "status": "A",
+      "additions": 397,
+      "tasks": [
+        "T3.2",
+        "T5.1",
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/changelog/2026-12-07-114215-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/context.md",
+      "status": "A",
+      "additions": 48,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh.go",
+      "status": "A",
+      "additions": 72,
+      "tasks": [
+        "T3.2",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh_test.go",
+      "status": "A",
+      "additions": 315,
+      "tasks": [
+        "T3.2",
+        "T3.3",
+        "T3.4",
+        "T3.5",
+        "T5.1",
+        "T5.3"
+      ],
+      "anchors": [
+        "TestArgoClientRefresh",
+        "TestArgoClientRefreshConditionError",
+        "TestCoordinatorReconciliationWaitsForLeader",
+        "TestCoordinatorRefreshesOnlyAffected",
+        "TestCoordinatorStartupReconciliation"
+      ]
+    },
+    {
+      "path": "internal/resolve/module-context/context.md",
+      "status": "A",
+      "additions": 38,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/resolve/resolve.go",
+      "status": "M",
+      "additions": 11,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/bbolt.go",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export.go",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ],
+      "anchors": [
+        "TestExportImportDocument"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/refs.go",
+      "status": "A",
+      "additions": 70,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/refs_test.go",
+      "status": "A",
+      "additions": 19,
+      "tasks": [
+        "T1.2",
+        "T2.3"
+      ],
+      "anchors": [
+        "TestReferenceStoreContract"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/context.md",
+      "status": "A",
+      "additions": 40,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 13,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "old_path": "internal/store/raft/CONTEXT.md",
+      "status": "R",
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/refs.go",
+      "status": "A",
+      "additions": 149,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/refs_test.go",
+      "status": "A",
+      "additions": 14,
+      "tasks": [
+        "T1.3",
+        "T2.3"
+      ],
+      "anchors": [
+        "TestReferenceStoreContract"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 14,
+      "tasks": [
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/module-context/changelog/2026-12-07-114215-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/module-context/context.md",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/refindex.go",
+      "status": "A",
+      "additions": 212,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 93,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/refs.go",
+      "status": "A",
+      "additions": 175,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/refs_test.go",
+      "status": "A",
+      "additions": 11,
+      "tasks": [
+        "T1.1",
+        "T2.3"
+      ],
+      "anchors": [
+        "TestMemoryReferences"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 127,
+      "deletions": 4,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 89,
+      "deletions": 4,
+      "tasks": [
+        "T4.3",
+        "T5.4"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-07-113316-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "test/module-context/context.md",
+      "old_path": "test/CONTEXT.md",
+      "status": "R",
+      "tasks": [
+        "T4.4"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "old_path": "ui/CONTEXT.md",
+      "status": "R",
+      "tasks": [
+        "T4.4"
+      ]
+    }
+  ],
+  "unmapped": [
+    "internal/api/module-context/changelog/2026-12-07-133113-ans-argo-refresh.md"
+  ],
+  "declared_not_changed": [
+    "cmd/CONTEXT.md",
+    "internal/CONTEXT.md",
+    "internal/store/raft/CONTEXT.md",
+    "test/CONTEXT.md",
+    "ui/CONTEXT.md"
+  ],
+  "artifacts": [
+    ".specs/active/ans-argo-refresh/contracts/api.md",
+    ".specs/active/ans-argo-refresh/contracts/events.md",
+    ".specs/active/ans-argo-refresh/data-model.md",
+    ".specs/active/ans-argo-refresh/plan.md",
+    ".specs/active/ans-argo-refresh/spec.md",
+    ".specs/active/ans-argo-refresh/tasks.md",
+    ".specs/active/ans-argo-refresh/trace-meta.json"
+  ]
+}
