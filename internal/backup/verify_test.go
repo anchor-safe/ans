@@ -2,6 +2,7 @@ package backup
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,6 +29,39 @@ func testManifest(t *testing.T, archive *Archive, keyFile string) Manifest {
 		SSE:           "AES256",
 		KeySHA256:     fingerprint,
 		AppliedIndex:  42,
+	}
+}
+
+func TestReadDocumentLimit(t *testing.T) {
+	archive, err := WriteDocument(t.TempDir(), validDocument())
+	if err != nil {
+		t.Fatalf("WriteDocument: %v", err)
+	}
+	if _, err := ReadDocumentLimit(archive.Path, 16); !errors.Is(err, ErrDocumentTooLarge) {
+		t.Fatalf("small limit = %v, want ErrDocumentTooLarge", err)
+	}
+	doc, err := ReadDocumentLimit(archive.Path, 1<<20)
+	if err != nil {
+		t.Fatalf("large limit: %v", err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatalf("document: %v", err)
+	}
+}
+
+func TestVerifyRejectsOversizedDocument(t *testing.T) {
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, "master.key")
+	if err := os.WriteFile(keyFile, []byte("keyset"), 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+	archive, err := WriteDocument(dir, validDocument())
+	if err != nil {
+		t.Fatalf("WriteDocument: %v", err)
+	}
+	manifest := testManifest(t, archive, keyFile)
+	if _, err := VerifyLimit(manifest, archive.Path, keyFile, 16); !errors.Is(err, ErrDocumentTooLarge) {
+		t.Fatalf("VerifyLimit = %v, want ErrDocumentTooLarge", err)
 	}
 }
 

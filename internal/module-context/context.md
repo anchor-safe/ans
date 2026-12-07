@@ -24,7 +24,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `store/refindex` and the bbolt/Raft adapters persist a field-level `app_refs`/`field_refs` index; `store.ReferenceStore` is additive to `store.Store`.
 - `refresh`: maps changes to applications, debounces, calls Argo `refresh=hard`, audits the final result and reconciles indexed apps at startup.
 - `audit`: value-free events; `argo_refresh` adds application/app_namespace and never a value.
-- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, S3 client, single-flight service with bounded `Close`, UTC leader-only scheduler.
+- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, streaming export from one bbolt read transaction, S3 client, single-flight service with bounded `Close`, UTC leader-only scheduler.
 - `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status, encrypted-key fetch for restore and a bounded async `Close`.
 - `restore`: verifies manifest/checksum/schema/key fingerprint (or unwraps escrow first) and imports into a fresh bbolt or Raft-FSM directory; offline only.
 

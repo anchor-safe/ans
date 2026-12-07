@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -63,6 +64,7 @@ func runRestore(args []string) error {
 	ageIdentity := fs.String("age-identity-file", "", "private age identity for escrow unwrap")
 	keyOut := fs.String("key-out", "", "new 0600 keyset file to write when using escrow")
 	raftMode := fs.Bool("raft", false, "write a Raft FSM store.db for a fresh single-node bootstrap")
+	maxBytes := fs.Int64("max-bytes", 1<<30, "maximum decompressed snapshot size in bytes")
 	endpoint := fs.String("s3-endpoint", "", "S3-compatible endpoint as host[:port]")
 	region := fs.String("s3-region", "us-east-1", "S3 region")
 	secure := fs.Bool("s3-secure", true, "use TLS for the S3 endpoint")
@@ -119,6 +121,7 @@ func runRestore(args []string) error {
 		KeyFile:   *keyFile,
 		KeyEscrow: escrowOptions,
 		Raft:      *raftMode,
+		MaxBytes:  *maxBytes,
 		S3: backup.S3Options{
 			Endpoint:           *endpoint,
 			Region:             *region,
@@ -201,10 +204,7 @@ func run() error {
 		cluster = clusterAdapter{node: node}
 		clusterAdmin = node
 		leaderCheck = node.IsLeader
-		snapshotSource = backup.SnapshotSourceFunc(func(context.Context) (backup.Document, uint64, error) {
-			doc, err := node.FSM().ExportDocument()
-			return doc, node.AppliedIndex(), err
-		})
+		snapshotSource = raftSnapshotSource{fsm: node.FSM(), node: node}
 	} else {
 		local, err := bbolt.Open(cfg.DataDir)
 		if err != nil {
@@ -213,10 +213,7 @@ func run() error {
 		backendStore = local
 		auditStore = local
 		identityStore = local
-		snapshotSource = backup.SnapshotSourceFunc(func(ctx context.Context) (backup.Document, uint64, error) {
-			doc, err := local.ExportDocument(ctx)
-			return doc, 0, err
-		})
+		snapshotSource = bboltSnapshotSource{store: local}
 	}
 	defer backendStore.Close()
 
@@ -708,6 +705,35 @@ func argoHTTPClient(cfg config.ArgoConfig) (*http.Client, error) {
 	}
 	cloned.TLSClientConfig = tlsConfig
 	return &http.Client{Transport: cloned, Timeout: cfg.Timeout}, nil
+}
+
+type raftSnapshotSource struct {
+	fsm  *raftstore.FSM
+	node *raftstore.Node
+}
+
+func (s raftSnapshotSource) Snapshot(context.Context) (backup.Document, uint64, error) {
+	doc, err := s.fsm.ExportDocument()
+	return doc, s.node.AppliedIndex(), err
+}
+
+func (s raftSnapshotSource) Stream(ctx context.Context, w io.Writer) (backup.Meta, uint64, error) {
+	meta, err := s.fsm.StreamDocument(ctx, w)
+	return meta, s.node.AppliedIndex(), err
+}
+
+type bboltSnapshotSource struct {
+	store *bbolt.Store
+}
+
+func (s bboltSnapshotSource) Snapshot(ctx context.Context) (backup.Document, uint64, error) {
+	doc, err := s.store.ExportDocument(ctx)
+	return doc, 0, err
+}
+
+func (s bboltSnapshotSource) Stream(ctx context.Context, w io.Writer) (backup.Meta, uint64, error) {
+	meta, err := s.store.StreamDocument(ctx, w)
+	return meta, 0, err
 }
 
 func logLevel(name string) slog.Level {

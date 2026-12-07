@@ -16,7 +16,7 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - The same commands may carry one audit event; it is appended in the same FSM
   transaction, so an audit failure rolls the data change back.
 - `put_app_refs`/`delete_app_refs` update the app/field reference buckets deterministically; `append_audit` keeps refresh results value-free.
-- `Snapshot`/`Restore` serialize `meta`, identities, indexes, secret records and application refs as snapshot schema 3 JSON; restore replaces the whole state.
+- `Snapshot`/`Restore` serialize `meta`, identities, indexes, secret records and application refs as snapshot schema 3 JSON; restore replaces the whole state. Snapshot export streams from one read transaction, and `Restore` validates the document before applying it.
 - `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores. Raft log lines go through an `slog` writer instead of `io.Discard`; command payloads are never logged.
 - `BootstrapIfNeeded` bootstraps at most once and automatically: skipped when local state exists; with peers configured, every voter must be reachable and none may already own a cluster, then the lowest voter ID creates the configuration. `Force` (`--raft-bootstrap`) is recovery-only; single-node mode is for dev.
 - Membership methods (`AddVoter`, `RemoveVoter`, `TransferLeader`, `WaitForVoter`) are leader-only, enforce the three-voter and minimum-two rules, refuse leader removal without transfer, and expose a bounded catch-up probe.

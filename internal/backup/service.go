@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -26,6 +27,13 @@ var (
 // a single-node bbolt store).
 type SnapshotSource interface {
 	Snapshot(ctx context.Context) (Document, uint64, error)
+}
+
+// StreamingSnapshotSource writes the schema-3 document directly to w and
+// returns its meta plus the applied index. When implemented, the backup service
+// avoids materializing the whole document.
+type StreamingSnapshotSource interface {
+	Stream(ctx context.Context, w io.Writer) (Meta, uint64, error)
 }
 
 // SnapshotSourceFunc adapts a function to SnapshotSource.
@@ -240,6 +248,20 @@ func (s *Service) withTimeout(ctx context.Context) (context.Context, context.Can
 	return context.WithCancel(ctx)
 }
 
+func (s *Service) streamArchive(ctx context.Context, source StreamingSnapshotSource) (*Archive, Meta, uint64, error) {
+	var meta Meta
+	var applied uint64
+	archive, err := WriteStream(s.opts.TempDir, func(w io.Writer) error {
+		m, idx, streamErr := source.Stream(ctx, w)
+		if streamErr == nil {
+			meta = m
+			applied = idx
+		}
+		return streamErr
+	})
+	return archive, meta, applied, err
+}
+
 func (s *Service) run(ctx context.Context) (*RunStatus, error) {
 	started := s.now().UTC()
 	status := &RunStatus{StartedAt: started}
@@ -259,26 +281,37 @@ func (s *Service) run(ctx context.Context) (*RunStatus, error) {
 		return status, err
 	}
 
-	doc, appliedIndex, err := s.opts.Source.Snapshot(ctx)
-	if err != nil {
-		return finish(fmt.Errorf("snapshot: %w", err))
+	var archive *Archive
+	var meta Meta
+	var appliedIndex uint64
+	var err error
+	if streamer, ok := s.opts.Source.(StreamingSnapshotSource); ok {
+		archive, meta, appliedIndex, err = s.streamArchive(ctx, streamer)
+	} else {
+		doc, idx, snapErr := s.opts.Source.Snapshot(ctx)
+		if snapErr != nil {
+			return finish(fmt.Errorf("snapshot: %w", snapErr))
+		}
+		if err := doc.Validate(); err != nil {
+			return finish(err)
+		}
+		meta = doc.Meta
+		appliedIndex = idx
+		archive, err = WriteDocument(s.opts.TempDir, doc)
 	}
-	if err := doc.Validate(); err != nil {
-		return finish(err)
-	}
-	keyFingerprint, err := KeyFingerprint(s.opts.KeyFile)
-	if err != nil {
-		return finish(err)
-	}
-	archive, err := WriteDocument(s.opts.TempDir, doc)
 	if err != nil {
 		return finish(err)
 	}
 	defer archive.Remove()
 
-	clusterID := doc.Meta.ClusterID
+	keyFingerprint, err := KeyFingerprint(s.opts.KeyFile)
+	if err != nil {
+		return finish(err)
+	}
+
+	clusterID := meta.ClusterID
 	if clusterID == "" {
-		clusterID = doc.Meta.StoreID
+		clusterID = meta.StoreID
 	}
 	base := strings.Join([]string{
 		strings.Trim(s.opts.Prefix, "/"),
@@ -292,11 +325,11 @@ func (s *Service) run(ctx context.Context) (*RunStatus, error) {
 	manifestKey := base + ".manifest.json"
 	manifest := Manifest{
 		FormatVersion: FormatVersion,
-		SchemaVersion: doc.Schema,
+		SchemaVersion: meta.SchemaVersion,
 		AppVersion:    s.opts.AppVersion,
 		CreatedAt:     started,
-		ClusterID:     doc.Meta.ClusterID,
-		StoreID:       doc.Meta.StoreID,
+		ClusterID:     meta.ClusterID,
+		StoreID:       meta.StoreID,
 		ObjectKey:     objectKey,
 		Size:          archive.Size,
 		SHA256:        archive.SHA256,

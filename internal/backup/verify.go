@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,8 +27,18 @@ func ReadManifest(path string) (Manifest, error) {
 	return manifest, nil
 }
 
+// ErrDocumentTooLarge is returned when a decompressed backup document exceeds
+// the configured restore limit.
+var ErrDocumentTooLarge = errors.New("backup document exceeds the decompressed size limit")
+
 // ReadDocument reads and validates a gzip snapshot document.
 func ReadDocument(path string) (Document, error) {
+	return ReadDocumentLimit(path, 0)
+}
+
+// ReadDocumentLimit reads and validates a gzip snapshot document, rejecting a
+// decompressed body larger than maxBytes. Zero means no explicit limit.
+func ReadDocumentLimit(path string, maxBytes int64) (Document, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return Document{}, fmt.Errorf("open snapshot: %w", err)
@@ -38,9 +49,20 @@ func ReadDocument(path string) (Document, error) {
 		return Document{}, fmt.Errorf("open gzip snapshot: %w", err)
 	}
 	defer gz.Close()
+	var reader io.Reader = gz
+	counter := &countingReader{reader: gz}
+	if maxBytes > 0 {
+		reader = io.LimitReader(counter, maxBytes+1)
+	}
 	var doc Document
-	if err := json.NewDecoder(gz).Decode(&doc); err != nil {
+	if err := json.NewDecoder(reader).Decode(&doc); err != nil {
+		if maxBytes > 0 && counter.n > maxBytes {
+			return Document{}, ErrDocumentTooLarge
+		}
 		return Document{}, fmt.Errorf("decode snapshot: %w", err)
+	}
+	if maxBytes > 0 && counter.n > maxBytes {
+		return Document{}, ErrDocumentTooLarge
 	}
 	if err := doc.Validate(); err != nil {
 		return Document{}, err
@@ -48,9 +70,26 @@ func ReadDocument(path string) (Document, error) {
 	return doc, nil
 }
 
+type countingReader struct {
+	reader io.Reader
+	n      int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.reader.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // Verify checks a manifest against the archive and the keyset, then returns
 // the validated document. It does not write to the target data directory.
 func Verify(manifest Manifest, archivePath, keyFile string) (Document, error) {
+	return VerifyLimit(manifest, archivePath, keyFile, 0)
+}
+
+// VerifyLimit verifies an archive and rejects a decompressed document larger
+// than maxBytes. Zero means no explicit limit.
+func VerifyLimit(manifest Manifest, archivePath, keyFile string, maxBytes int64) (Document, error) {
 	if err := manifest.Validate(); err != nil {
 		return Document{}, err
 	}
@@ -84,7 +123,7 @@ func Verify(manifest Manifest, archivePath, keyFile string) (Document, error) {
 	if fingerprint != manifest.KeySHA256 {
 		return Document{}, fmt.Errorf("keyset fingerprint does not match the backup")
 	}
-	doc, err := ReadDocument(archivePath)
+	doc, err := ReadDocumentLimit(archivePath, maxBytes)
 	if err != nil {
 		return Document{}, err
 	}
