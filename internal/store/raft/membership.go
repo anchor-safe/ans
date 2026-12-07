@@ -141,10 +141,23 @@ func (n *Node) TransferLeader(ctx context.Context, id string, timeout time.Durat
 	if timeout <= 0 {
 		timeout = n.applyTimeout
 	}
-	if err := n.raft.LeadershipTransferToServer(target.ID, target.Address).Error(); err != nil {
-		return fmt.Errorf("raft: transfer leadership: %w", err)
+	done := make(chan error, 1)
+	go func() {
+		done <- n.raft.LeadershipTransferToServer(target.ID, target.Address).Error()
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("raft: transfer leadership: %w", err)
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return fmt.Errorf("raft: transfer leadership: timed out after %s", timeout)
 	}
-	return nil
 }
 
 // WaitForVoter polls a member HTTP API until it reports the target applied

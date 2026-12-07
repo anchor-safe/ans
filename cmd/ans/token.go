@@ -24,12 +24,13 @@ func newTokenCommand(g *globals) *cobra.Command {
 func newTokenCreateCommand(g *globals) *cobra.Command {
 	var name string
 	var admin bool
+	var canRegisterApps bool
 	var projects []string
 	var secrets []string
 	var expiresIn time.Duration
 	var noExpiry bool
 	cmd := &cobra.Command{
-		Use:   "create --name <name> [--project <project>:viewer|editor]... [--secret <project>/<secret>:viewer|editor]... [--admin] [--expires-in <duration> | --no-expiry]",
+		Use:   "create --name <name> [--project <project>:viewer|editor]... [--secret <project>/<secret>:viewer|editor]... [--admin] [--can-register-apps] [--expires-in <duration> | --no-expiry]",
 		Short: "Create an identity and print its token once",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -48,7 +49,7 @@ func newTokenCreateCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			created, err := c.CreateIdentity(cmd.Context(), name, admin, bindings, expiry)
+			created, err := c.CreateIdentityWithCapabilities(cmd.Context(), name, admin, canRegisterApps, bindings, expiry)
 			if err != nil {
 				return err
 			}
@@ -59,6 +60,7 @@ func newTokenCreateCommand(g *globals) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&name, "name", "", "identity name")
 	cmd.Flags().BoolVar(&admin, "admin", false, "grant the global admin role")
+	cmd.Flags().BoolVar(&canRegisterApps, "can-register-apps", false, "allow registering Argo application references")
 	cmd.Flags().StringArrayVar(&projects, "project", nil, "binding as project:viewer or project:editor (repeatable)")
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "binding as project/secret:viewer or project/secret:editor (repeatable)")
 	cmd.Flags().DurationVar(&expiresIn, "expires-in", 0, "token lifetime, e.g. 720h; omitted uses the server default")

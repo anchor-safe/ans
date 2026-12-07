@@ -65,8 +65,3 @@ func requestIDFrom(ctx context.Context) string {
 	id, _ := ctx.Value(contextRequestID).(string)
 	return id
 }
-
-func callerFrom(ctx context.Context) string {
-	caller, _ := ctx.Value(contextCaller).(string)
-	return caller
-}

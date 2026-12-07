@@ -23,15 +23,6 @@ func (s *Server) requireView(w http.ResponseWriter, r *http.Request, op, project
 	return false
 }
 
-func (s *Server) requireEdit(w http.ResponseWriter, r *http.Request, op, project string) bool {
-	if s.authorizer.Edit(principalFrom(r.Context()), project) {
-		return true
-	}
-	s.emit(r.Context(), audit.Event{Op: op, Project: project, Decision: "deny"})
-	writeError(w, http.StatusForbidden, codeForbidden, "write access to this project is denied", nil)
-	return false
-}
-
 func (s *Server) requireViewSecret(w http.ResponseWriter, r *http.Request, op, project, secret string) bool {
 	if s.authorizer.ViewSecret(principalFrom(r.Context()), project, secret) {
 		return true

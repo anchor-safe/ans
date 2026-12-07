@@ -22,7 +22,7 @@ func TestIdentityClient(t *testing.T) {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/identities":
 			_ = json.NewDecoder(r.Body).Decode(&sawCreateBody)
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "id-2", "name": "bob", "admin": false, "bindings": map[string]string{"payments": "editor"}, "token": "ans_secret_value"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "id-2", "name": "bob", "admin": false, "can_register_apps": true, "bindings": map[string]string{"payments": "editor"}, "token": "ans_secret_value"})
 		case r.Method == http.MethodPut && r.URL.Path == "/v1/identities/id-2":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "id-2", "name": "bob2", "admin": true, "bindings": map[string]string{}})
 		case r.Method == http.MethodDelete && r.URL.Path == "/v1/identities/id-2":
@@ -49,14 +49,14 @@ func TestIdentityClient(t *testing.T) {
 		t.Fatalf("ListIdentities: %+v %v", list, err)
 	}
 
-	created, err := c.CreateIdentity(ctx, "bob", false, map[string]string{"payments": "editor"}, nil)
+	created, err := c.CreateIdentityWithCapabilities(ctx, "bob", false, true, map[string]string{"payments": "editor"}, nil)
 	if err != nil {
 		t.Fatalf("CreateIdentity: %v", err)
 	}
-	if created.ID != "id-2" || created.Token != "ans_secret_value" {
+	if created.ID != "id-2" || created.Token != "ans_secret_value" || !created.CanRegisterApps {
 		t.Fatalf("created = %+v", created)
 	}
-	if sawCreateBody["name"] != "bob" {
+	if sawCreateBody["name"] != "bob" || sawCreateBody["can_register_apps"] != true {
 		t.Fatalf("create body = %+v", sawCreateBody)
 	}
 

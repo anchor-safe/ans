@@ -128,6 +128,15 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 	if doc.Schema != backup.Schema {
 		return fmt.Errorf("unsupported snapshot schema %d; want %d", doc.Schema, backup.Schema)
 	}
+	if doc.Projects == nil {
+		doc.Projects = map[string]model.Record{}
+	}
+	if doc.Secrets == nil {
+		doc.Secrets = map[string]model.Record{}
+	}
+	if err := doc.Validate(); err != nil {
+		return fmt.Errorf("validate snapshot: %w", err)
+	}
 	return f.db.Update(func(tx *bolt.Tx) error {
 		meta := tx.Bucket([]byte(metaBucket))
 		projects := tx.Bucket([]byte(projectsBucket))

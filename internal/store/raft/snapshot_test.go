@@ -9,6 +9,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/backup"
+	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -106,6 +107,27 @@ func TestRestoreRejectsUnknownSchema(t *testing.T) {
 	}
 	if err := target.Restore(io.NopCloser(bytes.NewReader(raw))); err == nil {
 		t.Fatal("expected an error for an unknown schema")
+	}
+}
+
+func TestRestoreRejectsInvalidDocumentWithoutChangingState(t *testing.T) {
+	target := newTestFSM(t)
+	applyRaw(t, target, command{Op: opPutProject, Project: "keep", Index: ptr(testRecord(1, "index-keep"))})
+	doc := backup.Document{
+		Schema:   backup.Schema,
+		Meta:     backup.Meta{SchemaVersion: backup.Schema},
+		Projects: map[string]model.Record{},
+		Secrets:  map[string]model.Record{},
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := target.Restore(io.NopCloser(bytes.NewReader(raw))); err == nil {
+		t.Fatal("expected an error for an invalid document")
+	}
+	if _, err := target.GetProjectIndex("keep"); err != nil {
+		t.Fatalf("state changed after rejected restore: %v", err)
 	}
 }
 

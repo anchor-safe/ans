@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/store"
 )
 
@@ -49,6 +50,36 @@ func (s *Server) registerApplicationRefs(w http.ResponseWriter, r *http.Request)
 		if namespace == "" {
 			namespace = "argocd"
 		}
+	}
+	principal := principalFrom(r.Context())
+	if !s.authorizer.RegisterApps(principal) {
+		s.emit(r.Context(), audit.Event{
+			Op:           "applications_register",
+			Application:  strings.TrimSpace(req.Application.Name),
+			AppNamespace: namespace,
+			Decision:     "deny",
+		})
+		writeError(w, http.StatusForbidden, codeForbidden, "application registration is denied", nil)
+		return
+	}
+	forbidden := make([]string, 0)
+	for _, ref := range refs {
+		project, rest, _ := strings.Cut(ref, "/")
+		secret, _, _ := strings.Cut(rest, "#")
+		if !principal.CanViewSecret(project, secret) {
+			forbidden = append(forbidden, ref)
+		}
+	}
+	if len(forbidden) > 0 {
+		s.emit(r.Context(), audit.Event{
+			Op:           "applications_register",
+			Application:  strings.TrimSpace(req.Application.Name),
+			AppNamespace: namespace,
+			Fields:       forbidden,
+			Decision:     "deny",
+		})
+		writeError(w, http.StatusForbidden, codeForbidden, "access to one or more referenced secrets is denied", map[string]any{"forbidden": forbidden})
+		return
 	}
 	app := store.AppRef{
 		AppNamespace:   namespace,

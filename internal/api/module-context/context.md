@@ -18,6 +18,8 @@ refresh change hooks.
 - `router.go` builds chi routes; all `/v1` routes authenticate and require a key.
 - `applications.go` implements `POST /v1/applications/refs`; empty refs clear
   the application/source, and `ReferenceStore` is optional (503 when absent).
+  Registration requires admin or the `can_register_apps` capability plus view
+  access to every referenced project/secret; otherwise it returns 403.
 - Successful field/secret/project writes call `notifyChange`; same-value writes
   do not. Changes are value-free `refresh.Change` values.
 - `resolve` authorizes every ref and returns values plus project revisions.
@@ -30,7 +32,7 @@ refresh change hooks.
 ## Contracts
 
 - Error envelope `{error:{code,message,details}}`; no-store and request id headers.
-- Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs.
+- Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs, 403 without `can_register_apps` or referenced-secret view access.
 - Audit remains value-free; refresh events use `argo_refresh`.
 
 ## Gotchas
@@ -40,3 +42,5 @@ refresh change hooks.
 - `ARGOCD_APP_NAMESPACE` is not the Application namespace; the backend uses
   `argocd.refresh.appNamespace` for registrations that omit one, falling back to
   `argocd` when unset.
+- Viewer/editor bindings do not imply registration; the identity needs the
+  explicit `can_register_apps` capability (or admin/root).

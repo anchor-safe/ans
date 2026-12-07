@@ -14,14 +14,15 @@ import (
 )
 
 type identityView struct {
-	ID            string                `json:"id"`
-	Name          string                `json:"name"`
-	Admin         bool                  `json:"admin"`
-	DefaultViewer bool                  `json:"default_viewer"`
-	Bindings      map[string]authz.Role `json:"bindings"`
-	CreatedAt     time.Time             `json:"created_at"`
-	ExpiresAt     *time.Time            `json:"expires_at"`
-	Expired       bool                  `json:"expired"`
+	ID              string                `json:"id"`
+	Name            string                `json:"name"`
+	Admin           bool                  `json:"admin"`
+	DefaultViewer   bool                  `json:"default_viewer"`
+	CanRegisterApps bool                  `json:"can_register_apps"`
+	Bindings        map[string]authz.Role `json:"bindings"`
+	CreatedAt       time.Time             `json:"created_at"`
+	ExpiresAt       *time.Time            `json:"expires_at"`
+	Expired         bool                  `json:"expired"`
 }
 
 func viewOfIdentity(identity authz.Identity, now time.Time) identityView {
@@ -30,23 +31,25 @@ func viewOfIdentity(identity authz.Identity, now time.Time) identityView {
 		bindings = map[string]authz.Role{}
 	}
 	return identityView{
-		ID:            identity.ID,
-		Name:          identity.Name,
-		Admin:         identity.Admin,
-		DefaultViewer: identity.DefaultViewer,
-		Bindings:      bindings,
-		CreatedAt:     identity.CreatedAt,
-		ExpiresAt:     identity.ExpiresAt,
-		Expired:       identity.Expired(now),
+		ID:              identity.ID,
+		Name:            identity.Name,
+		Admin:           identity.Admin,
+		DefaultViewer:   identity.DefaultViewer,
+		CanRegisterApps: identity.CanRegisterApps,
+		Bindings:        bindings,
+		CreatedAt:       identity.CreatedAt,
+		ExpiresAt:       identity.ExpiresAt,
+		Expired:         identity.Expired(now),
 	}
 }
 
 type identityRequest struct {
-	Name          string                `json:"name"`
-	Admin         bool                  `json:"admin"`
-	DefaultViewer bool                  `json:"default_viewer"`
-	Bindings      map[string]authz.Role `json:"bindings"`
-	ExpiresIn     *int64                `json:"expires_in"`
+	Name            string                `json:"name"`
+	Admin           bool                  `json:"admin"`
+	DefaultViewer   bool                  `json:"default_viewer"`
+	CanRegisterApps bool                  `json:"can_register_apps"`
+	Bindings        map[string]authz.Role `json:"bindings"`
+	ExpiresIn       *int64                `json:"expires_in"`
 }
 
 // expiryFromRequest converts expires_in seconds, using defaultSeconds when the
@@ -127,14 +130,15 @@ func (s *Server) createIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity := authz.Identity{
-		ID:            id,
-		Name:          strings.TrimSpace(req.Name),
-		Admin:         req.Admin,
-		DefaultViewer: req.DefaultViewer && !req.Admin,
-		Bindings:      req.Bindings,
-		TokenHash:     hash,
-		CreatedAt:     s.now().UTC(),
-		ExpiresAt:     expiresAt,
+		ID:              id,
+		Name:            strings.TrimSpace(req.Name),
+		Admin:           req.Admin,
+		DefaultViewer:   req.DefaultViewer && !req.Admin,
+		CanRegisterApps: req.CanRegisterApps,
+		Bindings:        req.Bindings,
+		TokenHash:       hash,
+		CreatedAt:       s.now().UTC(),
+		ExpiresAt:       expiresAt,
 	}
 	audited, ok := s.auditLog.(authz.AuditedStore)
 	if !ok {
@@ -190,6 +194,7 @@ func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
 	existing.Name = strings.TrimSpace(req.Name)
 	existing.Admin = req.Admin
 	existing.DefaultViewer = req.DefaultViewer && !req.Admin
+	existing.CanRegisterApps = req.CanRegisterApps
 	existing.Bindings = req.Bindings
 	if req.ExpiresIn != nil {
 		expiresAt, err := authz.ExpiryFromSeconds(s.now(), *req.ExpiresIn)

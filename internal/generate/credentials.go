@@ -116,7 +116,7 @@ func ResolveCredentials(opts CredentialOptions) (Credentials, error) {
 		creds.CAFile = path
 	}
 	if (opts.CertFile == "") != (opts.KeyFile == "") {
-		return Credentials{}, fmt.Errorf("Helm client certificate and key files must be configured together")
+		return Credentials{}, fmt.Errorf("helm client certificate and key files must be configured together")
 	}
 	if opts.CertFile != "" {
 		certPath, err := requireCredentialFile(opts.Dir, opts.CertFile)

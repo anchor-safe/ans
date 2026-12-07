@@ -47,7 +47,9 @@ func (a AppRef) Key() string {
 }
 
 // AppRefKey builds the stable key for an application source. NUL separators
-// keep keys unambiguous even when repository URLs contain slashes.
+// keep keys unambiguous even when repository URLs contain slashes. Callers must
+// validate the AppRef first; Validate rejects control characters that could
+// otherwise collide with the separators.
 func AppRefKey(namespace, name, repo, path string) string {
 	return strings.Join([]string{namespace, name, repo, path}, "\x00")
 }
@@ -89,13 +91,39 @@ func NormalizeRefs(refs []string) ([]string, error) {
 
 // Validate checks the application/source identity and its references.
 func (a AppRef) Validate() error {
-	if strings.TrimSpace(a.AppNamespace) == "" || strings.TrimSpace(a.AppName) == "" {
+	if !validAppRefText(a.AppNamespace, 253) || !validAppRefText(a.AppName, 253) {
 		return fmt.Errorf("%w: application namespace and name are required", ErrInvalidReference)
+	}
+	if a.Project != "" && !validAppRefText(a.Project, 253) {
+		return fmt.Errorf("%w: invalid application project", ErrInvalidReference)
+	}
+	if a.SourceRepo != "" && !validAppRefText(a.SourceRepo, 2048) {
+		return fmt.Errorf("%w: invalid source repository", ErrInvalidReference)
+	}
+	if a.SourcePath != "" && !validAppRefText(a.SourcePath, 1024) {
+		return fmt.Errorf("%w: invalid source path", ErrInvalidReference)
+	}
+	if a.SourceRevision != "" && !validAppRefText(a.SourceRevision, 256) {
+		return fmt.Errorf("%w: invalid source revision", ErrInvalidReference)
 	}
 	if _, err := NormalizeRefs(a.Refs); err != nil {
 		return err
 	}
 	return nil
+}
+
+// validAppRefText rejects empty or overlong values and control characters.
+// The NUL separator makes control characters unsafe in key components.
+func validAppRefText(value string, max int) bool {
+	if strings.TrimSpace(value) == "" || len(value) > max {
+		return false
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // ReferenceStore records which application sources use which fields. It is

@@ -166,11 +166,11 @@ func run() error {
 	logger.Info("starting anchor safe", "config", cfg.Redacted())
 
 	var keyRing *crypto.KeyRing
-	if loaded, keyErr := crypto.LoadOrCreate(cfg.KeyFile); keyErr != nil {
-		logger.Error("encryption key is unavailable; value endpoints will fail", "error", keyErr)
-	} else {
-		keyRing = loaded
+	loaded, keyErr := crypto.Load(cfg.KeyFile)
+	if keyErr != nil {
+		return fmt.Errorf("load encryption key: %w", keyErr)
 	}
+	keyRing = loaded
 
 	var (
 		backendStore   store.Store

@@ -74,14 +74,15 @@ func ParseScope(scope string) (project, secret string, ok bool) {
 
 // Identity is a replicated caller record. Only a token hash is stored.
 type Identity struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	Admin         bool            `json:"admin"`
-	DefaultViewer bool            `json:"default_viewer,omitempty"`
-	Bindings      map[string]Role `json:"bindings,omitempty"`
-	TokenHash     string          `json:"token_hash,omitempty"`
-	CreatedAt     time.Time       `json:"created_at"`
-	ExpiresAt     *time.Time      `json:"expires_at,omitempty"`
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Admin           bool            `json:"admin"`
+	DefaultViewer   bool            `json:"default_viewer,omitempty"`
+	CanRegisterApps bool            `json:"can_register_apps,omitempty"`
+	Bindings        map[string]Role `json:"bindings,omitempty"`
+	TokenHash       string          `json:"token_hash,omitempty"`
+	CreatedAt       time.Time       `json:"created_at"`
+	ExpiresAt       *time.Time      `json:"expires_at,omitempty"`
 }
 
 const (
@@ -169,6 +170,12 @@ type Principal struct {
 // IsAdmin reports whether the principal may do anything.
 func (p Principal) IsAdmin() bool { return p.Root || p.Admin }
 
+// CanRegisterApps reports whether the principal may mutate the application
+// reference index. It is an explicit capability, not implied by editor access.
+func (p Principal) CanRegisterApps() bool {
+	return p.IsAdmin() || p.Identity.CanRegisterApps
+}
+
 // CanView reports whether the principal may read project.
 func (p Principal) CanView(project string) bool {
 	return p.IsAdmin() || p.Identity.CanView(project)
@@ -214,6 +221,9 @@ func (Authorizer) EditSecret(principal Principal, project, secret string) bool {
 
 // Admin reports whether the principal may manage identities.
 func (Authorizer) Admin(principal Principal) bool { return principal.IsAdmin() }
+
+// RegisterApps reports whether the principal may mutate the refresh index.
+func (Authorizer) RegisterApps(principal Principal) bool { return principal.CanRegisterApps() }
 
 // RootPrincipal returns the principal for the configured root credential.
 func RootPrincipal() Principal {

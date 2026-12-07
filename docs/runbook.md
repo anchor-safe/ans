@@ -15,6 +15,20 @@ Operational procedures for the current build: a backend process backed by bbolt 
 | `key_mismatch` | loaded key cannot decrypt stored data | restore the matching key; never delete the data file |
 | `store_unavailable` | data file cannot be read | check the volume and file permissions |
 
+## Startup key
+
+A normal backend start loads the existing key and exits non-zero if it is
+missing or unreadable; it never generates a replacement. Create the key once
+with:
+
+```bash
+ans-backend --init-key --key-file /path/to/master.key
+```
+
+The Helm chart's pre-install keygen Job does this for Kubernetes; Compose uses
+`devkeys/master.key`. A missing key is a deliberate fail-fast, not a reason to
+delete the data file.
+
 ## Backup
 
 The store is useless without its key, and the key is useless without the store. Back them up **separately**.
@@ -271,7 +285,7 @@ Identity and role management are documented in `docs/auth.md`.
 - `ans token list` shows the expiry and `valid`/`expired` state. An expired token returns `401`; extend it with an identity update or issue a new one.
 - Rotate a leaked token with `ans token rotate <id>`: the old token stops working immediately and the new token is printed once.
 - Revoke with `ans token revoke <id>`; it takes effect immediately on every node.
-- The Argo plugin gets a `viewer` service token for the projects or secrets it renders, never an admin token.
+- The Argo plugin gets a `viewer` service token for the projects or secrets it renders, never an admin token. Grant it `--can-register-apps` (and viewer bindings) so `ans generate` can populate the refresh index; editor/viewer bindings alone are not enough.
 - Rotate the root by changing the Secret value and restarting the StatefulSet; scoped identities are unaffected.
 - Upgrade order: this release changes the schema and grammar; back up, recreate the store, update manifests, then create identities.
 - Lockout check: if every scoped admin is revoked, the root token still works.

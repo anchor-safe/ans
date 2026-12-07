@@ -234,7 +234,7 @@ func testIdentity(t *testing.T, name string, bindings map[string]authz.Role) aut
 
 func assertIdentity(t *testing.T, got, want authz.Identity) {
 	t.Helper()
-	if got.ID != want.ID || got.Name != want.Name || got.Admin != want.Admin || got.DefaultViewer != want.DefaultViewer || got.TokenHash != want.TokenHash {
+	if got.ID != want.ID || got.Name != want.Name || got.Admin != want.Admin || got.DefaultViewer != want.DefaultViewer || got.CanRegisterApps != want.CanRegisterApps || got.TokenHash != want.TokenHash {
 		t.Fatalf("identity mismatch: got %+v want %+v", got, want)
 	}
 	switch {

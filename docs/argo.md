@@ -181,6 +181,17 @@ g, ans-refresh, role:ans-refresh
 ```
 
 Create the token once and store it in a Kubernetes Secret; never put it in Git.
+The ans token used by `ans generate` must also be allowed to register apps:
+grant `can_register_apps` and viewer access to every referenced project/secret.
+`--admin` implies the capability; viewer/editor bindings alone do not.
+
+```bash
+ans --token "$ROOT" token create --name ans-plugin --can-register-apps \
+  --project payments:viewer
+```
+
+The same field is available as `can_register_apps` on the identity API.
+
 After enabling on an existing installation, hard-refresh the ans applications
 once (or let their next render register them) so the index is populated before
 the first secret change. Manual-sync applications become OutOfSync rather than

@@ -13,10 +13,13 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 ## How it works
 
 - `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, optionally builds the Argo refresh coordinator, and passes everything to `api.New`.
-- A key load failure does not stop the process: the server starts with a nil keyring, `readyz` reports `key_missing`, and value endpoints return `503 key_unavailable`.
+- A missing or unreadable key stops startup; `--init-key` is the only path that
+  creates a key. `readyz` still reports `key_missing`/`key_mismatch` when the
+  process is running with a bad key.
 - Shutdown listens for SIGINT/SIGTERM and calls `http.Server.Shutdown` with a 10s timeout.
 - `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
 - `set`, `get` and `delete` take one reference `project/secret#field`; `project create|delete`, `secret create|delete`, `projects`, `secrets` and `fields project/secret` manage structure. `set` reads `--value` or stdin; `get` writes the raw value to stdout without a newline.
+- `token create --can-register-apps` grants the identity the refresh-registration capability; `--admin` implies it.
 - `ans generate` resolves values before Helm and rendered output after it; under Argo it also collects `project/secret#field` refs and registers the application/source with the backend. Registration is best-effort and never fails a render.
 
 ## Key files

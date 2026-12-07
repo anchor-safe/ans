@@ -17,7 +17,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - `store/bbolt`: one file; `meta` store id, `projects` indexes, `secrets` `project/<opaque-id>`, identities/hash index. `ExportDocument`/`ImportDocument` round-trip backups.
 - `store/raft`: replicated FSM on `store.db` plus `raft.db`/snapshots; its snapshot uses the shared backup document; export/import expose the same logical state.
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secrets out of logs. `backup.*` and `key_escrow.*` have separate S3 destinations and env/Secret credentials.
-- `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default.
+- `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default, and the explicit `can_register_apps` capability for refresh registration.
 - `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution; `Collect` lets the plugin register refs before resolving.
 - `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
 - `store/refindex` and the bbolt/Raft adapters persist a field-level `app_refs`/`field_refs` index; `store.ReferenceStore` is additive to `store.Store`.

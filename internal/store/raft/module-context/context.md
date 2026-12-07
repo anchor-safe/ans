@@ -56,3 +56,5 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - `New` closes only the resources it created; injected transports and stores belong to the caller.
 - A restored node with existing state must never bootstrap; `HasExistingState` guards this.
 - Snapshot schema 3 is required; restore rejects schema 1/2 and any unknown schema.
+- `Restore` validates the backup document before applying it; an invalid document
+  leaves the previous FSM state unchanged.
