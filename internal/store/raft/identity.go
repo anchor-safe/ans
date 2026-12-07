@@ -71,6 +71,9 @@ func (f *FSM) applyDeleteIdentity(cmd command) ApplyResult {
 	if cmd.IdentityID == "" {
 		return ApplyResult{Code: codeInvalid, Message: "identity id is required"}
 	}
+	if err := validateAuditEvents(cmd.Audit); err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
+	}
 	err := f.db.Update(func(tx *bolt.Tx) error {
 		identities := tx.Bucket([]byte(identitiesBucket))
 		hashes := tx.Bucket([]byte(identityHashesBucket))
@@ -85,10 +88,19 @@ func (f *FSM) applyDeleteIdentity(cmd command) ApplyResult {
 		if err := identities.Delete([]byte(cmd.IdentityID)); err != nil {
 			return err
 		}
-		return hashes.Delete([]byte(identity.TokenHash))
+		if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
+			return err
+		}
+		if err := appendAuditTx(tx, cmd.Audit, cmd.AuditMax); err != nil {
+			return fmt.Errorf("%w: %v", errAuditUnavailable, err)
+		}
+		return nil
 	})
 	if errors.Is(err, errIdentityNotFound) {
 		return ApplyResult{Code: codeNotFound, Message: "identity does not exist"}
+	}
+	if errors.Is(err, errAuditUnavailable) {
+		return ApplyResult{Code: codeAuditUnavailable, Message: err.Error()}
 	}
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}

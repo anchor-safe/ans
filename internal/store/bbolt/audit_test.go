@@ -7,6 +7,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
+	"github.com/anchor-safe/ans/internal/model"
 )
 
 func bboltAuditEvent(op, caller string, at time.Time) audit.Event {
@@ -65,7 +66,84 @@ func TestAuditStore(t *testing.T) {
 	}
 }
 
-func TestAtomicIdentityAudit(t *testing.T) {
+func TestAtomicIdentityDeleteAudit(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	identity := authz.Identity{ID: "id-2", Name: "bob", TokenHash: authz.HashToken("token-2"), CreatedAt: time.Unix(1, 0).UTC()}
+	if err := store.PutIdentity(ctx, identity); err != nil {
+		t.Fatalf("PutIdentity: %v", err)
+	}
+	if err := store.DeleteIdentityWithAudit(ctx, identity.ID, bboltAuditEvent("identity_delete", "root", time.Now().UTC()), audit.Retention{}); err != nil {
+		t.Fatalf("DeleteIdentityWithAudit: %v", err)
+	}
+	if _, err := store.GetIdentityByHash(ctx, identity.TokenHash); err != authz.ErrNotFound {
+		t.Fatalf("identity survived delete: %v", err)
+	}
+	page, _ := store.ListAudit(ctx, audit.ListOptions{})
+	if len(page.Records) != 1 || page.Records[0].Op != "identity_delete" {
+		t.Fatalf("audit after delete = %+v", page)
+	}
+}
+
+func TestAtomicProjectAudit(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	event := bboltAuditEvent("project_create", "root", time.Now().UTC())
+	record := model.Record{Revision: 1, Ciphertext: []byte("index-one")}
+
+	if err := store.PutProjectWithAudit(ctx, "payments", record, 0, nil, nil, []audit.Event{event}, audit.Retention{}); err != nil {
+		t.Fatalf("PutProjectWithAudit: %v", err)
+	}
+	if !hasProject(t, store, "payments") {
+		t.Fatal("project missing after atomic put")
+	}
+	page, err := store.ListAudit(ctx, audit.ListOptions{})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "project_create" {
+		t.Fatalf("audit after atomic put = %+v, %v", page, err)
+	}
+
+	invalid := audit.Event{Op: "project_create", Decision: "allow"}
+	if err := store.PutProjectWithAudit(ctx, "bad", model.Record{Revision: 1, Ciphertext: []byte("index-bad")}, 0, nil, nil, []audit.Event{invalid}, audit.Retention{}); err == nil {
+		t.Fatal("expected invalid audit error")
+	}
+	if hasProject(t, store, "bad") {
+		t.Fatal("invalid audit left a project behind")
+	}
+
+	if err := store.DeleteProjectWithAudit(ctx, "payments", []audit.Event{bboltAuditEvent("project_delete", "root", time.Now().UTC())}, audit.Retention{}); err != nil {
+		t.Fatalf("DeleteProjectWithAudit: %v", err)
+	}
+	if hasProject(t, store, "payments") {
+		t.Fatal("project survived atomic delete")
+	}
+	page, _ = store.ListAudit(ctx, audit.ListOptions{})
+	if len(page.Records) != 2 || page.Records[0].Op != "project_delete" {
+		t.Fatalf("audit after atomic delete = %+v", page)
+	}
+}
+
+func hasProject(t *testing.T, store *Store, name string) bool {
+	t.Helper()
+	list, err := store.ListProjects(context.Background())
+	if err != nil {
+		t.Fatalf("ListProjects: %v", err)
+	}
+	for _, item := range list {
+		if item.Name == name {
+			return true
+		}
+	}
+	return false
+}
+func TestAtomicIdentityPutAudit(t *testing.T) {
 	store, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("Open: %v", err)

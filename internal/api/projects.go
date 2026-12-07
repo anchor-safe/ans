@@ -60,23 +60,21 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(req.Name)
+	defer unlock()
 
 	index := model.NewIndex(req.Name)
-	rec, err := s.putProject(ctx, req.Name, index, 0, nil, nil)
+	rec, err := s.putProject(ctx, req.Name, index, 0, nil, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:         "project_create",
+			Project:    req.Name,
+			Decision:   "allow",
+			Revision:   committed.Revision,
+			DurationMS: time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
-		return
-	}
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:         "project_create",
-		Project:    req.Name,
-		Decision:   "allow",
-		Revision:   rec.Revision,
-		DurationMS: time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
 		return
 	}
 	writeJSON(w, http.StatusCreated, createProjectResponse{Name: req.Name, Revision: rec.Revision})
@@ -85,8 +83,6 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	principal := principalFrom(r.Context())
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	indexes, err := s.store.ListProjects(r.Context())
 	if err != nil {
@@ -129,8 +125,6 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	index, _, err := s.readIndex(ctx, project)
 	if errors.Is(err, store.ErrNotFound) {
@@ -188,10 +182,24 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
-	if err := s.store.DeleteProject(ctx, project); err != nil {
+	event := s.fillAudit(ctx, audit.Event{Op: "project_delete", Project: project, Decision: "allow", DurationMS: time.Since(start).Milliseconds()})
+	var err error
+	if s.audited != nil {
+		err = s.audited.DeleteProjectWithAudit(ctx, project, []audit.Event{event}, s.auditRet)
+		if err == nil {
+			s.writeAudit(event)
+		}
+	} else {
+		if err = s.store.DeleteProject(ctx, project); err == nil {
+			if auditErr := s.emitCritical(ctx, event); auditErr != nil {
+				err = store.ErrAuditUnavailable
+			}
+		}
+	}
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			s.emit(ctx, audit.Event{Op: "project_delete", Project: project, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 			writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
@@ -201,14 +209,5 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindProjectDelete, Project: project})
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:         "project_delete",
-		Project:    project,
-		Decision:   "allow",
-		DurationMS: time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
-	}
 	w.WriteHeader(http.StatusNoContent)
 }

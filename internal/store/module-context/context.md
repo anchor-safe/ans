@@ -17,6 +17,8 @@ the reusable contract suite and in-memory test backend.
 - `AuditStore` appends/list/prunes the replicated value-free audit log.
 - `ReferenceStore` records application/source→field links and supports field,
   secret and project lookup; empty refs clear a source.
+- `AuditedStore` applies a project put/delete and its audit events in one
+  transaction; `ErrAuditUnavailable` means the mutation rolled back.
 - `bbolt` and `raft` implement all three; `storetest.Memory` implements them for
   API and refresh tests.
 

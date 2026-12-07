@@ -10,6 +10,7 @@ import (
 
 	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/authz"
+	"github.com/anchor-safe/ans/internal/store"
 )
 
 const (
@@ -150,27 +151,48 @@ func putIdentityTx(tx *bolt.Tx, identity authz.Identity) error {
 // DeleteIdentity removes an identity and its hash index entry.
 func (s *Store) DeleteIdentity(_ context.Context, id string) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
-		identities := tx.Bucket([]byte(identitiesBucket))
-		hashes := tx.Bucket([]byte(identityHashesBucket))
-		if identities == nil {
-			return authz.ErrNotFound
-		}
-		raw := identities.Get([]byte(id))
-		if raw == nil {
-			return authz.ErrNotFound
-		}
-		var identity authz.Identity
-		if err := json.Unmarshal(raw, &identity); err != nil {
+		return deleteIdentityTx(tx, id)
+	})
+}
+
+// DeleteIdentityWithAudit removes the identity and appends its audit event in
+// one transaction.
+func (s *Store) DeleteIdentityWithAudit(_ context.Context, id string, event audit.Event, retention audit.Retention) error {
+	if err := validateAuditEvent(event); err != nil {
+		return err
+	}
+	return s.db.Update(func(tx *bolt.Tx) error {
+		if err := deleteIdentityTx(tx, id); err != nil {
 			return err
 		}
-		if err := identities.Delete([]byte(id)); err != nil {
-			return err
-		}
-		if hashes != nil {
-			if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
-				return err
-			}
+		if err := appendAuditTx(tx, []audit.Event{event}, retention); err != nil {
+			return fmt.Errorf("%w: %v", store.ErrAuditUnavailable, err)
 		}
 		return nil
 	})
+}
+
+func deleteIdentityTx(tx *bolt.Tx, id string) error {
+	identities := tx.Bucket([]byte(identitiesBucket))
+	hashes := tx.Bucket([]byte(identityHashesBucket))
+	if identities == nil {
+		return authz.ErrNotFound
+	}
+	raw := identities.Get([]byte(id))
+	if raw == nil {
+		return authz.ErrNotFound
+	}
+	var identity authz.Identity
+	if err := json.Unmarshal(raw, &identity); err != nil {
+		return err
+	}
+	if err := identities.Delete([]byte(id)); err != nil {
+		return err
+	}
+	if hashes != nil {
+		if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

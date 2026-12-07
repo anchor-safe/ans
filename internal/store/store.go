@@ -27,6 +27,9 @@ var (
 	ErrNotInitialized = errors.New("store not initialized")
 	// ErrInvalidReference is returned for a malformed application reference.
 	ErrInvalidReference = errors.New("invalid reference")
+	// ErrAuditUnavailable is returned when a mutation rolled back because its
+	// atomic audit append failed.
+	ErrAuditUnavailable = errors.New("audit unavailable")
 )
 
 // AppRef records the fields of one Argo CD application source.
@@ -142,6 +145,16 @@ type ReferenceStore interface {
 	AppsForProject(ctx context.Context, project string) ([]AppRef, error)
 	// ListAppRefs returns every indexed application source sorted by key.
 	ListAppRefs(ctx context.Context) ([]AppRef, error)
+}
+
+// AuditedStore applies a project mutation and its audit events atomically.
+// It is additive; implementations may expose it alongside Store.
+type AuditedStore interface {
+	// PutProjectWithAudit applies an index CAS plus secret puts/deletes and
+	// appends events in one transaction.
+	PutProjectWithAudit(ctx context.Context, project string, index model.Record, ifIndexRevision uint64, puts []SecretRecord, deletes []string, events []audit.Event, retention audit.Retention) error
+	// DeleteProjectWithAudit removes a project and appends events in one transaction.
+	DeleteProjectWithAudit(ctx context.Context, project string, events []audit.Event, retention audit.Retention) error
 }
 
 // ProjectIndex is one project's encrypted index record.

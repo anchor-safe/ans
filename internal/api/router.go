@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,6 +47,7 @@ type Options struct {
 // Server implements http.Handler for the Anchor Safe API.
 type Server struct {
 	store            store.Store
+	audited          store.AuditedStore
 	references       store.ReferenceStore
 	refresh          refresh.ChangeSink
 	argoAppNamespace string
@@ -62,7 +62,8 @@ type Server struct {
 	logger           *slog.Logger
 	now              func() time.Time
 
-	mu           sync.RWMutex
+	// projectLocks serializes writes per project; readers do not take it.
+	projectLocks *keyedLocks
 	degraded     atomic.Value
 	leader       LeaderResolver
 	clusterInfo  ClusterInfo
@@ -94,8 +95,10 @@ func New(opts Options) (*Server, error) {
 			references = candidate
 		}
 	}
+	audited, _ := opts.Store.(store.AuditedStore)
 	s := &Server{
 		store:            opts.Store,
+		audited:          audited,
 		references:       references,
 		refresh:          opts.Refresh,
 		argoAppNamespace: opts.ArgoAppNamespace,
@@ -113,6 +116,7 @@ func New(opts Options) (*Server, error) {
 		backup:           opts.Backup,
 		keyEscrow:        opts.KeyEscrow,
 		clusterAdmin:     opts.ClusterAdmin,
+		projectLocks:     newKeyedLocks(),
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -133,6 +137,7 @@ func New(opts Options) (*Server, error) {
 	r := chi.NewRouter()
 	r.Use(requestID)
 	r.Use(recoverer(s.logger))
+	r.Use(requestTimeout(30 * time.Second))
 	r.Get("/healthz", s.health)
 	r.Get("/readyz", s.ready)
 	r.Route("/v1", func(r chi.Router) {

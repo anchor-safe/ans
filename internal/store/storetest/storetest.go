@@ -522,6 +522,22 @@ func (m *Memory) PutIdentityWithAudit(_ context.Context, identity authz.Identity
 func (m *Memory) DeleteIdentity(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.deleteIdentityLocked(id)
+}
+
+// DeleteIdentityWithAudit removes the identity and appends its audit event
+// under one lock.
+func (m *Memory) DeleteIdentityWithAudit(_ context.Context, id string, event audit.Event, retention audit.Retention) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.deleteIdentityLocked(id); err != nil {
+		return err
+	}
+	m.appendAuditLocked([]audit.Event{event}, retention, time.Now())
+	return nil
+}
+
+func (m *Memory) deleteIdentityLocked(id string) error {
 	identity, ok := m.identities[id]
 	if !ok {
 		return authz.ErrNotFound

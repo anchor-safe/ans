@@ -63,8 +63,8 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
 	index, indexRevision, err := s.readIndex(ctx, project)
 	if errors.Is(err, store.ErrNotFound) {
@@ -87,23 +87,21 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 	doc := model.NewSecretDocument(project, id, s.now())
 	index.Secrets[req.Name] = secretMeta(doc)
 	index.Revision++
-	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{doc}, nil)
+	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{doc}, nil, func(model.Record) audit.Event {
+		return audit.Event{
+			Op:         "secret_create",
+			Project:    project,
+			Secret:     req.Name,
+			Decision:   "allow",
+			Revision:   doc.Revision,
+			DurationMS: time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Secret: req.Name})
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:         "secret_create",
-		Project:    project,
-		Secret:     req.Name,
-		Decision:   "allow",
-		Revision:   doc.Revision,
-		DurationMS: time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
-	}
 	writeJSON(w, http.StatusCreated, createSecretResponse{
 		Project:         project,
 		Secret:          req.Name,
@@ -124,8 +122,6 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	index, doc, _, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -196,8 +192,8 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
 	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -237,26 +233,24 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	index.Secrets[secretName] = secretMeta(*doc)
 	index.Revision++
-	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil)
+	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:               "write_secret",
+			Project:          project,
+			Secret:           secretName,
+			Fields:           secretFieldNames(doc.Fields),
+			Decision:         "allow",
+			Revision:         doc.Revision,
+			CiphertextSHA256: audit.Digest(committed.Ciphertext),
+			DurationMS:       time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	if changed {
 		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Secret: secretName})
-	}
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:               "write_secret",
-		Project:          project,
-		Secret:           secretName,
-		Fields:           secretFieldNames(doc.Fields),
-		Decision:         "allow",
-		Revision:         doc.Revision,
-		CiphertextSHA256: audit.Digest(rec.Ciphertext),
-		DurationMS:       time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
 	}
 	writeJSON(w, http.StatusOK, secretPutResponse{ProjectRevision: rec.Revision, SecretRevision: doc.Revision})
 }
@@ -273,8 +267,8 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
 	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -293,24 +287,22 @@ func (s *Server) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	meta := index.Secrets[secretName]
 	delete(index.Secrets, secretName)
 	index.Revision++
-	rec, err := s.putProject(ctx, project, index, indexRevision, nil, []string{meta.ID})
+	_, err = s.putProject(ctx, project, index, indexRevision, nil, []string{meta.ID}, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:               "secret_delete",
+			Project:          project,
+			Secret:           secretName,
+			Decision:         "allow",
+			Revision:         committed.Revision,
+			CiphertextSHA256: audit.Digest(committed.Ciphertext),
+			DurationMS:       time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretDelete, Project: project, Secret: secretName})
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:               "secret_delete",
-		Project:          project,
-		Secret:           secretName,
-		Decision:         "allow",
-		Revision:         rec.Revision,
-		CiphertextSHA256: audit.Digest(rec.Ciphertext),
-		DurationMS:       time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
-	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

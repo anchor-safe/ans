@@ -23,7 +23,8 @@ type Store interface {
 	DeleteIdentity(ctx context.Context, id string) error
 }
 
-// AuditedStore persists an identity and its audit event as one atomic unit.
+// AuditedStore persists identity changes and their audit events atomically.
 type AuditedStore interface {
 	PutIdentityWithAudit(ctx context.Context, identity Identity, event audit.Event, retention audit.Retention) error
+	DeleteIdentityWithAudit(ctx context.Context, id string, event audit.Event, retention audit.Retention) error
 }

@@ -46,9 +46,6 @@ func (s *Server) keyEscrowRun(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.emitCritical(r.Context(), audit.Event{Op: "key_escrow_run", Decision: "allow"}); err != nil {
-		s.auditUnavailable(w)
-		return
-	}
+	s.emit(r.Context(), audit.Event{Op: "key_escrow_run", Decision: "allow"})
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
 }

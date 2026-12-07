@@ -22,6 +22,12 @@ refresh change hooks.
   access to every referenced project/secret; otherwise it returns 403.
 - Successful field/secret/project writes call `notifyChange`; same-value writes
   do not. Changes are value-free `refresh.Change` values.
+- Data/identity writes use `store.AuditedStore`/`authz.AuditedStore` when
+  available so the mutation and its audit event commit together; an audit
+  failure rolls back and returns 503. Cluster/backup/escrow audit is best-effort.
+- Writes take a per-project lock; reads are lock-free. The HTTP server and a
+  request-timeout middleware bound request lifetime.
+- `/readyz` requires a known leader when a `LeaderResolver` is configured.
 - `resolve` authorizes every ref and returns values plus project revisions.
 
 ## Key files
