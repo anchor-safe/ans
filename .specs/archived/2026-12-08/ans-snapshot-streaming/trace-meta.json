@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-snapshot-streaming",
+  "base_sha": "a8c7fdd3c06c1d1a1a5337661c972d910c420806",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-07T22:10:35Z",
+  "head_sha": "b3cd56c99a5cba82c2945ef4a1c95e5e03133f7c",
+  "branch": "feature/ans-snapshot-streaming"
+}

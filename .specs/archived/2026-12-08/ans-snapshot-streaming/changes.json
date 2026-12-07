@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "slug": "ans-snapshot-streaming",
+  "base_sha": "a8c7fdd3c06c1d1a1a5337661c972d910c420806",
+  "head_sha": "b3cd56c99a5cba82c2945ef4a1c95e5e03133f7c",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-07T22:10:35Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "b3cd56c99a5cba82c2945ef4a1c95e5e03133f7c",
+      "subject": "feat(snapshot): stream schema-3 exports and bound restore size"
+    }
+  ],
+  "files": [
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 34,
+      "deletions": 8,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-08-003602-ans-snapshot-streaming.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/backup/archive.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service.go",
+      "status": "M",
+      "additions": 47,
+      "deletions": 14,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service_test.go",
+      "status": "M",
+      "additions": 36,
+      "tasks": [
+        "T3.1",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestServiceStreamingSource"
+      ]
+    },
+    {
+      "path": "internal/backup/verify.go",
+      "status": "M",
+      "additions": 41,
+      "deletions": 2,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/backup/verify_test.go",
+      "status": "M",
+      "additions": 34,
+      "tasks": [
+        "T3.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestReadDocumentLimit"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-08-003602-ans-snapshot-streaming.md",
+      "status": "A",
+      "additions": 8,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/restore/restore.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 1,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/module-context/changelog/2026-12-08-003602-ans-snapshot-streaming.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/module-context/context.md",
+      "status": "A",
+      "additions": 35,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/stream.go",
+      "status": "A",
+      "additions": 144,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/stream_test.go",
+      "status": "A",
+      "additions": 79,
+      "tasks": [
+        "T1.1",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestWriteMatchesDocumentSchema"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/stream.go",
+      "status": "A",
+      "additions": 31,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/stream_test.go",
+      "status": "A",
+      "additions": 55
+    },
+    {
+      "path": "internal/store/raft/document.go",
+      "status": "A",
+      "additions": 37,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/document_test.go",
+      "status": "A",
+      "additions": 43,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestStreamDocument"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/changelog/2026-12-08-003602-ans-snapshot-streaming.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 37,
+      "deletions": 6,
+      "tasks": [
+        "T1.1",
+        "T1.2",
+        "T2.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    "internal/store/bbolt/stream_test.go"
+  ],
+  "declared_not_changed": [
+    "internal/backup/archive_test.go",
+    "internal/restore/restore_test.go",
+    "internal/store/bbolt/export.go",
+    "internal/store/bbolt/export_test.go",
+    "internal/store/raft/identity_test.go",
+    "internal/store/raft/snapshot_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/ans-snapshot-streaming/spec.md",
+    ".specs/active/ans-snapshot-streaming/tasks.md"
+  ]
+}
