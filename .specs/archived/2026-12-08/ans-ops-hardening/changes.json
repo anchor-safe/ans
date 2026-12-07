@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "slug": "ans-ops-hardening",
+  "base_sha": "7e8b952dd19629a53a6fa3888abf13cf274cca4c",
+  "head_sha": "a874b94161251394d520a305b7039972bd935cbb",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-07T21:08:56Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "a874b94161251394d520a305b7039972bd935cbb",
+      "subject": "feat(ops): add metrics, bounded shutdown and release hardening"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "status": "M",
+      "additions": 17,
+      "deletions": 4,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 22,
+      "deletions": 3,
+      "tasks": [
+        "T1.2",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 4,
+      "tasks": [
+        "T3.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/NOTES.txt",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T3.1",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T3.2",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/networkpolicy.yaml",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T3.1",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/pdb.yaml",
+      "status": "A",
+      "additions": 13,
+      "tasks": [
+        "T3.1",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 14,
+      "tasks": [
+        "T3.2",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "go.mod",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1
+    },
+    {
+      "path": "go.sum",
+      "status": "M",
+      "additions": 20,
+      "deletions": 2
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/metrics_test.go",
+      "status": "A",
+      "additions": 55,
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "TestMetricsEndpoint"
+      ]
+    },
+    {
+      "path": "internal/api/middleware.go",
+      "status": "M",
+      "additions": 39,
+      "tasks": [
+        "T2.2",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 8,
+      "tasks": [
+        "T2.2",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "internal/backup/service.go",
+      "status": "M",
+      "additions": 28,
+      "deletions": 4,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service_test.go",
+      "status": "M",
+      "additions": 23,
+      "tasks": [
+        "T1.1",
+        "T5.1"
+      ],
+      "anchors": [
+        "TestServiceCloseCancelsRun"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/service.go",
+      "status": "M",
+      "additions": 50,
+      "deletions": 4,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/keyescrow/service_test.go",
+      "status": "M",
+      "additions": 33,
+      "tasks": [
+        "T1.1",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "internal/metrics/metrics.go",
+      "status": "A",
+      "additions": 67,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/metrics/metrics_test.go",
+      "status": "A",
+      "additions": 36,
+      "tasks": [
+        "T2.2",
+        "T5.1"
+      ],
+      "anchors": [
+        "TestMetricsExposition"
+      ]
+    },
+    {
+      "path": "internal/metrics/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/metrics/module-context/context.md",
+      "status": "A",
+      "additions": 34,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 3,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/log_test.go",
+      "status": "A",
+      "additions": 26,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "TestRaftLogWriterRoutesLevels"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/changelog/2026-12-08-000504-ans-ops-hardening.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/node.go",
+      "status": "M",
+      "additions": 27,
+      "deletions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    "go.mod",
+    "go.sum"
+  ],
+  "declared_not_changed": [
+    "docs/argo.md",
+    "internal/api/api_test.go",
+    "internal/api/audit_emit_test.go",
+    "internal/store/raft/membership.go",
+    "internal/store/raft/node_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/ans-ops-hardening/spec.md",
+    ".specs/active/ans-ops-hardening/tasks.md"
+  ]
+}
