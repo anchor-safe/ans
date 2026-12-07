@@ -25,6 +25,7 @@ type Options struct {
 	KeyFile   string
 	KeyEscrow *keyescrow.FetchOptions
 	Raft      bool
+	MaxBytes  int64
 	S3        backup.S3Options
 }
 
@@ -107,7 +108,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		}
 		keyFile = opts.KeyEscrow.KeyOut
 	}
-	doc, err := backup.Verify(manifest, snapshotPath, keyFile)
+	doc, err := backup.VerifyLimit(manifest, snapshotPath, keyFile, restoreLimit(opts.MaxBytes))
 	if err != nil {
 		return Result{}, err
 	}
@@ -120,6 +121,15 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		return Result{}, err
 	}
 	return Result{StoreID: doc.Meta.StoreID, ClusterID: doc.Meta.ClusterID, Size: manifest.Size, Raft: opts.Raft}, nil
+}
+
+const defaultMaxBytes = 1 << 30
+
+func restoreLimit(v int64) int64 {
+	if v <= 0 {
+		return defaultMaxBytes
+	}
+	return v
 }
 
 func parseS3(raw string) (string, string, error) {

@@ -77,6 +77,12 @@ docker compose -f deploy/compose/docker-compose.yml start backend
 Notes:
 
 - Do not copy `data/store.db` while the backend is running and writing. Stop it first; downtime is seconds and the API fails closed meanwhile.
+- Snapshots stream records from one bbolt read transaction into gzip; the full
+  store is not held in memory. S3 upload reads the completed temp file after
+  the transaction closes.
+- Restore decompresses the whole document and enforces `--max-bytes` (default
+  1 GiB) before importing; raise it only when the restore host has memory for
+  the store.
 - Never commit the key. `devkeys/` is git-ignored; keep it that way.
 - Storing the data backup and the key backup in the same bucket makes both encryption and backup pointless.
 

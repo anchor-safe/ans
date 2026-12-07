@@ -74,6 +74,42 @@ func testService(t *testing.T) (*Service, *memObjects, string) {
 	return service, objects, dir
 }
 
+type streamingSource struct {
+	doc    Document
+	called bool
+}
+
+func (s *streamingSource) Snapshot(context.Context) (Document, uint64, error) {
+	s.called = true
+	return Document{}, 0, errors.New("Snapshot must not be called for a streaming source")
+}
+
+func (s *streamingSource) Stream(_ context.Context, w io.Writer) (Meta, uint64, error) {
+	if err := json.NewEncoder(w).Encode(s.doc); err != nil {
+		return Meta{}, 0, err
+	}
+	return s.doc.Meta, 7, nil
+}
+
+func TestServiceStreamingSource(t *testing.T) {
+	service, objects, _ := testService(t)
+	source := &streamingSource{doc: validDocument()}
+	service.opts.Source = source
+	status, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if source.called {
+		t.Fatal("Snapshot was called for a streaming source")
+	}
+	if !status.OK || status.ObjectKey == "" {
+		t.Fatalf("status = %+v", status)
+	}
+	if _, ok := objects.puts[status.ObjectKey]; !ok {
+		t.Fatalf("object not uploaded: %+v", objects.puts)
+	}
+}
+
 func TestServiceCloseCancelsRun(t *testing.T) {
 	service, _, _ := testService(t)
 	service.opts.Source = SnapshotSourceFunc(func(ctx context.Context) (Document, uint64, error) {

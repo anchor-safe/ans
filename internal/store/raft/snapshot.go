@@ -1,7 +1,9 @@
 package raft
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -12,20 +14,34 @@ import (
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
+	"github.com/anchor-safe/ans/internal/store/backupdoc"
 	"github.com/anchor-safe/ans/internal/store/refindex"
 )
 
 type fsmSnapshot struct {
-	doc backup.Document
+	tx   *bolt.Tx
+	meta backup.Meta
 }
 
-// Snapshot implements raft.FSM.
+// Snapshot implements raft.FSM. It captures one consistent read transaction;
+// Persist streams it so the full document never lives in memory.
 func (f *FSM) Snapshot() (hraft.FSMSnapshot, error) {
-	doc, err := f.ExportDocument()
+	meta, err := f.Meta()
 	if err != nil {
 		return nil, err
 	}
-	return &fsmSnapshot{doc: doc}, nil
+	tx, err := f.db.Begin(false)
+	if err != nil {
+		return nil, fmt.Errorf("open snapshot transaction: %w", err)
+	}
+	return &fsmSnapshot{
+		tx: tx,
+		meta: backup.Meta{
+			StoreID:       meta.StoreID,
+			ClusterID:     meta.ClusterID,
+			SchemaVersion: backup.Schema,
+		},
+	}, nil
 }
 
 // ExportDocument returns the consistent logical document used by both Raft
@@ -108,7 +124,17 @@ func (f *FSM) export() (backup.Document, error) {
 
 // Persist implements raft.FSMSnapshot.
 func (s *fsmSnapshot) Persist(sink hraft.SnapshotSink) error {
-	if err := json.NewEncoder(sink).Encode(s.doc); err != nil {
+	if s.tx == nil {
+		return errors.New("snapshot transaction is closed")
+	}
+	defer s.Release()
+	if err := backupdoc.Write(context.Background(), sink, s.tx, s.meta, backupdoc.Buckets{
+		Projects:   projectsBucket,
+		Secrets:    secretsBucket,
+		Identities: identitiesBucket,
+		Audit:      auditBucket,
+		AppRefs:    refindex.AppBucket,
+	}); err != nil {
 		_ = sink.Cancel()
 		return err
 	}
@@ -116,7 +142,12 @@ func (s *fsmSnapshot) Persist(sink hraft.SnapshotSink) error {
 }
 
 // Release implements raft.FSMSnapshot.
-func (s *fsmSnapshot) Release() {}
+func (s *fsmSnapshot) Release() {
+	if s.tx != nil {
+		_ = s.tx.Rollback()
+		s.tx = nil
+	}
+}
 
 // Restore implements raft.FSM.
 func (f *FSM) Restore(rc io.ReadCloser) error {

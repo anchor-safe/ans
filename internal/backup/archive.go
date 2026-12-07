@@ -25,6 +25,21 @@ func WriteDocument(dir string, doc Document) (*Archive, error) {
 	if err := doc.Validate(); err != nil {
 		return nil, err
 	}
+	return writeArchive(dir, func(w io.Writer) error {
+		return json.NewEncoder(w).Encode(doc)
+	})
+}
+
+// WriteStream writes a caller-produced gzip JSON document to dir. The callback
+// must produce one valid JSON document; memory stays bounded by the callback.
+func WriteStream(dir string, write func(io.Writer) error) (*Archive, error) {
+	if write == nil {
+		return nil, fmt.Errorf("archive writer is required")
+	}
+	return writeArchive(dir, write)
+}
+
+func writeArchive(dir string, write func(io.Writer) error) (*Archive, error) {
 	if dir == "" {
 		dir = os.TempDir()
 	}
@@ -47,7 +62,7 @@ func WriteDocument(dir string, doc Document) (*Archive, error) {
 
 	hash := sha256.New()
 	gz := gzip.NewWriter(io.MultiWriter(file, hash))
-	if err := json.NewEncoder(gz).Encode(doc); err != nil {
+	if err := write(gz); err != nil {
 		_ = gz.Close()
 		cleanup()
 		return nil, fmt.Errorf("encode archive: %w", err)
