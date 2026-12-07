@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-security-hardening",
+  "base_sha": "47afe25759aa43ba0ab8bd3aef537a1721d33f94",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-07T20:39:59Z",
+  "head_sha": "5c8056fdb7e075fed1f51a56f5865f19f496b59c",
+  "branch": "feature/ans-security-hardening"
+}
