@@ -1,0 +1,374 @@
+{
+  "version": 1,
+  "slug": "ans-write-consistency",
+  "base_sha": "999c9bf2a898cfa25c5efe6f0ad699ea70542bda",
+  "head_sha": "116f5a8c617094344a4ade5e43c472bf2b92362e",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-07T20:56:29Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "116f5a8c617094344a4ade5e43c472bf2b92362e",
+      "subject": "feat(consistency): make audited writes atomic and bound the request path"
+    }
+  ],
+  "files": [
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-07-235326-ans-write-consistency.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 14,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/audit_emit_test.go",
+      "status": "M",
+      "additions": 10,
+      "deletions": 9,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.3",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestAuditFailClosedAllowAndDeny"
+      ]
+    },
+    {
+      "path": "internal/api/backups.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 4,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/cluster.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 12,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 55,
+      "deletions": 38,
+      "tasks": [
+        "T2.1",
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 42,
+      "deletions": 16,
+      "tasks": [
+        "T1.3",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/keyescrow.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 4,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/locks.go",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/locks_test.go",
+      "status": "A",
+      "additions": 53,
+      "tasks": [
+        "T3.1",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestKeyedLocksSerializeSameProject"
+      ]
+    },
+    {
+      "path": "internal/api/middleware.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-07-235326-ans-write-consistency.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 29,
+      "deletions": 30,
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/readiness_test.go",
+      "status": "A",
+      "additions": 65,
+      "tasks": [
+        "T3.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestReadinessRequiresKnownLeader"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 39,
+      "deletions": 47,
+      "tasks": [
+        "T2.1",
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/timeout_test.go",
+      "status": "A",
+      "additions": 21,
+      "tasks": [
+        "T3.2",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/authz/store.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-07-235326-ans-write-consistency.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/audit_test.go",
+      "status": "M",
+      "additions": 79,
+      "deletions": 1,
+      "tasks": [
+        "T1.1",
+        "T1.3",
+        "T2.3",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestAtomicIdentityDeleteAudit",
+        "TestAtomicProjectAudit"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/bbolt.go",
+      "status": "M",
+      "additions": 90,
+      "deletions": 43,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity.go",
+      "status": "M",
+      "additions": 40,
+      "deletions": 18,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/changelog/2026-12-07-235326-ans-write-consistency.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 27,
+      "deletions": 4,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity.go",
+      "status": "M",
+      "additions": 13,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/changelog/2026-12-07-235326-ans-write-consistency.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store.go",
+      "status": "M",
+      "additions": 50,
+      "deletions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/store_test.go",
+      "status": "M",
+      "additions": 30,
+      "tasks": [
+        "T1.2",
+        "T2.3",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestStoreProjectAudit"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 16
+    }
+  ],
+  "unmapped": [
+    "internal/store/storetest/storetest.go"
+  ],
+  "declared_not_changed": [
+    "docs/argo.md",
+    "internal/api/api_test.go",
+    "internal/api/applications_test.go",
+    "internal/api/identities_test.go",
+    "internal/authz/authztest/storetest.go",
+    "internal/store/bbolt/audit.go",
+    "internal/store/bbolt/refs.go",
+    "internal/store/raft/identity_test.go",
+    "internal/store/raft/refs.go",
+    "internal/store/raft/snapshot_test.go"
+  ],
+  "artifacts": [
+    ".specs/active/ans-write-consistency/spec.md",
+    ".specs/active/ans-write-consistency/tasks.md"
+  ]
+}

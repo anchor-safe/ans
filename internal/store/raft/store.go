@@ -84,7 +84,22 @@ func (r fsmReader) Secrets(ids []string) (map[string]model.Record, error) {
 
 // DeleteProject applies a delete_project command through Raft.
 func (s *Store) DeleteProject(_ context.Context, project string) error {
-	result, err := s.node.ApplyCommand(command{Op: opDeleteProject, Project: project})
+	return s.deleteProject(project, nil, audit.Retention{})
+}
+
+// DeleteProjectWithAudit removes the project and appends audit events in one
+// replicated command.
+func (s *Store) DeleteProjectWithAudit(_ context.Context, project string, events []audit.Event, retention audit.Retention) error {
+	return s.deleteProject(project, events, retention)
+}
+
+func (s *Store) deleteProject(project string, events []audit.Event, retention audit.Retention) error {
+	result, err := s.node.ApplyCommand(command{
+		Op:       opDeleteProject,
+		Project:  project,
+		Audit:    events,
+		AuditMax: retention.MaxEvents,
+	})
 	if err != nil {
 		return mapLeadershipError(err)
 	}
@@ -93,6 +108,8 @@ func (s *Store) DeleteProject(_ context.Context, project string) error {
 		return nil
 	case codeNotFound:
 		return store.ErrNotFound
+	case codeAuditUnavailable:
+		return store.ErrAuditUnavailable
 	default:
 		return fmt.Errorf("fsm rejected command: %s", result.Message)
 	}
@@ -100,6 +117,16 @@ func (s *Store) DeleteProject(_ context.Context, project string) error {
 
 // PutProject applies an index CAS plus secret puts/deletes through Raft.
 func (s *Store) PutProject(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string) error {
+	return s.putProject(project, index, ifRevision, puts, deletes, nil, audit.Retention{})
+}
+
+// PutProjectWithAudit applies the project mutation and audit events as one
+// replicated command.
+func (s *Store) PutProjectWithAudit(_ context.Context, project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string, events []audit.Event, retention audit.Retention) error {
+	return s.putProject(project, index, ifRevision, puts, deletes, events, retention)
+}
+
+func (s *Store) putProject(project string, index model.Record, ifRevision uint64, puts []store.SecretRecord, deletes []string, events []audit.Event, retention audit.Retention) error {
 	putSecrets := make([]secretPut, 0, len(puts))
 	for _, put := range puts {
 		putSecrets = append(putSecrets, secretPut{ID: put.ID, Record: put.Record})
@@ -111,6 +138,8 @@ func (s *Store) PutProject(_ context.Context, project string, index model.Record
 		IfRevision:    ifRevision,
 		PutSecrets:    putSecrets,
 		DeleteSecrets: deletes,
+		Audit:         events,
+		AuditMax:      retention.MaxEvents,
 	})
 	if err != nil {
 		return mapLeadershipError(err)
@@ -120,6 +149,8 @@ func (s *Store) PutProject(_ context.Context, project string, index model.Record
 		return nil
 	case codeConflict:
 		return store.ErrRevisionConflict
+	case codeAuditUnavailable:
+		return store.ErrAuditUnavailable
 	default:
 		return fmt.Errorf("fsm rejected command: %s", result.Message)
 	}
@@ -194,7 +225,22 @@ func (s *Store) PutIdentityWithAudit(_ context.Context, identity authz.Identity,
 
 // DeleteIdentity applies a delete command through Raft.
 func (s *Store) DeleteIdentity(_ context.Context, id string) error {
-	result, err := s.node.ApplyCommand(command{Op: opDeleteIdentity, IdentityID: id})
+	return s.deleteIdentity(id, nil, audit.Retention{})
+}
+
+// DeleteIdentityWithAudit removes the identity and appends its audit event as
+// one replicated command.
+func (s *Store) DeleteIdentityWithAudit(_ context.Context, id string, event audit.Event, retention audit.Retention) error {
+	return s.deleteIdentity(id, []audit.Event{event}, retention)
+}
+
+func (s *Store) deleteIdentity(id string, events []audit.Event, retention audit.Retention) error {
+	result, err := s.node.ApplyCommand(command{
+		Op:         opDeleteIdentity,
+		IdentityID: id,
+		Audit:      events,
+		AuditMax:   retention.MaxEvents,
+	})
 	if err != nil {
 		return mapLeadershipError(err)
 	}
@@ -203,6 +249,8 @@ func (s *Store) DeleteIdentity(_ context.Context, id string) error {
 		return nil
 	case codeNotFound:
 		return authz.ErrNotFound
+	case codeAuditUnavailable:
+		return store.ErrAuditUnavailable
 	default:
 		return fmt.Errorf("fsm rejected identity delete: %s", result.Message)
 	}

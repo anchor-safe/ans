@@ -11,6 +11,7 @@ import (
 	hraft "github.com/hashicorp/raft"
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/anchor-safe/ans/internal/audit"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
 )
@@ -58,6 +59,35 @@ func TestStoreCRUD(t *testing.T) {
 	}
 	if err := st.ReadProject(ctx, "missing", func(store.ProjectReader) error { return nil }); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing project: %v", err)
+	}
+}
+
+func TestStoreProjectAudit(t *testing.T) {
+	ctx := context.Background()
+	cluster := newCluster(t, 1)
+	st := NewStore(cluster.leader(t))
+	event := audit.Event{Time: time.Now().UTC().Format(time.RFC3339Nano), Op: "project_create", Decision: "allow"}
+
+	if err := st.PutProjectWithAudit(ctx, "payments", testRecord(1, "one"), 0, nil, nil, []audit.Event{event}, audit.Retention{}); err != nil {
+		t.Fatalf("PutProjectWithAudit: %v", err)
+	}
+	page, err := st.ListAudit(ctx, audit.ListOptions{})
+	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "project_create" {
+		t.Fatalf("audit after put = %+v, %v", page, err)
+	}
+	invalid := audit.Event{Op: "project_create", Decision: "allow"}
+	if err := st.PutProjectWithAudit(ctx, "bad", testRecord(1, "bad"), 0, nil, nil, []audit.Event{invalid}, audit.Retention{}); err == nil {
+		t.Fatal("expected invalid audit error")
+	}
+	if err := st.ReadProject(ctx, "bad", func(store.ProjectReader) error { return nil }); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("invalid audit left project: %v", err)
+	}
+	deleteEvent := audit.Event{Time: time.Now().UTC().Format(time.RFC3339Nano), Op: "project_delete", Decision: "allow"}
+	if err := st.DeleteProjectWithAudit(ctx, "payments", []audit.Event{deleteEvent}, audit.Retention{}); err != nil {
+		t.Fatalf("DeleteProjectWithAudit: %v", err)
+	}
+	if err := st.ReadProject(ctx, "payments", func(store.ProjectReader) error { return nil }); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("project survived delete: %v", err)
 	}
 }
 

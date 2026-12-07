@@ -38,14 +38,16 @@ const (
 	opPutAppRefs     = "put_app_refs"
 	opDeleteAppRefs  = "delete_app_refs"
 
-	codeConflict = "revision_conflict"
-	codeInvalid  = "invalid"
-	codeNotFound = "not_found"
+	codeConflict         = "revision_conflict"
+	codeInvalid          = "invalid"
+	codeNotFound         = "not_found"
+	codeAuditUnavailable = "audit_unavailable"
 )
 
 var (
 	errConflict         = errors.New("revision conflict")
 	errIdentityMismatch = errors.New("identity mismatch")
+	errAuditUnavailable = errors.New("audit unavailable")
 )
 
 // Meta is the replicated identity of the cluster and store.
@@ -187,6 +189,9 @@ func (f *FSM) applyPutProject(cmd command) ApplyResult {
 	if cmd.Project == "" || cmd.Index == nil {
 		return ApplyResult{Code: codeInvalid, Message: "project and index are required"}
 	}
+	if err := validateAuditEvents(cmd.Audit); err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
+	}
 	raw, err := json.Marshal(cmd.Index)
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
@@ -225,10 +230,19 @@ func (f *FSM) applyPutProject(cmd command) ApplyResult {
 				return err
 			}
 		}
-		return bucket.Put([]byte(cmd.Project), raw)
+		if err := bucket.Put([]byte(cmd.Project), raw); err != nil {
+			return err
+		}
+		if err := appendAuditTx(tx, cmd.Audit, cmd.AuditMax); err != nil {
+			return fmt.Errorf("%w: %v", errAuditUnavailable, err)
+		}
+		return nil
 	})
 	if errors.Is(err, errConflict) {
 		return ApplyResult{Code: codeConflict}
+	}
+	if errors.Is(err, errAuditUnavailable) {
+		return ApplyResult{Code: codeAuditUnavailable, Message: err.Error()}
 	}
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
@@ -239,6 +253,9 @@ func (f *FSM) applyPutProject(cmd command) ApplyResult {
 func (f *FSM) applyDeleteProject(cmd command) ApplyResult {
 	if cmd.Project == "" {
 		return ApplyResult{Code: codeInvalid, Message: "project is required"}
+	}
+	if err := validateAuditEvents(cmd.Audit); err != nil {
+		return ApplyResult{Code: codeInvalid, Message: err.Error()}
 	}
 	err := f.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(projectsBucket))
@@ -256,10 +273,16 @@ func (f *FSM) applyDeleteProject(cmd command) ApplyResult {
 				return err
 			}
 		}
+		if err := appendAuditTx(tx, cmd.Audit, cmd.AuditMax); err != nil {
+			return fmt.Errorf("%w: %v", errAuditUnavailable, err)
+		}
 		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return ApplyResult{Code: codeNotFound}
+	}
+	if errors.Is(err, errAuditUnavailable) {
+		return ApplyResult{Code: codeAuditUnavailable, Message: err.Error()}
 	}
 	if err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}

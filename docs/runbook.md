@@ -29,6 +29,20 @@ The Helm chart's pre-install keygen Job does this for Kubernetes; Compose uses
 `devkeys/master.key`. A missing key is a deliberate fail-fast, not a reason to
 delete the data file.
 
+## Request and write behavior
+
+- The API server enforces a 5s header timeout, 30s read timeout, 60s write
+  timeout, 120s idle timeout and 64 KiB header limit; handlers also run with a
+  30s context deadline.
+- Project/secret writes serialize per project. Reads do not take the write lock.
+- Project, secret and identity data mutations are committed atomically with
+  their audit event. An audit failure rolls the mutation back and returns
+  `503 not_ready`.
+- Cluster membership, backup and key-escrow actions audit best-effort: success
+  means the effect happened even if the audit sink is unavailable.
+- `/readyz` requires a known Raft leader; a follower is ready only while it
+  knows the leader URL.
+
 ## Backup
 
 The store is useless without its key, and the key is useless without the store. Back them up **separately**.

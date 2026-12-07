@@ -81,6 +81,13 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			s.logger.Error("readiness check failed", "error", err)
 			reason = "store_unavailable"
+		default:
+			if s.leader != nil {
+				info, leaderErr := s.leader.Leader(ctx)
+				if leaderErr != nil || (!info.IsLeader && info.URL == "") {
+					reason = "raft_unavailable"
+				}
+			}
 		}
 	}
 	if reason != "" {
@@ -179,8 +186,11 @@ func validateSecretMeta(index model.Index, name string, doc model.SecretDocument
 	return nil
 }
 
-// putProject encrypts the index and changed secrets and submits one transaction.
-func (s *Server) putProject(ctx context.Context, project string, index model.Index, ifIndexRevision uint64, secrets []model.SecretDocument, deletes []string) (model.Record, error) {
+// putProject encrypts the index and changed secrets and submits them with the
+// audit event. The event builder receives the committed index record so it can
+// include the ciphertext digest; when the store supports AuditedStore the data
+// and audit are one transaction.
+func (s *Server) putProject(ctx context.Context, project string, index model.Index, ifIndexRevision uint64, secrets []model.SecretDocument, deletes []string, event func(model.Record) audit.Event) (model.Record, error) {
 	storeID, err := s.store.StoreID(ctx)
 	if err != nil {
 		return model.Record{}, err
@@ -197,8 +207,21 @@ func (s *Server) putProject(ctx context.Context, project string, index model.Ind
 		}
 		puts = append(puts, store.SecretRecord{ID: doc.ID, Record: rec})
 	}
+	if s.audited != nil && event != nil {
+		ev := s.fillAudit(ctx, event(indexRec))
+		if err := s.audited.PutProjectWithAudit(ctx, project, indexRec, ifIndexRevision, puts, deletes, []audit.Event{ev}, s.auditRet); err != nil {
+			return model.Record{}, err
+		}
+		s.writeAudit(ev)
+		return indexRec, nil
+	}
 	if err := s.store.PutProject(ctx, project, indexRec, ifIndexRevision, puts, deletes); err != nil {
 		return model.Record{}, err
+	}
+	if event != nil {
+		if err := s.emitCritical(ctx, event(indexRec)); err != nil {
+			return model.Record{}, store.ErrAuditUnavailable
+		}
 	}
 	return indexRec, nil
 }
@@ -225,8 +248,8 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
 	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -260,26 +283,24 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	doc.Fields[field] = model.FieldEntry{Value: req.Value, UpdatedAt: now}
 	index.Secrets[secretName] = secretMeta(*doc)
 	index.Revision++
-	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil)
+	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:               "put",
+			Project:          project,
+			Secret:           secretName,
+			Field:            field,
+			Decision:         "allow",
+			Revision:         doc.Revision,
+			CiphertextSHA256: audit.Digest(committed.Ciphertext),
+			DurationMS:       time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	if changed {
 		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldSet, Project: project, Secret: secretName, Field: field})
-	}
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:               "put",
-		Project:          project,
-		Secret:           secretName,
-		Field:            field,
-		Decision:         "allow",
-		Revision:         doc.Revision,
-		CiphertextSHA256: audit.Digest(rec.Ciphertext),
-		DurationMS:       time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
 	}
 	writeJSON(w, http.StatusOK, fieldPutResponse{
 		Project:         project,
@@ -303,8 +324,6 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	index, doc, _, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -361,8 +380,8 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
 
 	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
 	if errors.Is(err, store.ErrNotFound) {
@@ -388,25 +407,23 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	doc.UpdatedAt = s.now().UTC()
 	index.Secrets[secretName] = secretMeta(*doc)
 	index.Revision++
-	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil)
+	_, err = s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:               "delete",
+			Project:          project,
+			Secret:           secretName,
+			Field:            field,
+			Decision:         "allow",
+			Revision:         doc.Revision,
+			CiphertextSHA256: audit.Digest(committed.Ciphertext),
+			DurationMS:       time.Since(start).Milliseconds(),
+		}
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldDelete, Project: project, Secret: secretName, Field: field})
-	if err := s.emitCritical(ctx, audit.Event{
-		Op:               "delete",
-		Project:          project,
-		Secret:           secretName,
-		Field:            field,
-		Decision:         "allow",
-		Revision:         doc.Revision,
-		CiphertextSHA256: audit.Digest(rec.Ciphertext),
-		DurationMS:       time.Since(start).Milliseconds(),
-	}); err != nil {
-		s.auditUnavailable(w)
-		return
-	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -456,8 +473,6 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 
 	groups := make(map[string][]resolveRef)
 	projects := make([]string, 0)
@@ -647,6 +662,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusServiceUnavailable, codeNotReady, "the cluster cannot serve this request; retry", nil)
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, codeNotFound, "not found", nil)
+	case errors.Is(err, store.ErrAuditUnavailable):
+		s.auditUnavailable(w)
 	case errors.Is(err, model.ErrDocumentTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, codePayloadTooLarge, "project or secret document exceeds the size limit", nil)
 	default:

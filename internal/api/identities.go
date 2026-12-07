@@ -204,13 +204,26 @@ func (s *Server) updateIdentity(w http.ResponseWriter, r *http.Request) {
 		}
 		existing.ExpiresAt = expiresAt
 	}
-	if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_update", Decision: "allow"}); err != nil {
-		s.auditUnavailable(w)
-		return
+	event := s.fillAudit(r.Context(), audit.Event{Op: "identity_update", Decision: "allow"})
+	if audited, ok := s.auditLog.(authz.AuditedStore); ok {
+		if err := audited.PutIdentityWithAudit(r.Context(), existing, event, s.auditRet); err != nil {
+			if errors.Is(err, authz.ErrConflict) {
+				writeError(w, http.StatusConflict, codeConflict, "token hash already exists", nil)
+				return
+			}
+			s.fail(w, err)
+			return
+		}
+		s.writeAudit(event)
+	} else {
+		if err := s.identities.PutIdentity(r.Context(), existing); err != nil {
+			s.fail(w, err)
+			return
+		}
+		if err := s.emitCritical(r.Context(), event); err != nil {
+			s.auditUnavailable(w)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, viewOfIdentity(existing, s.now()))
 }
@@ -298,17 +311,30 @@ func (s *Server) deleteIdentity(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, codeInvalidArgument, "the root credential cannot be deleted", nil)
 		return
 	}
-	if err := s.identities.DeleteIdentity(r.Context(), id); err != nil {
-		if errors.Is(err, authz.ErrNotFound) {
-			writeError(w, http.StatusNotFound, codeNotFound, "identity not found", nil)
+	event := s.fillAudit(r.Context(), audit.Event{Op: "identity_delete", Decision: "allow"})
+	if audited, ok := s.auditLog.(authz.AuditedStore); ok {
+		if err := audited.DeleteIdentityWithAudit(r.Context(), id, event, s.auditRet); err != nil {
+			if errors.Is(err, authz.ErrNotFound) {
+				writeError(w, http.StatusNotFound, codeNotFound, "identity not found", nil)
+				return
+			}
+			s.fail(w, err)
 			return
 		}
-		s.fail(w, err)
-		return
-	}
-	if err := s.emitCritical(r.Context(), audit.Event{Op: "identity_delete", Decision: "allow"}); err != nil {
-		s.auditUnavailable(w)
-		return
+		s.writeAudit(event)
+	} else {
+		if err := s.identities.DeleteIdentity(r.Context(), id); err != nil {
+			if errors.Is(err, authz.ErrNotFound) {
+				writeError(w, http.StatusNotFound, codeNotFound, "identity not found", nil)
+				return
+			}
+			s.fail(w, err)
+			return
+		}
+		if err := s.emitCritical(r.Context(), event); err != nil {
+			s.auditUnavailable(w)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

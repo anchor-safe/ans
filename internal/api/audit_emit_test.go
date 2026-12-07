@@ -125,18 +125,19 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		path string
-		body string
+		name   string
+		path   string
+		body   string
+		status int
 	}{
-		{"secret", "/v1/projects/payments/secrets", `{"name":"other"}`},
-		{"identity", "/v1/identities", `{"name":"blocked"}`},
-		{"backup", "/v1/backups/run", ""},
-		{"escrow", "/v1/key-escrow/run", ""},
-		{"cluster", "/v1/cluster/voters", `{"id":"n1","address":"n1:8300"}`},
+		{"secret", "/v1/projects/payments/secrets", `{"name":"other"}`, http.StatusServiceUnavailable},
+		{"identity", "/v1/identities", `{"name":"blocked"}`, http.StatusServiceUnavailable},
+		{"backup", "/v1/backups/run", "", http.StatusAccepted},
+		{"escrow", "/v1/key-escrow/run", "", http.StatusAccepted},
+		{"cluster", "/v1/cluster/voters", `{"id":"n1","address":"n1:8300"}`, http.StatusAccepted},
 	} {
 		resp, body := doAuthRequest(t, hs.URL, http.MethodPost, tc.path, tc.body, testToken)
-		if resp.StatusCode != http.StatusServiceUnavailable {
+		if resp.StatusCode != tc.status {
 			t.Fatalf("%s with failed audit: %d %s", tc.name, resp.StatusCode, body)
 		}
 	}
