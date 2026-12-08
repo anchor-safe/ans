@@ -81,16 +81,14 @@ The chart defaults point at `ghcr.io/anchor-safe`. Install a release into the
 Argo CD namespace when the plugin is enabled:
 
 ```bash
-helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
   --version 0.3.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
 
-GHCR packages are private by default; make `ans-backend`, `ans-plugin` and
-`charts/anchor-safe` public, or configure image pull secrets for the backend and
-repo-server pods. CI and release details, including version checks and local
+The images and the chart are public on GHCR, so no registry login is required.
+CI and release details, including version checks, package visibility and local
 equivalents, are in [docs/release.md](docs/release.md).
 
 ## Configuration
@@ -111,7 +109,12 @@ CLI: `--backend` (`ANS_BACKEND`, default `http://127.0.0.1:8080`), `--token` (`A
 
 ## Access control
 
-The root token from configuration is the break-glass admin. Issue one scoped token per person or service:
+The root token from configuration is the break-glass admin; the chart stores it
+in `ans-anchor-safe-token`. There is no username/password login: paste a token
+into the UI or pass it to the CLI. Read it with
+`kubectl -n argocd get secret ans-anchor-safe-token -o jsonpath='{.data.token}' | base64 -d`
+and create a personal admin or a scoped token. Issue one scoped token per person
+or service:
 
 ```bash
 ans --token "$ROOT" token create --name alice --project payments:editor
@@ -124,7 +127,7 @@ ans --token "$ROOT" token revoke <id>
 
 ## Web UI
 
-The backend also serves a browser interface at `/`. Sign in by pasting a scoped token; the UI lists only the projects and secrets that token can access, reveals a whole secret on demand, and lets editors switch between field rows and a JSON object before saving atomically. Admins get an Access screen for project and secret bindings, with each new token shown once.
+The backend also serves a browser interface under the configured base path (`/` by default, `/ans/` with `basePath: /ans`). Sign in by pasting a token; there is no username or password. The UI lists only the projects and secrets that token can access, reveals a whole secret on demand, and lets editors switch between field rows and a JSON object before saving atomically. Project and secret lists are searchable and paginated, and in-app changes refresh them without a reload. Admins get an Access screen for project and secret bindings, with each new token shown once. See [docs/ui.md#signing-in](docs/ui.md#signing-in) for the port-forward and token steps.
 
 ```bash
 make build-embedded  # build ui/dist and embed it (-tags ui)

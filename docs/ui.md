@@ -2,6 +2,31 @@
 
 The backend serves a single-page React application from the same origin as the API. It is intended for people who hold a scoped token and prefer a browser over `curl`; the API, CLI and Argo CD plugin share the same backend.
 
+## Signing in
+
+The UI has no username or password field. It asks for a bearer token, validates
+it with `GET /v1/me`, and keeps it in `sessionStorage`.
+
+The Helm chart stores the bootstrap admin token in `ans-anchor-safe-token`:
+
+```bash
+kubectl -n argocd get secret ans-anchor-safe-token \
+  -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+Open the UI under the configured base path (`/ans/` with `basePath: /ans`) and
+paste the token. With the default ClusterIP Service:
+
+```bash
+kubectl -n argocd port-forward svc/ans-anchor-safe 18080:80
+# open http://127.0.0.1:18080/ans/
+```
+
+Use the root token only for the first login and break-glass. Create a personal
+admin identity or a scoped token in **Access**, or with `ans token create`; see
+[Authentication and Authorization](auth.md#bootstrap-access). A `401` from any
+request clears the stored token and returns to the login screen.
+
 ## Build and run
 
 | Command | What it does |
@@ -21,6 +46,8 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 
 - The app shell keeps the identity, permitted projects and Projects/Access navigation in a sidebar; the top bar shows breadcrumbs and the current scope. On narrow screens the sidebar becomes a compact header.
 - `/projects` lists only the projects the token can access, with revision and secret count. Admins create projects from a dialog.
+- Both project and secret lists have a case-insensitive name filter and client-side pagination; a new query resets to page 1, and a shrinking result clamps to the last page.
+- Creating, saving or deleting a project or secret invalidates the mounted lists, so the sidebar counts and the detail metadata refresh without a browser reload.
 - `/projects/{project}` is the project workspace: the visible secret list sits beside the selected secret, with a local name filter and no cross-project search.
 - `/projects/{project}/secrets/{secret}` renders the same workspace with that secret selected, so every selection is deep-linkable and reload-safe.
 - A secret row shows its effective role, field count, revision and relative update time. The list only carries names and metadata, never values.

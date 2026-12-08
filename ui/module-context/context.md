@@ -16,18 +16,22 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
 - `src/base.ts` reads the runtime `<base>`; `src/api.ts` prefixes requests with it, so `/ans` produces `/ans/v1/...`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
-- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `Secret.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
+- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `src/components/SecretDetail.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
+- Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
+- `src/refresh.ts` is a small subscription bus. `useApi` subscribes to it, and mutations (project, secret, identity) call `invalidate()` so every mounted list, counter and detail panel refetches without a browser reload.
 - `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
-- Tests: Vitest for session, API and role helpers; Go handler tests for embed, fallback, headers and route isolation; the manual checklist lives in `docs/ui.md`.
+- Tests: Vitest for session, API, role, refresh and pagination helpers; Go handler tests for embed, fallback, headers and route isolation; the manual checklist lives in `docs/ui.md`.
 
 ## Key files
 
 - `ui/handler.go` — SPA handler, SPA fallback, CSP/security/cache headers.
 - `ui/src/api.ts` — typed API client, `ApiError`, status→action mapping, identity DTOs.
 - `ui/src/App.tsx` — routes, login gate, unauthorized bridge.
-- `ui/src/pages/Project.tsx` — secret list and creation, role gating.
-- `ui/src/pages/Secret.tsx` — masked fields, one whole-secret reveal, delete.
+- `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
+- `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
 - `ui/src/components/SecretForm.tsx` — atomic save, Fields/JSON, removal warning; `ui/src/json.ts` holds the pure helpers.
+- `ui/src/refresh.ts` — invalidation bus consumed by `useApi`; call `invalidate()` after a successful mutation.
+- `ui/src/pagination.ts` — pure page clamp/slice helper; `ui/src/components/Pager.tsx` renders the range and controls.
 - `ui/src/pages/Access.tsx` — identity list, creation with bindings, the default-viewer flag and warning, one-time token, revoke.
 - `ui/vite.config.ts` — build to `dist`, `/v1` dev proxy, Vitest jsdom setup.
 
@@ -52,6 +56,8 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - The SPA handler intentionally returns 404 for `/v1*`, `/healthz` and `/readyz`; do not add a catch-all before the API routes.
 - CSP forbids inline scripts and styles and any external origin. No service worker, no CDN, no external fonts. `base-uri 'self'` allows the injected `<base>`.
 - UI assets are relative; do not switch Vite back to absolute `/assets`, or subpath mounts will break at nested routes.
+- Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
+- After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
 - `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
 - Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.

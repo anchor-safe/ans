@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { describeError, type ErrorDescription } from '../api'
+import { subscribeRefresh } from '../refresh'
 
 export interface AsyncState<T> {
   data: T | null
@@ -14,7 +15,12 @@ export function useApi<T>(load: (() => Promise<T>) | null, deps: unknown[] = [])
   const [loading, setLoading] = useState(false)
   const [nonce, setNonce] = useState(0)
 
-  const reload = useCallback(() => setNonce((value) => value + 1), [])
+  const reload = useCallback(() => {
+    setLoading(true)
+    setNonce((value) => value + 1)
+  }, [])
+
+  useEffect(() => subscribeRefresh(reload), [reload])
 
   useEffect(() => {
     if (load === null) {
