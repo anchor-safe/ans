@@ -17,8 +17,8 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.1.0 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.1.0  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.2.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.2.0  .
 ```
 
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
@@ -26,7 +26,7 @@ docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.1.
 ```bash
 helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.1.0 \
+  --version 0.2.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -191,6 +191,34 @@ ans --token "$ROOT" token create --name ans-plugin --can-register-apps \
 ```
 
 The same field is available as `can_register_apps` on the identity API.
+
+### Scoped plugin token bootstrap
+
+By default the repo-server sidecar reads the backend root token. The chart can
+instead bootstrap a scoped identity and Secret:
+
+```yaml
+argocd:
+  pluginToken:
+    bootstrap: true
+    secretName: ""              # default <fullname>-plugin-token
+    identityName: ans-plugin
+    defaultViewer: true
+    canRegisterApps: true
+    bindings: {}                # project/secret -> viewer|editor when defaultViewer is false
+    rotateOnUpgrade: false
+```
+
+The post-install/post-upgrade Job waits for `/readyz`, validates an existing
+token via `/v1/me`, then creates or rotates the identity and writes
+`<fullname>-plugin-token`. The repo-server patch reads that Secret. Apply the
+repo-server patch **after** the release completes; if the patch is applied first,
+the sidecar waits on a missing Secret. The token never appears in values or
+rendered manifests. `defaultViewer: true` grants read access to every project;
+use explicit `bindings` with `defaultViewer: false` to narrow it.
+
+The Argo CD API token used by refresh remains separate (`argocd.refresh.existingSecret`);
+the chart does not create or manage Argo CD accounts.
 
 After enabling on an existing installation, hard-refresh the ans applications
 once (or let their next render register them) so the index is populated before

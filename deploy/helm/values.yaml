@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/anchor-safe/ans-backend
-  tag: "0.1.0"
+  tag: "0.2.0"
   pullPolicy: IfNotPresent
 
 # The backend listens on this address inside the container.
@@ -109,7 +109,7 @@ argocd:
   repoServerName: argocd-repo-server
   pluginImage:
     repository: ghcr.io/anchor-safe/ans-plugin
-    tag: "0.1.0"
+    tag: "0.2.0"
     pullPolicy: IfNotPresent
 
   # Automatic hard refresh of affected applications after a secret change.
@@ -128,6 +128,19 @@ argocd:
     concurrency: 4
     timeout: 30s
     retries: 5
+
+  # Optional bootstrap of a scoped ans identity for the repo-server sidecar.
+  # When enabled, the sidecar reads <fullname>-plugin-token instead of the root
+  # token. The Job needs the backend to be ready and writes the Secret itself.
+  pluginToken:
+    bootstrap: false
+    secretName: ""
+    identityName: "ans-plugin"
+    defaultViewer: true
+    canRegisterApps: true
+    bindings: {}
+    rotateOnUpgrade: false
+    bootstrapImage: alpine/k8s:1.31.0
 
   # Writable Helm state for remote chart downloads. Mounted as an emptyDir.
   helmHome: /tmp/ans-helm

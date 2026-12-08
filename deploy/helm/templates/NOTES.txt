@@ -5,6 +5,11 @@ Backend (in-cluster): http://{{ include "anchor-safe.fullname" . }}.{{ .Release.
 The API speaks plain HTTP. Terminate TLS in front of the Service and keep it on
 a private network. Enable `pdb.enabled` and `networkPolicy.enabled` for
 production-shaped clusters.
+{{- if .Values.argocd.pluginToken.bootstrap }}
+
+The scoped plugin token is bootstrapped by a post-install Job. Wait for it and
+create `<fullname>-plugin-token` before applying the repo-server patch.
+{{- end }}
 
 Token:
   kubectl -n {{ .Release.Namespace }} get secret {{ include "anchor-safe.fullname" . }}-token -o jsonpath='{.data.token}' | base64 -d; echo

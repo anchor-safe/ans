@@ -9,8 +9,8 @@ cd "$(dirname "$0")/../.."
 CLUSTER=${CLUSTER:-ans-raft-e2e}
 NS=${NS:-ans-e2e}
 RELEASE=${RELEASE:-ans}
-BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.1.0}
-PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.1.0}
+BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.2.0}
+PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.2.0}
 TOKEN=${TOKEN:-raft-e2e-token-0123456789}
 MARKER=${MARKER:-raft-e2e-marker-$(date +%s)}
 
