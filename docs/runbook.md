@@ -57,6 +57,48 @@ delete the data file.
 - The backend pod does not mount a service-account token. TLS is terminated
   outside the chart; do not expose the plain-HTTP Service directly.
 
+## Exposure
+
+The chart creates a ClusterIP Service by default. Optional Ingress and Gateway
+API HTTPRoute values expose it without changing the Service:
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: ans.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: ans-tls
+      hosts: [ans.example.com]
+```
+
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+  hostnames: [ans.example.com]
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: ""
+          port: 0
+```
+
+`name: ""` and `port: 0` default to this chart's Service and `service.port`.
+The chart does not create a Gateway, certificate or DNS record; the Gateway API
+CRDs and an Ingress/Gateway controller must already exist. The API is plain HTTP
+behind the terminator.
+
 ## Backup
 
 The store is useless without its key, and the key is useless without the store. Back them up **separately**.

@@ -81,6 +81,37 @@ service:
   type: ClusterIP
   port: 80
 
+# Optional Ingress exposure. Disabled by default; the API is plain HTTP, so
+# terminate TLS at the controller or use ingress.tls with a certificate Secret.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: ""
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Optional Gateway API HTTPRoute exposure. The chart does not create a Gateway;
+# point parentRefs at an existing one. Empty backend name/port defaults to this
+# chart's Service and service.port.
+httpRoute:
+  enabled: false
+  apiVersion: gateway.networking.k8s.io/v1
+  annotations: {}
+  parentRefs: []
+  hostnames: []
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: ""
+          port: 0
+
 # Optional disruption budget for the Raft StatefulSet. Keep minAvailable at 2
 # for a three-node cluster so quorum survives voluntary disruptions.
 pdb:

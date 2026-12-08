@@ -1,0 +1,42 @@
+{{- if .Values.httpRoute.enabled }}
+{{- $parentRefs := required "httpRoute.parentRefs is required when httpRoute.enabled is true" .Values.httpRoute.parentRefs }}
+{{- $rules := required "httpRoute.rules is required when httpRoute.enabled is true" .Values.httpRoute.rules }}
+apiVersion: {{ .Values.httpRoute.apiVersion | default "gateway.networking.k8s.io/v1" }}
+kind: HTTPRoute
+metadata:
+  name: {{ include "anchor-safe.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+  {{- with .Values.httpRoute.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml $parentRefs | nindent 4 }}
+  {{- with .Values.httpRoute.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $rule := $rules }}
+    - {{- with $rule.matches }}
+      matches:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      backendRefs:
+        {{- if $rule.backendRefs }}
+        {{- range $ref := $rule.backendRefs }}
+        - name: {{ $ref.name | default (include "anchor-safe.fullname" $) | quote }}
+          port: {{ $ref.port | default $.Values.service.port }}
+          {{- with $ref.weight }}
+          weight: {{ . }}
+          {{- end }}
+        {{- end }}
+        {{- else }}
+        - name: {{ include "anchor-safe.fullname" $ | quote }}
+          port: {{ $.Values.service.port }}
+        {{- end }}
+    {{- end }}
+{{- end }}
