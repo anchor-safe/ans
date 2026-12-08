@@ -235,7 +235,7 @@ export default function Projects() {
             <Button onClick={closeCreate} disabled={busy}>
               Cancel
             </Button>
-            <Button variant="accent" type="submit" form="create-project" disabled={busy}>
+            <Button variant="primary" type="submit" form="create-project" disabled={busy}>
               {busy ? 'Creating…' : 'Create project'}
             </Button>
           </>

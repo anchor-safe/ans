@@ -13,6 +13,7 @@ func testFS() fstest.MapFS {
 	return fstest.MapFS{
 		"index.html":    &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
 		"assets/app.js": &fstest.MapFile{Data: []byte("console.log(1)")},
+		"favicon.svg":   &fstest.MapFile{Data: []byte("<svg></svg>")},
 	}
 }
 
@@ -132,6 +133,31 @@ func TestBasePathServing(t *testing.T) {
 		if recorder.Code != http.StatusNotFound {
 			t.Fatalf("%s: status = %d, want 404", path, recorder.Code)
 		}
+	}
+}
+
+func TestBasePathServesFavicon(t *testing.T) {
+	handler, err := NewHandlerWithBase(testFS(), "/ans")
+	if err != nil {
+		t.Fatalf("NewHandlerWithBase: %v", err)
+	}
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/ans/favicon.svg", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("favicon status = %d", recorder.Code)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "image/svg+xml" {
+		t.Fatalf("content type = %q", got)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, "<svg") {
+		t.Fatalf("body = %q", body)
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/favicon.svg", nil))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("root favicon with base path = %d, want 404", recorder.Code)
 	}
 }
 

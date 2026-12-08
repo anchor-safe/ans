@@ -127,7 +127,7 @@ export default function Backups() {
           <Button size="sm" onClick={() => { status.reload(); history.reload() }} disabled={status.loading}>
             Refresh
           </Button>
-          <Button variant="accent" onClick={run} disabled={!enabled || running || busy}>
+          <Button variant="primary" onClick={run} disabled={!enabled || running || busy}>
             {running || busy ? 'Running…' : 'Run now'}
           </Button>
         </div>
@@ -209,7 +209,7 @@ export default function Backups() {
               </Badge>
               <Button
                 size="sm"
-                variant="accent"
+                variant="primary"
                 onClick={runEscrow}
                 disabled={escrow.data?.enabled !== true || escrowRunning || escrowBusy}
               >

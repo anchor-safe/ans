@@ -238,7 +238,7 @@ export default function SecretForm({
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <Button type="submit" variant="accent" disabled={busy || visibleRemoved}>
+        <Button type="submit" variant="primary" disabled={busy || visibleRemoved}>
           {busy ? 'Saving…' : 'Save secret'}
         </Button>
         <Button type="button" onClick={onCancel} disabled={busy}>

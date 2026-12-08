@@ -16,16 +16,15 @@ export function cx(...values: Array<string | false | null | undefined>): string 
   return values.filter(Boolean).join(' ')
 }
 
-type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'dangerSolid'
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSolid'
 type ButtonSize = 'sm' | 'md'
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'border border-ink bg-ink text-white hover:bg-ink-soft',
-  accent: 'border border-accent bg-accent text-white hover:bg-accent-deep',
+  primary: 'border border-accent bg-accent text-on-accent hover:bg-accent-deep',
   secondary: 'border border-line-strong bg-surface text-ink hover:bg-surface-muted',
   ghost: 'border border-transparent bg-transparent text-muted hover:bg-surface-muted hover:text-ink',
   danger: 'border border-danger/30 bg-surface text-danger hover:bg-danger-soft',
-  dangerSolid: 'border border-danger bg-danger text-white hover:bg-danger/90',
+  dangerSolid: 'border border-danger bg-danger text-on-danger hover:bg-danger/90',
 }
 
 const buttonSizes: Record<ButtonSize, string> = {
@@ -148,7 +147,7 @@ export type RoleName = 'admin' | 'editor' | 'viewer'
 export function RoleBadge({ role, className }: { role: RoleName; className?: string }) {
   const tone =
     role === 'admin'
-      ? 'bg-sidebar text-accent-soft'
+      ? 'bg-sidebar text-harbor'
       : role === 'editor'
         ? 'bg-accent-soft text-accent-deep'
         : 'bg-surface-muted text-muted'
@@ -166,7 +165,7 @@ export function RoleBadge({ role, className }: { role: RoleName; className?: str
 }
 
 const controlBase =
-  'w-full rounded-control border border-line-strong bg-white px-2.5 text-sm text-ink placeholder:text-muted-2 ' +
+  'w-full rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink placeholder:text-muted-2 ' +
   'transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 ' +
   'disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger'
 
@@ -285,7 +284,7 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm sm:items-center"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) {
           onClose()

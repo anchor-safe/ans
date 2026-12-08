@@ -5,7 +5,9 @@ import { clearToken } from '../auth'
 import { useApi } from '../hooks/useApi'
 import { initials } from '../format'
 import { isAdmin, type MeOutlet } from '../permissions'
-import { ArrowRightIcon, CloudIcon, GridIcon, KeyIcon, LogoIcon, PulseIcon } from './icons'
+import { ArrowRightIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon } from './icons'
+import { HarborBadge, HarborMark } from './Brand'
+import { ThemeToggle } from './ThemeToggle'
 import { Badge, RoleBadge, cx } from './ui'
 
 interface Crumb {
@@ -91,8 +93,8 @@ export default function Layout() {
       <div className="lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
         <aside className="hidden border-r border-white/5 bg-sidebar lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:px-3 lg:py-4">
           <NavLink to="/projects" className="flex items-center gap-2.5 px-2 pb-4">
-            <span className="grid h-9 w-9 place-items-center rounded-[11px] bg-gradient-to-br from-[#16988a] to-[#0a5f58] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22)]">
-              <LogoIcon className="h-5 w-5" />
+            <span className="grid h-9 w-9 place-items-center rounded-[11px] border border-white/10 bg-white/5 text-harbor">
+              <HarborMark className="h-6 w-6" />
             </span>
             <span>
               <span className="block text-sm font-semibold text-white">Anchor Safe</span>
@@ -101,7 +103,7 @@ export default function Layout() {
           </NavLink>
 
           <div className="mb-4 flex items-center gap-2.5 rounded-control border border-white/10 bg-white/5 px-3 py-2">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] border border-white/10 bg-sidebar-soft text-[10px] font-bold text-accent-soft">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] border border-white/10 bg-sidebar-soft text-[10px] font-bold text-harbor">
               {initials(me.data?.name ?? '')}
             </span>
             <span className="min-w-0">
@@ -110,6 +112,7 @@ export default function Layout() {
                 {me.data?.root === true ? 'root · break-glass' : me.data?.admin === true ? 'workspace admin' : 'scoped token'}
               </span>
             </span>
+            <ThemeToggle tone="sidebar" className="ml-auto" />
           </div>
 
           <nav aria-label="Main" className="grid gap-0.5">
@@ -172,9 +175,7 @@ export default function Layout() {
           <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur">
             <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
               <NavLink to="/projects" className="flex items-center gap-2 lg:hidden">
-                <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-accent text-white">
-                  <LogoIcon className="h-4 w-4" />
-                </span>
+                <HarborBadge className="h-8 w-8" />
                 <span className="text-sm font-semibold text-ink">Anchor Safe</span>
               </NavLink>
 
@@ -197,6 +198,7 @@ export default function Layout() {
               </nav>
 
               <div className="ml-auto flex items-center gap-2">
+                <ThemeToggle className="lg:hidden" />
                 {me.data !== null &&
                   (me.data.root || me.data.admin ? <RoleBadge role="admin" /> : <Badge tone="accent">scoped token</Badge>)}
                 <button
