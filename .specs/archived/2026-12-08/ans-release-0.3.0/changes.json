@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "slug": "ans-release-0.3.0",
+  "base_sha": "43aed49091edbc5afe3073af6e74b127acb4ec0b",
+  "head_sha": "d496cdabf8076be712bc4a26545d0bb54c9d0b62",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T12:55:50Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "d496cdabf8076be712bc4a26545d0bb54c9d0b62",
+      "subject": "v0.3.0"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-155337-ans-release-0.3.0.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.1",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-155337-ans-release-0.3.0.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-08-155337-ans-release-0.3.0.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "test/helm/versions.sh",
+      "status": "A",
+      "additions": 33,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-08-155337-ans-release-0.3.0.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T1.6"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/ans-release-0.3.0/do.md"
+  ]
+}
