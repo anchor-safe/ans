@@ -15,6 +15,8 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, optionally builds the Argo refresh coordinator, and passes everything to `api.New`.
 - The HTTP server sets read/write/idle/header limits; `/readyz` requires a known
   Raft leader.
+- `ANS_BASE_PATH`/`basePath` moves the UI and `/v1` under a runtime prefix while
+  health/metrics stay at the root; `ui.NewWithBase` receives the same prefix.
 - A missing or unreadable key stops startup; `--init-key` is the only path that
   creates a key. `readyz` still reports `key_missing`/`key_mismatch` when the
   process is running with a bad key.

@@ -1,6 +1,7 @@
 import { useEffect, type ReactElement } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { setUnauthorizedHandler } from './api'
+import { appBasename } from './base'
 import { isAuthenticated } from './auth'
 import Layout from './components/Layout'
 import RequireAdmin from './components/RequireAdmin'
@@ -26,7 +27,7 @@ function RequireAuth({ children }: { children: ReactElement }) {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={appBasename()}>
       <UnauthorizedBridge />
       <Routes>
         <Route path="/login" element={<Login />} />

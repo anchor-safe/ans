@@ -57,6 +57,22 @@ delete the data file.
 - The backend pod does not mount a service-account token. TLS is terminated
   outside the chart; do not expose the plain-HTTP Service directly.
 
+## Base path
+
+Set `basePath: /ans` to serve the UI and API under one runtime prefix without an
+Ingress rewrite:
+
+```yaml
+basePath: /ans
+```
+
+The UI is available at `/ans/`, the API at `/ans/v1`, and client-side routes
+under `/ans/...`. `/healthz`, `/readyz` and `/metrics` stay at the root for
+probes and scraping. The chart passes the prefix to the backend and to the
+repo-server sidecar (`ANS_BACKEND=.../ans`), so `ans generate` uses the same
+path. External CLI users set `--backend https://host/ans`. Empty `basePath`
+keeps the previous root behavior.
+
 ## Exposure
 
 The chart creates a ClusterIP Service by default. Optional Ingress and Gateway
@@ -97,7 +113,8 @@ httpRoute:
 `name: ""` and `port: 0` default to this chart's Service and `service.port`.
 The chart does not create a Gateway, certificate or DNS record; the Gateway API
 CRDs and an Ingress/Gateway controller must already exist. The API is plain HTTP
-behind the terminator.
+behind the terminator. When `basePath` is set, use it as the path (`/ans`) and do
+not add a rewrite filter; the backend serves that prefix itself.
 
 ## Backup
 

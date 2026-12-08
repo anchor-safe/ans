@@ -16,6 +16,8 @@ refresh change hooks.
 ## How it works
 
 - `router.go` builds chi routes; all `/v1` routes authenticate and require a key. `/metrics` is unauthenticated Prometheus text.
+- When `Options.BasePath` is set, the authenticated API is mounted at
+  `<basePath>/v1`; `/healthz`, `/readyz` and `/metrics` stay at the root.
 - `applications.go` implements `POST /v1/applications/refs`; empty refs clear
   the application/source, and `ReferenceStore` is optional (503 when absent).
   Registration requires admin or the `can_register_apps` capability plus view
@@ -38,6 +40,7 @@ refresh change hooks.
 ## Contracts
 
 - Error envelope `{error:{code,message,details}}`; no-store and request id headers.
+- API root is `/v1` or `<basePath>/v1`; health/readiness/metrics never move.
 - Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs, 403 without `can_register_apps` or referenced-secret view access.
 - Audit remains value-free; refresh events use `argo_refresh`.
 

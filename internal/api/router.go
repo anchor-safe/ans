@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,7 @@ type Options struct {
 	References       store.ReferenceStore
 	Refresh          refresh.ChangeSink
 	ArgoAppNamespace string
+	BasePath         string
 	AuditLog         store.AuditStore
 	AuditRetention   audit.Retention
 	Keys             *crypto.KeyRing
@@ -53,6 +55,7 @@ type Server struct {
 	references       store.ReferenceStore
 	refresh          refresh.ChangeSink
 	argoAppNamespace string
+	basePath         string
 	auditLog         store.AuditStore
 	auditRet         audit.Retention
 	auditSlots       chan struct{}
@@ -105,6 +108,7 @@ func New(opts Options) (*Server, error) {
 		references:       references,
 		refresh:          opts.Refresh,
 		argoAppNamespace: opts.ArgoAppNamespace,
+		basePath:         opts.BasePath,
 		auditLog:         auditLog,
 		auditRet:         opts.AuditRetention,
 		auditSlots:       make(chan struct{}, maxConcurrentDenyAudit),
@@ -148,7 +152,7 @@ func New(opts Options) (*Server, error) {
 	}
 	r.Get("/healthz", s.health)
 	r.Get("/readyz", s.ready)
-	r.Route("/v1", func(r chi.Router) {
+	r.Route(withBase(s.basePath, "/v1"), func(r chi.Router) {
 		r.Use(noStore)
 		r.Use(s.authenticate)
 		r.Use(s.requireKey)
@@ -195,4 +199,11 @@ func New(opts Options) (*Server, error) {
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
+}
+
+func withBase(basePath, route string) string {
+	if basePath == "" {
+		return route
+	}
+	return strings.TrimSuffix(basePath, "/") + route
 }

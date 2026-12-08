@@ -1,4 +1,5 @@
 import { clearToken, getToken } from './auth'
+import { apiPath } from './base'
 
 export interface ApiErrorPayload {
   code?: string
@@ -42,7 +43,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body = JSON.stringify(options.body)
   }
 
-  const response = await fetch(path, {
+  const response = await fetch(apiPath(path), {
     method: options.method ?? (body === undefined ? 'GET' : 'POST'),
     headers,
     body,

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -82,6 +83,7 @@ type KeyEscrowConfig struct {
 // Config is the resolved backend configuration.
 type Config struct {
 	Listen    string
+	BasePath  string
 	DataDir   string
 	KeyFile   string
 	Token     string
@@ -112,6 +114,7 @@ func NewFlagSet() *pflag.FlagSet {
 	fs := pflag.NewFlagSet("ans-backend", pflag.ContinueOnError)
 	fs.String("config", "", "path to a YAML configuration file")
 	fs.String("listen", "", "listen address")
+	fs.String("base-path", "", "base path for the UI and API, for example /ans")
 	fs.String("data-dir", "", "directory holding the data store")
 	fs.String("key-file", "", "path to the Tink keyset file")
 	fs.String("token", "", "bearer token accepted from API clients")
@@ -174,6 +177,7 @@ func NewFlagSet() *pflag.FlagSet {
 func Load(fs *pflag.FlagSet) (Config, error) {
 	v := viper.New()
 	v.SetDefault("listen", "127.0.0.1:8080")
+	v.SetDefault("base_path", "")
 	v.SetDefault("data_dir", "")
 	v.SetDefault("key_file", "")
 	v.SetDefault("token", "")
@@ -246,6 +250,7 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 
 	bindings := []struct{ flag, key string }{
 		{"listen", "listen"},
+		{"base-path", "base_path"},
 		{"data-dir", "data_dir"},
 		{"key-file", "key_file"},
 		{"token", "token"},
@@ -310,6 +315,7 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 
 	cfg := Config{
 		Listen:    v.GetString("listen"),
+		BasePath:  v.GetString("base_path"),
 		DataDir:   v.GetString("data_dir"),
 		KeyFile:   v.GetString("key_file"),
 		Token:     v.GetString("token"),
@@ -393,7 +399,30 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		}
 		cfg.Argo.Token = strings.TrimSpace(string(b))
 	}
+	basePath, err := normalizeBasePath(cfg.BasePath)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.BasePath = basePath
 	return cfg, nil
+}
+
+func normalizeBasePath(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" || value == "/" {
+		return "", nil
+	}
+	if !strings.HasPrefix(value, "/") {
+		return "", errors.New("base path must start with /")
+	}
+	if strings.ContainsAny(value, "?# \t\r\n") || strings.Contains(value, "..") || strings.Contains(value, "//") {
+		return "", fmt.Errorf("invalid base path %q", raw)
+	}
+	cleaned := path.Clean(value)
+	if cleaned == "/" {
+		return "", nil
+	}
+	return cleaned, nil
 }
 
 // Validate checks the key-escrow settings when the feature is enabled.
@@ -529,6 +558,11 @@ func (c Config) Validate() error {
 	if c.Listen == "" {
 		errs = append(errs, errors.New("listen is required"))
 	}
+	if normalized, err := normalizeBasePath(c.BasePath); err != nil {
+		errs = append(errs, err)
+	} else if normalized != c.BasePath {
+		errs = append(errs, errors.New("base path must be normalized (no trailing slash or root slash)"))
+	}
 	if c.DataDir == "" {
 		errs = append(errs, errors.New("data-dir is required"))
 	}
@@ -606,6 +640,7 @@ func (c Config) Redacted() map[string]string {
 	}
 	return map[string]string{
 		"listen":                          c.Listen,
+		"base_path":                       c.BasePath,
 		"data_dir":                        c.DataDir,
 		"key_file":                        c.KeyFile,
 		"token":                           token,

@@ -24,7 +24,7 @@ data:
               command: ["/var/run/argocd/argocd-cmp-server"]
               env:
                 - name: ANS_BACKEND
-                  value: "http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
+                  value: "http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}{{ include "anchor-safe.basePath" . }}"
                 - name: ANS_TOKEN
                   valueFrom:
                     secretKeyRef:

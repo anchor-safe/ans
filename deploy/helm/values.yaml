@@ -5,6 +5,9 @@ image:
 
 # The backend listens on this address inside the container.
 listen: ":8080"
+# Optional runtime path prefix for the UI and API, for example "/ans".
+# Empty means the current root URLs; health/metrics stay at the root either way.
+basePath: ""
 logLevel: info
 
 # Bearer token used by the CLI, the plugin and the API.

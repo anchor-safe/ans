@@ -93,6 +93,37 @@ func TestTokenFromFile(t *testing.T) {
 	}
 }
 
+func TestBasePathNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want string
+		err  bool
+	}{
+		{"", "", false},
+		{"/", "", false},
+		{"/ans", "/ans", false},
+		{"/ans/", "/ans", false},
+		{"ans", "", true},
+		{"/ans?x", "", true},
+		{"/a/../b", "", true},
+		{"/a//b", "", true},
+	} {
+		cfg, err := load(t, map[string]string{"base-path": tc.raw})
+		if tc.err {
+			if err == nil {
+				t.Fatalf("base path %q: expected error", tc.raw)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("base path %q: %v", tc.raw, err)
+		}
+		if cfg.BasePath != tc.want {
+			t.Fatalf("base path %q = %q, want %q", tc.raw, cfg.BasePath, tc.want)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	if err := (Config{}).Validate(); err == nil {
 		t.Fatal("expected validation errors for an empty config")
