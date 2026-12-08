@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ui-preloader",
+  "base_sha": "9e8ae6f095d2356b568c6b94ad721d4bc406f6fc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T18:10:25Z",
+  "head_sha": "5652da2a47ebd1cc9e1369f1659b28afeef3edbb",
+  "branch": "feature/ui-preloader"
+}

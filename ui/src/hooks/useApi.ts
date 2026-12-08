@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { describeError, type ErrorDescription } from '../api'
+import { beginRequest, endRequest } from '../progress'
 import { subscribeRefresh } from '../refresh'
 
 export interface AsyncState<T> {
@@ -30,6 +31,7 @@ export function useApi<T>(load: (() => Promise<T>) | null, deps: unknown[] = [])
     let cancelled = false
     setLoading(true)
     setError(null)
+    beginRequest()
     load()
       .then((value) => {
         if (!cancelled) {
@@ -42,6 +44,7 @@ export function useApi<T>(load: (() => Promise<T>) | null, deps: unknown[] = [])
         }
       })
       .finally(() => {
+        endRequest()
         if (!cancelled) {
           setLoading(false)
         }

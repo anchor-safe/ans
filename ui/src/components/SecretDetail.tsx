@@ -30,6 +30,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
   const [values, setValues] = useState<Record<string, string> | null>(null)
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null)
   const [revealing, setRevealing] = useState(false)
+  const [hiding, setHiding] = useState(false)
   const [actionError, setActionError] = useState<{ code: string; message: string; action: string } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
@@ -44,12 +45,14 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
 
   const requestRef = useRef(0)
   const timerRef = useRef<number | null>(null)
+  const hideTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     requestRef.current += 1
     setValues(null)
     setLoadedRevision(null)
     setRevealing(false)
+    setHiding(false)
     setActionError(null)
     setMessage(null)
     setCopiedField(null)
@@ -61,12 +64,19 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
       window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }
   }, [project, secret])
 
   useEffect(
     () => () => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current)
+      }
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current)
       }
     },
     [],
@@ -82,7 +92,12 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
   }
 
   async function reveal() {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }
     const request = ++requestRef.current
+    setHiding(false)
     setRevealing(true)
     setActionError(null)
     setMessage(null)
@@ -106,10 +121,18 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
 
   function hide() {
     requestRef.current += 1
-    setValues(null)
-    setLoadedRevision(null)
-    setCopiedField(null)
-    setMessage(null)
+    setHiding(true)
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current)
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      setValues(null)
+      setLoadedRevision(null)
+      setCopiedField(null)
+      setMessage(null)
+      setHiding(false)
+      hideTimerRef.current = null
+    }, 150)
   }
 
   async function startEdit() {
@@ -290,6 +313,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
         ) : (
           <>
             {visibleFields.length === 0 && <p className="py-6 text-center text-xs text-muted">This secret has no fields.</p>}
+            <div className={values === null ? 'secret-masked' : hiding ? 'secret-hiding' : 'secret-revealed'}>
             {visibleFields.map((field) => (
               <div
                 key={field}
@@ -308,6 +332,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
                 )}
               </div>
             ))}
+            </div>
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-2xs text-muted-2">
               <span className="inline-flex items-center gap-1">
                 <LockIcon className="h-3 w-3" />

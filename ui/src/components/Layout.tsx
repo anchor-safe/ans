@@ -81,6 +81,9 @@ export default function Layout() {
   const outlet: MeOutlet = { me: me.data, loading: me.loading, error: me.error }
   const admin = isAdmin(me.data)
   const crumbs = breadcrumbs(location.pathname)
+  const pageKey = location.pathname.startsWith('/projects/')
+    ? location.pathname.split('/').slice(0, 3).join('/')
+    : location.pathname
   const projectList = projects.data === null ? [] : [...projects.data].sort((a, b) => a.name.localeCompare(b.name))
 
   function signOut() {
@@ -229,7 +232,9 @@ export default function Layout() {
                 </button>
               </div>
             )}
-            <Outlet context={outlet} />
+            <div key={pageKey} className="page-enter">
+              <Outlet context={outlet} />
+            </div>
           </main>
         </div>
       </div>

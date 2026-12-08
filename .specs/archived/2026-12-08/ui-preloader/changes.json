@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "slug": "ui-preloader",
+  "base_sha": "9e8ae6f095d2356b568c6b94ad721d4bc406f6fc",
+  "head_sha": "5652da2a47ebd1cc9e1369f1659b28afeef3edbb",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T18:10:25Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "5652da2a47ebd1cc9e1369f1659b28afeef3edbb",
+      "subject": "feat(ui): add Harbor preloader and reveal motion"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-182639-ui-preloader.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/index.html",
+      "status": "M",
+      "additions": 27,
+      "tasks": [
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-182639-ui-preloader.md",
+      "status": "A",
+      "additions": 11,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 8,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 4
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 6,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/RoutePreloader.tsx",
+      "status": "A",
+      "additions": 57,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/RouteProgress.tsx",
+      "status": "A",
+      "additions": 31,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "M",
+      "additions": 29,
+      "deletions": 4,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useApi.ts",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/index.css",
+      "status": "M",
+      "additions": 162,
+      "tasks": [
+        "T1.2",
+        "T1.3",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/main.tsx",
+      "status": "M",
+      "additions": 10,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "ui/src/progress.test.ts",
+      "status": "A",
+      "additions": 41,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "tracks"
+      ]
+    },
+    {
+      "path": "ui/src/progress.ts",
+      "status": "A",
+      "additions": 35,
+      "tasks": [
+        "T1.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-182639-ui-preloader.md",
+    "ui/src/App.tsx"
+  ],
+  "declared_not_changed": [
+    "ui/src/components/Brand.tsx"
+  ],
+  "artifacts": [
+    ".specs/active/ui-preloader/do.md"
+  ]
+}

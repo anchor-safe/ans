@@ -9,6 +9,33 @@
     <title>Anchor Safe</title>
   </head>
   <body>
+    <div id="boot" class="boot-splash" aria-hidden="true">
+      <div class="boot-ring">
+        <svg class="boot-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
+          <defs>
+            <mask id="boot-keyhole">
+              <rect width="512" height="512" fill="white"/>
+              <circle cx="256" cy="118" r="19" fill="black"/>
+              <path d="M247 132h18l7 38h-32z" fill="black"/>
+            </mask>
+          </defs>
+          <g fill="#2dd4bf" mask="url(#boot-keyhole)">
+            <circle cx="256" cy="126" r="64"/>
+            <rect x="238" y="186" width="36" height="150" rx="18"/>
+            <rect x="186" y="212" width="140" height="26" rx="13"/>
+            <path d="M256 338c-58 0-100-26-120-70 34 6 62 26 78 56l18 32z"/>
+            <path d="M256 338c58 0 100-26 120-70-34 6-62 26-78 56l-18 32z"/>
+            <path d="M136 268 126 224l40 26z"/>
+            <path d="M376 268 386 224l-40 26z"/>
+          </g>
+          <g stroke="#2dd4bf" stroke-width="12" stroke-linecap="round" opacity="0.7">
+            <path d="M256 48v18"/>
+            <path d="M196 62l9 15"/>
+            <path d="M316 62l-9 15"/>
+          </g>
+        </svg>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
