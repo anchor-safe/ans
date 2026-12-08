@@ -4,6 +4,8 @@ import { setUnauthorizedHandler } from './api'
 import { appBasename } from './base'
 import { isAuthenticated } from './auth'
 import Layout from './components/Layout'
+import RoutePreloader from './components/RoutePreloader'
+import RouteProgress from './components/RouteProgress'
 import RequireAdmin from './components/RequireAdmin'
 import Access from './pages/Access'
 import Audit from './pages/Audit'
@@ -28,6 +30,8 @@ function RequireAuth({ children }: { children: ReactElement }) {
 export default function App() {
   return (
     <BrowserRouter basename={appBasename()}>
+      <RouteProgress />
+      <RoutePreloader />
       <UnauthorizedBridge />
       <Routes>
         <Route path="/login" element={<Login />} />

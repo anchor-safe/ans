@@ -40,6 +40,19 @@ on-accent text. Secondary, ghost and danger buttons use the same surface, line
 and status tokens. Brand assets are local SVG; no external font or image is
 loaded. With `basePath: /ans`, the favicon resolves as `/ans/favicon.svg`.
 
+## Loading and transitions
+
+- A 2px route bar appears on navigation and clears after the transition.
+- The single Harbor preloader appears only when route data is still pending
+  after ~350ms; it is the mark and a dial ring, with no text.
+- Top-level pages fade in; selecting another secret in the same project keeps
+  the project mounted and does not refetch it.
+- A static Harbor boot splash covers the first paint and fades out after the app
+  mounts.
+- Reveal fades and unblurs the secret values; Hide fades them out before the masked dots return.
+- Every animation respects `prefers-reduced-motion`; reduced motion leaves the
+  controls usable with no sweep, spin, blur or fade.
+
 ## Build and run
 
 | Command | What it does |

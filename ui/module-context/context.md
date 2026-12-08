@@ -21,6 +21,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
 - `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets and creates a secret with its fields in one dialog. `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. `useApi` and `States.tsx` standardize loading/error/reload.
 - Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
+- `src/progress.ts` counts in-flight `useApi` requests; `RouteProgress` shows a thin bar on navigation and `RoutePreloader` shows the Harbor mark only when a route is still pending after 350ms.
 - `src/refresh.ts` is a small subscription bus. `useApi` subscribes to it, and mutations (project, secret, identity) call `invalidate()` so every mounted list, counter and detail panel refetches without a browser reload.
 - `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
 - Tests: Vitest for session, API, role, refresh and pagination helpers; Go handler tests for embed, fallback, headers and route isolation; the manual checklist lives in `docs/ui.md`.
@@ -29,6 +30,9 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 
 - `ui/handler.go` — SPA handler, SPA fallback, CSP/security/cache headers.
 - `ui/src/api.ts` — typed API client, `ApiError`, status→action mapping, identity DTOs.
+- `ui/src/progress.ts` — pending-request store used by the route progress bar and slow overlay.
+- `ui/src/components/RouteProgress.tsx` — thin navigation bar.
+- `ui/src/components/RoutePreloader.tsx` — delayed Harbor overlay with the dial ring.
 - `ui/src/theme.ts` — light/dark store, persistence, `initTheme`, `useTheme`.
 - `ui/src/index.css` — Tailwind theme tokens, light defaults, dark overrides.
 - `ui/src/components/Brand.tsx` — `HarborMark` and `HarborBadge` SVG marks.
@@ -71,6 +75,10 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - Use `--color-*` tokens for every themed surface, text and border. `bg-white`, `slate-*` and `red-*` are light-only and break the dark theme; the sidebar is intentionally dark in both themes.
 - Primary buttons are the brand accent (teal light, mint dark); do not reintroduce the old ink button or a duplicate `accent` variant. Add new theme values under both `@theme` and `:root[data-theme="dark"]`.
 - `initTheme()` must stay before `createRoot`; otherwise a saved dark choice flashes light on load.
+- `SecretDetail` keeps revealed values until the hide animation ends, then masks; a re-reveal cancels the pending timer.
+- The overlay must stay behind a delay threshold; showing it for every fast fetch makes navigation feel slower.
+- The page-fade key is the project path, not the full secret path, so project→secret selection neither remounts nor refetches the project.
+- The boot splash lives in `index.html`; remove it in `main.tsx` after mount and keep it free of inline scripts/styles under the CSP.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
 - JSON fields are still strings on the wire: the JSON tab serializes nested values, and `structuredJson` only treats object/array text as a tree.
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
