@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "slug": "release-multiarach-build",
+  "base_sha": "4982d52baa2cd065c089cb5fb0ef08faee06a76e",
+  "head_sha": "b3ce866d570af27306256386cc3281f6cc0f42bb",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T20:10:45Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "b3ce866d570af27306256386cc3281f6cc0f42bb",
+      "subject": "fix: cross-compile multi-arch release images"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-230934-release-multiarach-build.md",
+      "status": "A",
+      "additions": 8
+    },
+    {
+      "path": "deploy/backend/Dockerfile",
+      "status": "M",
+      "additions": 11,
+      "deletions": 6,
+      "tasks": [
+        "T1.1",
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/plugin/Dockerfile",
+      "status": "M",
+      "additions": 26,
+      "deletions": 8,
+      "tasks": [
+        "T1.2",
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-08-230934-release-multiarach-build.md",
+      "status": "A",
+      "additions": 8,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.5"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-230934-release-multiarach-build.md"
+  ],
+  "artifacts": [
+    ".specs/active/release-multiarach-build/do.md"
+  ]
+}
