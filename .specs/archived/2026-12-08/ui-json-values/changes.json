@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "slug": "ui-json-values",
+  "base_sha": "5e887df7f0475bf82c69f31c33b8b6cdafe850f4",
+  "head_sha": "a81c9a5ce1bdb6f16ff55ac5c8838c661b2eca9d",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T15:08:53Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "a81c9a5ce1bdb6f16ff55ac5c8838c661b2eca9d",
+      "subject": "feat(ui): support nested JSON field values and a hierarchy view"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-180500-ui-json-values.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-180500-ui-json-values.md",
+      "status": "A",
+      "additions": 10,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/JsonEditor.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/JsonValueView.test.ts",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T1.2",
+        "T1.5"
+      ],
+      "anchors": [
+        "renders"
+      ]
+    },
+    {
+      "path": "ui/src/components/JsonValueView.tsx",
+      "status": "A",
+      "additions": 111,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "M",
+      "additions": 2,
+      "deletions": 3,
+      "tasks": [
+        "T1.3",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretFieldsEditor.tsx",
+      "status": "M",
+      "additions": 20,
+      "deletions": 12,
+      "tasks": [
+        "T1.3",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/json.test.ts",
+      "status": "M",
+      "additions": 28,
+      "deletions": 2,
+      "tasks": [
+        "T1.1",
+        "T1.5"
+      ],
+      "anchors": [
+        "serializes"
+      ]
+    },
+    {
+      "path": "ui/src/json.ts",
+      "status": "M",
+      "additions": 31,
+      "deletions": 7,
+      "tasks": [
+        "T1.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-180500-ui-json-values.md"
+  ],
+  "artifacts": [
+    ".specs/active/ui-json-values/do.md"
+  ]
+}

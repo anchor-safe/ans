@@ -63,6 +63,7 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - Creating, saving or deleting a project or secret invalidates the mounted lists, so the sidebar counts and the detail metadata refresh without a browser reload.
 - `/projects/{project}` is the project workspace: the visible secret list sits beside the selected secret, with a local name filter and no cross-project search.
 - **New secret** collects the name and fields (Fields or JSON) in one dialog. The create request sends both, so the secret starts at revision 1 with its data and no follow-up save is needed. Field names use letters (any case), digits, dots, dashes or underscores; project and secret names remain lowercase.
+- The JSON tab accepts nested objects, arrays, numbers, booleans and null; non-strings are stored as their JSON text. In the reveal and Fields views an object or array value renders as a collapsible tree, with **Raw** showing the exact string.
 - `/projects/{project}/secrets/{secret}` renders the same workspace with that secret selected, so every selection is deep-linkable and reload-safe.
 - A secret row shows its effective role, field count, revision and relative update time. The list only carries names and metadata, never values.
 - The secret detail is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event. Revealed fields can be copied individually; **Hide** masks them again.

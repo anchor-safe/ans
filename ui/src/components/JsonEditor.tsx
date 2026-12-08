@@ -13,7 +13,7 @@ export default function JsonEditor({ value, onChange, error = null }: JsonEditor
         Secret JSON
       </label>
       <p id="secret-json-help" className="mt-1 text-2xs leading-snug text-muted">
-        One object mapping field names to string values. Apply it to switch to field rows, or save directly.
+        One object mapping field names to values. Strings stay strings; numbers, booleans, objects, arrays and null are stored as their JSON text. Apply it to switch to field rows, or save directly.
       </p>
       <Textarea
         id="secret-json"

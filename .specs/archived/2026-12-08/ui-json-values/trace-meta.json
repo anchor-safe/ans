@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ui-json-values",
+  "base_sha": "5e887df7f0475bf82c69f31c33b8b6cdafe850f4",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T15:08:53Z",
+  "head_sha": "a81c9a5ce1bdb6f16ff55ac5c8838c661b2eca9d",
+  "branch": "feature/ui-json-values"
+}
