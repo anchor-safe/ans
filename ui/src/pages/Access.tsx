@@ -18,6 +18,7 @@ import {
 } from '../components/ui'
 import { expiresSoon, expiryLabel, initials, plural } from '../format'
 import { useApi } from '../hooks/useApi'
+import { invalidate } from '../refresh'
 
 type Scope = 'project' | 'secret'
 
@@ -187,7 +188,7 @@ export default function Access() {
       }
       setFormOpen(false)
       resetForm()
-      reload()
+      invalidate()
     } catch (reason) {
       const described = describeError(reason)
       setFormError({
@@ -216,7 +217,7 @@ export default function Access() {
       const rotated = await api.rotateIdentity(rotating.id)
       closeRotate()
       setCreated(rotated)
-      reload()
+      invalidate()
     } catch (reason) {
       const described = describeError(reason)
       const code = reason instanceof ApiError ? `${reason.code}: ` : ''
@@ -240,7 +241,7 @@ export default function Access() {
     try {
       await api.deleteIdentity(revoking.id)
       closeRevoke()
-      reload()
+      invalidate()
     } catch (reason) {
       const described = describeError(reason)
       const code = reason instanceof ApiError ? `${reason.code}: ` : ''

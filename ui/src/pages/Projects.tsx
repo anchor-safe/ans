@@ -1,12 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { ApiError, api, describeError, type ProjectSummary } from '../api'
 import { ErrorState } from '../components/States'
-import { ArrowRightIcon, GridIcon, PlusIcon } from '../components/icons'
+import { ArrowRightIcon, GridIcon, PlusIcon, SearchIcon } from '../components/icons'
 import { Badge, Button, Dialog, Field, Input, Panel } from '../components/ui'
+import { Pager } from '../components/Pager'
 import { plural } from '../format'
 import { useApi } from '../hooks/useApi'
+import { paginate } from '../pagination'
 import { canCreateProject, type MeOutlet } from '../permissions'
+import { invalidate } from '../refresh'
+
+const PAGE_SIZE = 12
 
 function ProjectCard({ project }: { project: ProjectSummary }) {
   return (
@@ -57,10 +62,21 @@ export default function Projects() {
   const admin = canCreateProject(outlet?.me ?? null)
   const { data, error, loading, reload } = useApi(() => api.projects(), [])
 
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [createError, setCreateError] = useState<{ code: string; message: string } | null>(null)
+
+  const needle = query.trim().toLowerCase()
+  const filtered = useMemo(() => {
+    if (data === null) {
+      return []
+    }
+    return needle === '' ? data : data.filter((project) => project.name.toLowerCase().includes(needle))
+  }, [data, needle])
+  const paged = paginate(filtered, page, PAGE_SIZE)
 
   const totalSecrets = data === null ? 0 : data.reduce((sum, project) => sum + project.secret_count, 0)
 
@@ -90,6 +106,7 @@ export default function Projects() {
     setCreateError(null)
     try {
       await api.createProject(project)
+      invalidate()
       setCreating(false)
       navigate(`/projects/${encodeURIComponent(project)}`)
     } catch (reason) {
@@ -114,12 +131,27 @@ export default function Projects() {
           </p>
           {data !== null && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Badge tone="neutral">{plural(data.length, 'project', 'projects')}</Badge>
+              <Badge tone="neutral">
+                {needle === '' ? plural(data.length, 'project', 'projects') : `${filtered.length} of ${data.length} projects`}
+              </Badge>
               <Badge tone="neutral">{plural(totalSecrets, 'secret', 'secrets')}</Badge>
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface-muted px-2 text-muted focus-within:border-accent">
+            <SearchIcon className="h-3.5 w-3.5" />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setPage(1)
+              }}
+              placeholder="Search projects"
+              aria-label="Search projects"
+              className="w-32 bg-transparent text-xs text-ink outline-none placeholder:text-muted-2"
+            />
+          </label>
           <Button size="sm" onClick={reload} disabled={loading}>
             Refresh
           </Button>
@@ -158,12 +190,38 @@ export default function Projects() {
         </Panel>
       )}
 
-      {data !== null && data.length > 0 && (
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {data.map((project) => (
-            <ProjectCard key={project.name} project={project} />
-          ))}
-        </div>
+      {data !== null && data.length > 0 && filtered.length === 0 && (
+        <Panel className="mt-6">
+          <div className="px-6 py-12 text-center">
+            <h2 className="text-base font-semibold text-ink">No projects match “{query}”</h2>
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-muted">
+              Try a different name or clear the search.
+            </p>
+            <Button variant="secondary" size="sm" className="mt-4" onClick={() => setQuery('')}>
+              Clear search
+            </Button>
+          </div>
+        </Panel>
+      )}
+
+      {data !== null && paged.total > 0 && (
+        <>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {paged.items.map((project) => (
+              <ProjectCard key={project.name} project={project} />
+            ))}
+          </div>
+          <Pager
+            page={paged.page}
+            pages={paged.pages}
+            from={paged.from}
+            to={paged.to}
+            total={paged.total}
+            noun="project"
+            onPage={setPage}
+            className="mt-4"
+          />
+        </>
       )}
 
       <Dialog

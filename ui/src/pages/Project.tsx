@@ -1,13 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ApiError, api, describeError, type SecretSummary } from '../api'
 import { SecretDetail } from '../components/SecretDetail'
 import { ErrorState } from '../components/States'
 import { ArrowRightIcon, LockIcon, PlusIcon, SearchIcon } from '../components/icons'
+import { Pager } from '../components/Pager'
 import { Badge, Button, Dialog, Field, Input, Panel, PanelHeader, RoleBadge, cx, type RoleName } from '../components/ui'
 import { plural, relativeTime } from '../format'
 import { useApi } from '../hooks/useApi'
+import { paginate } from '../pagination'
 import { canCreateSecret, canEdit, isAdmin, isDefaultViewer, projectRole, roleFor, type MeOutlet } from '../permissions'
+import { invalidate } from '../refresh'
+
+const PAGE_SIZE = 20
 
 function SecretRow({
   project,
@@ -84,6 +89,7 @@ export default function Project() {
   const { data, error, loading, reload } = useApi(() => api.project(project), [project])
 
   const [filter, setFilter] = useState('')
+  const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,6 +97,7 @@ export default function Project() {
 
   useEffect(() => {
     setFilter('')
+    setPage(1)
     setCreating(false)
     setName('')
     setCreateError(null)
@@ -99,7 +106,11 @@ export default function Project() {
   const secrets: Array<[string, SecretSummary]> =
     data === null ? [] : Object.entries(data.secrets).sort(([a], [b]) => a.localeCompare(b))
   const needle = filter.trim().toLowerCase()
-  const visible = needle === '' ? secrets : secrets.filter(([secret]) => secret.toLowerCase().includes(needle))
+  const visible = useMemo(
+    () => (needle === '' ? secrets : secrets.filter(([secret]) => secret.toLowerCase().includes(needle))),
+    [data, needle],
+  )
+  const paged = paginate(visible, page, PAGE_SIZE)
   const detailRole: RoleName | null = selected === '' ? null : admin ? 'admin' : roleFor(me, project, selected)
 
   function openCreate() {
@@ -128,6 +139,7 @@ export default function Project() {
     setCreateError(null)
     try {
       await api.createSecret(project, secret)
+      invalidate()
       setCreating(false)
       navigate(`/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`)
     } catch (reason) {
@@ -199,13 +211,20 @@ export default function Project() {
           <Panel>
             <PanelHeader
               title="Secrets"
-              description={`${plural(secrets.length, 'secret', 'secrets')} in ${project}`}
+              description={
+                needle === ''
+                  ? `${plural(secrets.length, 'secret', 'secrets')} in ${project}`
+                  : `${visible.length} of ${plural(secrets.length, 'secret', 'secrets')} in ${project}`
+              }
               actions={
                 <label className="flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface-muted px-2 text-muted focus-within:border-accent">
                   <SearchIcon className="h-3.5 w-3.5" />
                   <input
                     value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
+                    onChange={(event) => {
+                      setFilter(event.target.value)
+                      setPage(1)
+                    }}
                     placeholder="Filter"
                     aria-label="Filter secrets"
                     className="w-24 bg-transparent text-xs text-ink outline-none placeholder:text-muted-2"
@@ -244,7 +263,7 @@ export default function Project() {
                   </button>
                 </div>
               )}
-              {visible.map(([secret, summary]) => (
+              {paged.items.map(([secret, summary]) => (
                 <SecretRow
                   key={secret}
                   project={project}
@@ -254,18 +273,40 @@ export default function Project() {
                   selected={secret === selected}
                 />
               ))}
+              {paged.total > 0 && (
+                <Pager
+                  page={paged.page}
+                  pages={paged.pages}
+                  from={paged.from}
+                  to={paged.to}
+                  total={paged.total}
+                  noun="secret"
+                  onPage={setPage}
+                  className="mx-1 mt-1"
+                />
+              )}
             </div>
           </Panel>
 
           {selected !== '' ? (
-            <SecretDetail
-              project={project}
-              secret={selected}
-              summary={data.secrets[selected]}
-              role={detailRole}
-              onChanged={reload}
-              onDeleted={() => navigate(`/projects/${encodeURIComponent(project)}`)}
-            />
+            data.secrets[selected] === undefined && loading ? (
+              <Panel>
+                <PanelHeader title={selected} description="Loading…" />
+                <ListSkeleton />
+              </Panel>
+            ) : (
+              <SecretDetail
+                project={project}
+                secret={selected}
+                summary={data.secrets[selected]}
+                role={detailRole}
+                onChanged={invalidate}
+                onDeleted={() => {
+                  invalidate()
+                  navigate(`/projects/${encodeURIComponent(project)}`)
+                }}
+              />
+            )
           ) : (
             <Panel className="hidden xl:block">
               <div className="px-6 py-12 text-center">

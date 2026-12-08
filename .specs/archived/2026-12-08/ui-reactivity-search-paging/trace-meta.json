@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ui-reactivity-search-paging",
+  "base_sha": "c04b7e792050cd6a02e7e904d399a95a15e814a6",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T13:57:03Z",
+  "head_sha": "97e05490985068de1b1e42828dcd127ee8dd9d8e",
+  "branch": "feature/ui-reactivity-search-paging"
+}
