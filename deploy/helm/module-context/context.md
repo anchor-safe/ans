@@ -44,6 +44,8 @@ chart.
   patch after the bootstrap Job creates it.
 - `basePath` is optional; when set, the backend/UI and the sidecar
   `ANS_BACKEND` use it, while health/metrics remain at the root.
+- Raft probe URLs must include `basePath`; the backend appends `/v1/cluster`, so a
+  fresh `/ans` install without the suffix never bootstraps.
 - Ingress/HTTPRoute are opt-in; the chart never creates a Gateway, certificate
   or DNS record. Empty HTTPRoute backend name/port defaults to the chart Service.
 
