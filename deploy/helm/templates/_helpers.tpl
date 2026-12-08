@@ -23,6 +23,14 @@ app.kubernetes.io/name: {{ include "anchor-safe.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "anchor-safe.basePath" -}}
+{{- $base := .Values.basePath | default "" | trimSuffix "/" | trimSuffix "/" -}}
+{{- if and $base (not (hasPrefix "/" $base)) -}}
+{{- fail "basePath must start with /" -}}
+{{- end -}}
+{{- $base -}}
+{{- end -}}
+
 {{- define "anchor-safe.token" -}}
 {{- $name := printf "%s-token" (include "anchor-safe.fullname" .) -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $name -}}

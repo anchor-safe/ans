@@ -336,7 +336,7 @@ func run() error {
 		}
 	}
 
-	uiHandler, uiErr := ui.New()
+	uiHandler, uiErr := ui.NewWithBase(cfg.BasePath)
 	if uiErr != nil {
 		logger.Error("ui assets are unavailable; serving the API only", "error", uiErr)
 	}
@@ -347,6 +347,7 @@ func run() error {
 		References:       references,
 		Refresh:          refreshSink,
 		ArgoAppNamespace: cfg.Argo.AppNamespace,
+		BasePath:         cfg.BasePath,
 		AuditLog:         auditStore,
 		AuditRetention:   audit.Retention{MaxEvents: cfg.Audit.MaxEvents, MaxAge: cfg.Audit.MaxAge},
 		Keys:             keyRing,

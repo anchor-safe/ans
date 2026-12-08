@@ -10,9 +10,11 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 
 ## How it works
 
-- `ui/embed.go` (`//go:build ui`) embeds `ui/dist`; `ui/handler.go` serves hashed assets with immutable caching and returns `index.html` for unknown non-API `GET`/`HEAD` paths. Without the tag, `ui/stub.go` makes `New` return `ErrNotBuilt`.
-- `cmd/ans-backend/main.go` calls `ui.New()` and passes the handler to `api.Options.UI`; `internal/api/router.go` registers it with `r.NotFound`, so `/v1`, `/healthz` and `/readyz` are never shadowed.
-- `src/App.tsx` sets up `BrowserRouter`, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
+- `ui/embed.go` (`//go:build ui`) embeds `ui/dist`; `ui/handler.go` serves hashed assets with immutable caching and returns `index.html` for unknown non-API `GET`/`HEAD` paths. Without the tag, `ui/stub.go` makes `New`/`NewWithBase` return `ErrNotBuilt`.
+- `NewHandlerWithBase` strips the configured base path for asset/client routes and injects `<base href="<basePath>/">`; assets are built relative by Vite so they resolve under the same prefix.
+- `cmd/ans-backend/main.go` calls `ui.NewWithBase(cfg.BasePath)` and passes the handler to `api.Options.UI`; `internal/api/router.go` registers it with `r.NotFound`, so `<base>/v1`, `/healthz` and `/readyz` are never shadowed.
+- `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
+- `src/base.ts` reads the runtime `<base>`; `src/api.ts` prefixes requests with it, so `/ans` produces `/ans/v1/...`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
 - `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `Secret.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
 - `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
@@ -31,8 +33,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 
 ## Public contracts
 
-- Go: `ui.New() (http.Handler, error)` (requires `-tags ui`), `ui.NewHandler(fs.FS) (http.Handler, error)` and `ui.ErrNotBuilt`.
-- Client routes: `/`, `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret`, `/access`; the server returns the shell for unknown non-API paths.
+- Go: `ui.New() (http.Handler, error)`, `ui.NewWithBase(basePath string)`, `ui.NewHandler(fs.FS)`, `ui.NewHandlerWithBase(fs.FS, basePath)` (requires `-tags ui` for `New`), and `ui.ErrNotBuilt`.
+- Client routes live under `/` or `<basePath>/` (`/ans/`, `/ans/projects`, ...); the server returns the shell for unknown non-API paths.
 - API usage: `/v1/me`, `/v1/projects`, `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/secrets`, `/v1/projects/{p}/secrets/{s}`, `/v1/projects/{p}/secrets/{s}/fields/{f}`, `/v1/identities`.
 - UI responses carry `Content-Security-Policy` (`default-src 'self'`, no inline), `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 
@@ -48,7 +50,8 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 
 - `ui/dist` is generated and **ignored by git**; `go:embed` needs it, so the `ui` build tag is mandatory for embedding. Run `make ui` after any `src` change, or use `make build-embedded`/Docker. `ui/node_modules` and `ui/dist` are excluded by `.dockerignore`.
 - The SPA handler intentionally returns 404 for `/v1*`, `/healthz` and `/readyz`; do not add a catch-all before the API routes.
-- CSP forbids inline scripts and styles and any external origin. No service worker, no CDN, no external fonts.
+- CSP forbids inline scripts and styles and any external origin. No service worker, no CDN, no external fonts. `base-uri 'self'` allows the injected `<base>`.
+- UI assets are relative; do not switch Vite back to absolute `/assets`, or subpath mounts will break at nested routes.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
 - `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
 - Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.

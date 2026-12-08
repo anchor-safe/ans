@@ -12,3 +12,6 @@ var ErrNotBuilt = errors.New("ui: run `make ui` and build with `-tags ui` to emb
 
 // New reports that the assets were not embedded; the backend serves the API only.
 func New() (http.Handler, error) { return nil, ErrNotBuilt }
+
+// NewWithBase reports that the assets were not embedded.
+func NewWithBase(string) (http.Handler, error) { return nil, ErrNotBuilt }

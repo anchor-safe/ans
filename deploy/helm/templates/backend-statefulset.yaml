@@ -152,6 +152,8 @@ spec:
                 secretKeyRef:
                   name: {{ include "anchor-safe.fullname" . }}-token
                   key: token
+            - name: ANS_BASE_PATH
+              value: {{ include "anchor-safe.basePath" . | quote }}
             {{- if .Values.argocd.refresh.enabled }}
             {{- if not .Values.argocd.refresh.existingSecret }}
             {{- fail "argocd.refresh.existingSecret is required when argocd.refresh.enabled is true" }}

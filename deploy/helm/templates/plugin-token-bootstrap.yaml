@@ -55,22 +55,22 @@ spec:
               body="$(jq -n --arg name "$IDENTITY_NAME" --argjson defaultViewer "$DEFAULT_VIEWER" --argjson canRegister "$CAN_REGISTER_APPS" --argjson bindings "$BINDINGS" '{name:$name,admin:false,default_viewer:$defaultViewer,can_register_apps:$canRegister,bindings:$bindings,expires_in:0}')"
               if [ "$ROTATE_ON_UPGRADE" != "true" ] && kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" >/dev/null 2>&1; then
                 existing="$(kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
-                current="$(curl -sf -H "Authorization: Bearer ${existing}" "${backend}/v1/me" 2>/dev/null || true)"
+                current="$(curl -sf -H "Authorization: Bearer ${existing}" "${backend}${API_BASE}/v1/me" 2>/dev/null || true)"
                 if [ "$(printf '%s' "$current" | jq -r '.name // empty')" = "$IDENTITY_NAME" ]; then
-                  id="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}/v1/identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
+                  id="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}${API_BASE}/v1/identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
                   if [ -n "$id" ]; then
-                    curl -sf -X PUT -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}/v1/identities/${id}" >/dev/null
+                    curl -sf -X PUT -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}${API_BASE}/v1/identities/${id}" >/dev/null
                     echo "plugin identity is current"
                     exit 0
                   fi
                 fi
               fi
-              identities="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}/v1/identities")"
+              identities="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}${API_BASE}/v1/identities")"
               id="$(printf '%s' "$identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
               if [ -n "$id" ]; then
-                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d '{"expires_in":0}' "${backend}/v1/identities/${id}/rotate")"
+                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d '{"expires_in":0}' "${backend}${API_BASE}/v1/identities/${id}/rotate")"
               else
-                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}/v1/identities")"
+                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}${API_BASE}/v1/identities")"
               fi
               token="$(printf '%s' "$response" | jq -r '.token // empty')"
               [ -n "$token" ] || { echo "identity response has no token"; exit 1; }
@@ -79,6 +79,8 @@ spec:
           env:
             - name: HOME
               value: /tmp
+            - name: API_BASE
+              value: {{ include "anchor-safe.basePath" . | quote }}
             - name: ANS_NAMESPACE
               value: {{ .Release.Namespace | quote }}
             - name: ROOT_SECRET

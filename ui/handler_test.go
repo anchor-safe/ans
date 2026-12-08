@@ -106,6 +106,35 @@ func TestHeadHasNoBody(t *testing.T) {
 	}
 }
 
+func TestBasePathServing(t *testing.T) {
+	handler, err := NewHandlerWithBase(testFS(), "/ans")
+	if err != nil {
+		t.Fatalf("NewHandlerWithBase: %v", err)
+	}
+	for _, path := range []string{"/ans/", "/ans/projects/payments", "/ans/"} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", path, recorder.Code)
+		}
+		if !strings.Contains(recorder.Body.String(), `<base href="/ans/">`) {
+			t.Fatalf("%s: base tag missing: %s", path, recorder.Body.String())
+		}
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/ans/assets/app.js", nil))
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "console.log") {
+		t.Fatalf("asset = %d %s", recorder.Code, recorder.Body.String())
+	}
+	for _, path := range []string{"/other", "/v1/projects", "/ans/v1/projects"} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("%s: status = %d, want 404", path, recorder.Code)
+		}
+	}
+}
+
 func TestMissingIndexFails(t *testing.T) {
 	if _, err := NewHandler(fstest.MapFS{}); err == nil {
 		t.Fatal("expected an error when index.html is missing")

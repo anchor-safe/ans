@@ -16,11 +16,16 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-// New serves the embedded build. Build with `-tags ui`.
+// New serves the embedded build at the root. Build with `-tags ui`.
 func New() (http.Handler, error) {
+	return NewWithBase("")
+}
+
+// NewWithBase serves the embedded build under basePath.
+func NewWithBase(basePath string) (http.Handler, error) {
 	content, err := fs.Sub(dist, "dist")
 	if err != nil {
 		return nil, fmt.Errorf("open embedded ui: %w", err)
 	}
-	return NewHandler(content)
+	return NewHandlerWithBase(content, basePath)
 }
