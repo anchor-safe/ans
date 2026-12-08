@@ -369,7 +369,15 @@ Secret changes can hard-refresh only the applications that registered the change
 
 Identity and role management are documented in `docs/auth.md`.
 
-- The root token is the break-glass admin. It comes from the chart Secret (`ans-anchor-safe-token`) and cannot be revoked through the API.
+- The root token is the break-glass admin. It comes from the chart Secret
+  (`ans-anchor-safe-token` for a release named `ans`) and cannot be revoked
+  through the API. Read it with
+  `kubectl -n argocd get secret ans-anchor-safe-token -o jsonpath='{.data.token}' | base64 -d`.
+- There is no username/password login. The UI asks for a token: with the default
+  ClusterIP Service run
+  `kubectl -n argocd port-forward svc/ans-anchor-safe 18080:80`, open
+  `http://127.0.0.1:18080/ans/` (with `basePath: /ans`) and paste it. See
+  `docs/auth.md#bootstrap-access`.
 - Create one scoped token per person, for a project or a single secret:
   `ans --token "$ROOT" token create --name alice --project payments:viewer --expires-in 720h`
   or `ans --token "$ROOT" token create --name bob --secret payments/database:viewer`.

@@ -24,7 +24,6 @@ docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.3.
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
 
 ```bash
-helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
   --version 0.3.0 \
   -n argocd \
@@ -32,8 +31,9 @@ helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
 ```
 
 Use `--set image.repository=...` and `--set argocd.pluginImage.repository=...`
-for a mirror. GHCR packages are private by default; make them public or configure
-image pull secrets. See [docs/release.md](release.md) for the release process.
+for a mirror. The GHCR images and chart are public, so no login is required;
+a private mirror needs `helm registry login` and image pull secrets. See
+[docs/release.md](release.md) for the release process and package visibility.
 
 The first start generates the key at `/keys/master.key` on its own PVC and a 32-character token in `ans-anchor-safe-token`. No unseal, no manual key generation.
 
@@ -48,6 +48,69 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 Re-apply this patch **after every Argo CD upgrade**; an upgrade recreates the Deployment and drops the sidecar.
 
 4. Add an empty `ans.yaml` to each application repository that should use the plugin. Applications without it render natively.
+
+## Verify the plugin
+
+The sidecar is up when the repo-server pod has `ans-plugin` ready alongside
+`repo-server` (plus any other CMP sidecars), and the plugin serves its socket:
+
+```bash
+kubectl -n argocd get pods -l app.kubernetes.io/name=argocd-repo-server \
+  -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.name}{":"}{.ready}{" "}{end}{"\n"}{end}'
+
+kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin --tail=20
+# ... serving on /home/argocd/cmp-server/plugins/ans.sock
+```
+
+Check that the scoped token reaches the backend:
+
+```bash
+POD=$(kubectl -n argocd get pod -l app.kubernetes.io/name=argocd-repo-server \
+  -o jsonpath='{.items[0].metadata.name}')
+kubectl -n argocd exec "$POD" -c ans-plugin -- sh -c \
+  'curl -sf -H "Authorization: Bearer $ANS_TOKEN" "$ANS_BACKEND/v1/me"'
+```
+
+A full render needs a repository with `ans.yaml` and a manifest that references
+an existing project and secret. For example:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ans-smoke
+data:
+  value: <ans:demo/main#value>
+```
+
+Create `demo/main#value` with a root or editor token, then point an Application
+at the same path:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ans-smoke
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://git.example.com/apps.git
+    targetRevision: HEAD
+    path: smoke
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+```
+
+After `Synced/Healthy`, `kubectl -n default get configmap ans-smoke -o
+jsonpath='{.data.value}'` must return the secret value. Then reference a missing
+secret and sync again: the sync must fail and name the reference, never render an
+empty value.
 
 ## Source kinds
 
