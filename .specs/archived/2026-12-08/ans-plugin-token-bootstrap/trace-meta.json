@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-plugin-token-bootstrap",
+  "base_sha": "d69558ced900ab0959e55d2c2e92abcca3b9db1d",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T12:00:58Z",
+  "head_sha": "fe1b5cc33794a549a4419e886c4d01515cf44a8f",
+  "branch": "feature/ans-plugin-token-bootstrap"
+}
