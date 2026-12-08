@@ -15,7 +15,8 @@ import (
 )
 
 type createSecretRequest struct {
-	Name string `json:"name"`
+	Name   string            `json:"name"`
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 type createSecretResponse struct {
@@ -61,6 +62,18 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 	if !s.requireEditSecret(w, r, "secret_create", project, req.Name) {
 		return
 	}
+	if req.Fields == nil {
+		req.Fields = map[string]string{}
+	}
+	for name, value := range req.Fields {
+		if !model.ValidField(name) {
+			writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid field name", nil)
+			return
+		}
+		if !requireValue(w, value) {
+			return
+		}
+	}
 
 	ctx := r.Context()
 	unlock := s.projectLocks.lock(project)
@@ -84,7 +97,11 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	doc := model.NewSecretDocument(project, id, s.now())
+	now := s.now().UTC()
+	doc := model.NewSecretDocument(project, id, now)
+	for name, value := range req.Fields {
+		doc.Fields[name] = model.FieldEntry{Value: value, UpdatedAt: now}
+	}
 	index.Secrets[req.Name] = secretMeta(doc)
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{doc}, nil, func(model.Record) audit.Event {
@@ -92,6 +109,7 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 			Op:         "secret_create",
 			Project:    project,
 			Secret:     req.Name,
+			Fields:     secretFieldNames(doc.Fields),
 			Decision:   "allow",
 			Revision:   doc.Revision,
 			DurationMS: time.Since(start).Milliseconds(),

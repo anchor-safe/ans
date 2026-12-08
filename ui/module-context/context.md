@@ -19,7 +19,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `src/index.css` defines every `--color-*` token; `:root[data-theme="dark"]` overrides them, so components consume tokens instead of hardcoded palette values.
 - `src/components/Brand.tsx` holds `HarborMark` (mint mark for the sidebar) and `HarborBadge` (navy badge for login and the favicon); `ui/public/favicon.svg` mirrors the badge and is copied to `dist/`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
-- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `src/components/SecretDetail.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
+- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets and creates a secret with its fields in one dialog. `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. `useApi` and `States.tsx` standardize loading/error/reload.
 - Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
 - `src/refresh.ts` is a small subscription bus. `useApi` subscribes to it, and mutations (project, secret, identity) call `invalidate()` so every mounted list, counter and detail panel refetches without a browser reload.
 - `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
@@ -37,7 +37,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/App.tsx` — routes, login gate, unauthorized bridge.
 - `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
-- `ui/src/components/SecretForm.tsx` — atomic save, Fields/JSON, removal warning; `ui/src/json.ts` holds the pure helpers.
+- `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation and add/remove rows.
+- `ui/src/components/SecretForm.tsx` — atomic update, removal warning, uses the shared editor; `ui/src/json.ts` holds the pure helpers.
 - `ui/src/refresh.ts` — invalidation bus consumed by `useApi`; call `invalidate()` after a successful mutation.
 - `ui/src/pagination.ts` — pure page clamp/slice helper; `ui/src/components/Pager.tsx` renders the range and controls.
 - `ui/src/pages/Access.tsx` — identity list, creation with bindings, the default-viewer flag and warning, one-time token, revoke.
@@ -70,7 +71,9 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - Primary buttons are the brand accent (teal light, mint dark); do not reintroduce the old ink button or a duplicate `accent` variant. Add new theme values under both `@theme` and `:root[data-theme="dark"]`.
 - `initTheme()` must stay before `createRoot`; otherwise a saved dark choice flashes light on load.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
+- Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
+- Create secret: `POST /v1/projects/{p}/secrets` sends `{name, fields}`; the UI must not follow with a `PUT`, or the secret starts at revision 2. `fields` is omitted when empty.
 - `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
 - Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.

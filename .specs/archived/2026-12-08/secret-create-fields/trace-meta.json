@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "secret-create-fields",
+  "base_sha": "1112e17c57b3dae8e09572566e2b886403eed2a4",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T14:50:26Z",
+  "head_sha": "864fd29f2c74a5afaddfaeddccf8e10cf78831ee",
+  "branch": "feature/secret-create-fields"
+}

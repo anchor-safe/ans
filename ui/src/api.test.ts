@@ -192,3 +192,23 @@ describe('audit api', () => {
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/audit')
   })
 })
+
+describe('secret create', () => {
+  it('sends fields in the create request', async () => {
+    respond(201, { project: 'payments', secret: 'database', revision: 1, project_revision: 2 })
+    await api.createSecret('payments', 'database', { user: 'app', pass: 'one' })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/secrets')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      name: 'database',
+      fields: { user: 'app', pass: 'one' },
+    })
+  })
+
+  it('omits an empty fields object', async () => {
+    respond(201, { project: 'payments', secret: 'database', revision: 1, project_revision: 2 })
+    await api.createSecret('payments', 'database')
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ name: 'database' })
+  })
+})
