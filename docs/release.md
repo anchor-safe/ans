@@ -45,8 +45,8 @@ The release tag is the source of truth. Keep these equal before tagging:
 the release workflow passes them as build arguments.
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Install from GHCR
@@ -57,7 +57,7 @@ repositories only for a mirror or a local build.
 ```bash
 helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.2.0 \
+  --version 0.3.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -77,10 +77,10 @@ or a chart extension.
 ## Local equivalents
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.2.0 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.2.0  .
-helm package deploy/helm --destination dist --version 0.2.0 --app-version 0.2.0
-helm push dist/anchor-safe-0.2.0.tgz oci://ghcr.io/anchor-safe/charts
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.3.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.3.0  .
+helm package deploy/helm --destination dist --version 0.3.0 --app-version 0.3.0
+helm push dist/anchor-safe-0.3.0.tgz oci://ghcr.io/anchor-safe/charts
 ```
 
 Use the same version checks locally before tagging; the release workflow will

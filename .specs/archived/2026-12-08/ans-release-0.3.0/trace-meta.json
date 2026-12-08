@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-release-0.3.0",
+  "base_sha": "43aed49091edbc5afe3073af6e74b127acb4ec0b",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T12:55:50Z",
+  "head_sha": "d496cdabf8076be712bc4a26545d0bb54c9d0b62",
+  "branch": "feature/ans-release-0.3.0"
+}
