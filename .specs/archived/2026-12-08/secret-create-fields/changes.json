@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "slug": "secret-create-fields",
+  "base_sha": "1112e17c57b3dae8e09572566e2b886403eed2a4",
+  "head_sha": "864fd29f2c74a5afaddfaeddccf8e10cf78831ee",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T14:50:26Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "864fd29f2c74a5afaddfaeddccf8e10cf78831ee",
+      "subject": "feat(api): create secrets with fields atomically"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-173527-secret-create-fields.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-08-173527-secret-create-fields.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "internal/api/secret_create_test.go",
+      "status": "A",
+      "additions": 153,
+      "tasks": [
+        "T1.2",
+        "T3.1"
+      ],
+      "anchors": [
+        "TestCreateSecretWithFields"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 20,
+      "deletions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-173527-secret-create-fields.md",
+      "status": "A",
+      "additions": 12,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 2,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 20,
+      "tasks": [
+        "T2.3",
+        "T3.1"
+      ],
+      "anchors": [
+        "secret"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretFieldsEditor.tsx",
+      "status": "A",
+      "additions": 192,
+      "tasks": [
+        "T2.1",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.tsx",
+      "status": "M",
+      "additions": 12,
+      "deletions": 159,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/src/json.test.ts",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T2.4",
+        "T3.1"
+      ],
+      "anchors": [
+        "rejects"
+      ]
+    },
+    {
+      "path": "ui/src/json.ts",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 15,
+      "deletions": 3,
+      "tasks": [
+        "T2.2"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/secret-create-fields/spec.md",
+    ".specs/active/secret-create-fields/tasks.md"
+  ]
+}
