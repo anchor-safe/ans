@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "slug": "docs-access-notes",
+  "base_sha": "cb0dece3225ef9fc63d5f7329892e35a6b62a9cb",
+  "head_sha": "3c6bb5087171aac471bf607d50f93f85321bbd88",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T15:20:23Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "3c6bb5087171aac471bf607d50f93f85321bbd88",
+      "subject": "docs: document access, packages and base path notes"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-181522-docs-access-notes.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-181522-docs-access-notes.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/NOTES.txt",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.1",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 66,
+      "deletions": 3,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 41,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 15,
+      "deletions": 6,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 9,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-181522-docs-access-notes.md"
+  ],
+  "artifacts": [
+    ".specs/active/docs-access-notes/do.md"
+  ]
+}

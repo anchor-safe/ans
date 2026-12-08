@@ -52,10 +52,10 @@ git push origin v0.3.0
 ## Install from GHCR
 
 The chart defaults already point at `ghcr.io/anchor-safe`; override the
-repositories only for a mirror or a local build.
+repositories only for a mirror or a local build. The public packages need no
+registry login.
 
 ```bash
-helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
   --version 0.3.0 \
   -n argocd \
@@ -66,11 +66,20 @@ When `argocd.enabled=true`, install the chart into the Argo CD namespace and
 apply the repo-server patch after every Argo CD upgrade, as described in
 `docs/argo.md`.
 
-## Private packages
+## Package visibility
 
-GHCR packages are private by default. Either make the three packages
-(`ans-backend`, `ans-plugin`, `charts/anchor-safe`) public, or configure image
-pull secrets for the backend and repo-server pods. The chart currently has no
+The `ans-backend`, `ans-plugin` and `charts/anchor-safe` packages are public, so
+consumers pull the images and the chart without authenticating.
+
+New packages are private by default. If a package is recreated or published under
+a new name, make it public once: open the organization's **Packages** tab, choose
+the package, open **Package settings**, and under **Danger Zone** choose
+**Change visibility → Public**. This cannot be undone, and GitHub has no API for
+this step.
+
+A mirror or fork that keeps its packages private needs
+`helm registry login ghcr.io -u <github-user>` for the chart and image pull
+secrets for the backend and repo-server pods. The chart currently has no
 `imagePullSecrets` value, so a private-package deployment needs a manual patch
 or a chart extension.
 

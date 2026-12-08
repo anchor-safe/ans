@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "docs-access-notes",
+  "base_sha": "cb0dece3225ef9fc63d5f7329892e35a6b62a9cb",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T15:20:23Z",
+  "head_sha": "3c6bb5087171aac471bf607d50f93f85321bbd88",
+  "branch": "feature/docs-access-notes"
+}

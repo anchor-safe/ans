@@ -16,6 +16,47 @@ A project without a binding is invisible to a non-admin: it is absent from `GET 
 
 An identity can opt into a **viewer-by-default** baseline (`default_viewer: true`). It reads and reveals every project without per-project bindings, including projects created later. A project or secret `editor` binding is the only write override: the identity edits that scope and stays read-only everywhere else. There are no per-project exclusions in this version, and the flag is opt-in: an identity without it keeps exact-binding, deny-by-default behavior. Admin and root ignore the baseline and remain editors everywhere.
 
+## Bootstrap access
+
+There is no user database and no bootstrap username or password: every caller
+presents a bearer token. The first administrator is the root token from
+configuration. The Helm chart generates it (unless `token` is set) and stores it
+in the `<fullname>-token` Secret, which is `ans-anchor-safe-token` for a release
+named `ans`:
+
+```bash
+kubectl -n argocd get secret ans-anchor-safe-token \
+  -o jsonpath='{.data.token}' | base64 -d; echo
+```
+
+Paste that token into the UI login page, or pass it to the CLI:
+
+```bash
+export ANS_TOKEN="$(kubectl -n argocd get secret ans-anchor-safe-token \
+  -o jsonpath='{.data.token}' | base64 -d)"
+ans --backend https://ans.example.com/ans --token "$ANS_TOKEN" projects
+```
+
+With the chart's default ClusterIP Service, reach the UI through a port-forward
+and include the configured base path:
+
+```bash
+kubectl -n argocd port-forward svc/ans-anchor-safe 18080:80
+# open http://127.0.0.1:18080/ans/ and paste the token
+```
+
+The root token never expires, has full access (identities, audit, backups,
+escrow) and cannot be revoked through the API. Rotate it by changing the Secret
+value and restarting the StatefulSet. Treat it as break-glass: create a personal
+admin identity for daily use and scoped identities for people and services:
+
+```bash
+ans --token "$ANS_TOKEN" token create --name alice --admin
+ans --token "$ANS_TOKEN" token create --name bob --project payments:viewer
+```
+
+If every scoped admin is lost, the root token still works.
+
 ## Tokens
 
 - Created by an admin; the secret is returned exactly once and stored only as a SHA-256 hash.
