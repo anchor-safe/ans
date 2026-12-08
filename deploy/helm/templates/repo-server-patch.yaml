@@ -1,6 +1,10 @@
 {{- if .Values.argocd.enabled }}
 {{- $creds := .Values.argocd.helmCredentials | default dict }}
 {{- $helmHome := .Values.argocd.helmHome | default "/tmp/ans-helm" }}
+{{- $pluginTokenSecret := printf "%s-token" (include "anchor-safe.fullname" .) }}
+{{- if .Values.argocd.pluginToken.bootstrap }}
+{{- $pluginTokenSecret = default (printf "%s-plugin-token" (include "anchor-safe.fullname" .)) .Values.argocd.pluginToken.secretName }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,7 +28,7 @@ data:
                 - name: ANS_TOKEN
                   valueFrom:
                     secretKeyRef:
-                      name: {{ include "anchor-safe.fullname" . }}-token
+                      name: {{ $pluginTokenSecret }}
                       key: token
                 - name: HELM_CACHE_HOME
                   value: {{ $helmHome | quote }}

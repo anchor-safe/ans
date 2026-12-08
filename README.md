@@ -83,7 +83,7 @@ Argo CD namespace when the plugin is enabled:
 ```bash
 helm registry login ghcr.io -u <github-user>
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.1.0 \
+  --version 0.2.0 \
   -n argocd \
   --set argocd.enabled=true
 ```

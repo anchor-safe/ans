@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "slug": "ans-plugin-token-bootstrap",
+  "base_sha": "d69558ced900ab0959e55d2c2e92abcca3b9db1d",
+  "head_sha": "fe1b5cc33794a549a4419e886c4d01515cf44a8f",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T12:00:58Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "fe1b5cc33794a549a4419e886c4d01515cf44a8f",
+      "subject": "feat(chart): bootstrap a scoped ans plugin token"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/NOTES.txt",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/plugin-token-bootstrap.yaml",
+      "status": "A",
+      "additions": 162,
+      "tasks": [
+        "T1.1",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/plugin-token-rbac.yaml",
+      "status": "A",
+      "additions": 38,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/repo-server-patch.yaml",
+      "status": "M",
+      "additions": 5,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 15,
+      "deletions": 2,
+      "tasks": [
+        "T1.1",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 31,
+      "deletions": 3,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "A",
+      "additions": 31,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+      "status": "A",
+      "additions": 7
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+    "deploy/plugin/module-context/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md",
+    "test/module-context/changelog/2026-12-08-145806-ans-plugin-token-bootstrap.md"
+  ],
+  "artifacts": [
+    ".specs/active/ans-plugin-token-bootstrap/do.md"
+  ]
+}

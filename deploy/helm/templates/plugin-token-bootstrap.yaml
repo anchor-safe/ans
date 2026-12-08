@@ -1,0 +1,162 @@
+{{- if and .Values.argocd.enabled .Values.argocd.pluginToken.bootstrap }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $pluginSecret := default (printf "%s-plugin-token" $fullname) .Values.argocd.pluginToken.secretName }}
+{{- $bindings := .Values.argocd.pluginToken.bindings | default dict }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-plugin-token-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "anchor-safe.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fullname }}-plugin-token
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: {{ .Values.argocd.pluginToken.bootstrapImage | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              backend="http://{{ $fullname }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
+              for i in $(seq 1 120); do
+                if curl -sf "${backend}/readyz" >/dev/null 2>&1; then
+                  break
+                fi
+                if [ "$i" = "120" ]; then
+                  echo "backend did not become ready"
+                  exit 1
+                fi
+                sleep 2
+              done
+              root_token="$(kubectl -n "$ANS_NAMESPACE" get secret "$ROOT_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
+              [ -n "$root_token" ] || { echo "root token is missing"; exit 1; }
+              body="$(jq -n --arg name "$IDENTITY_NAME" --argjson defaultViewer "$DEFAULT_VIEWER" --argjson canRegister "$CAN_REGISTER_APPS" --argjson bindings "$BINDINGS" '{name:$name,admin:false,default_viewer:$defaultViewer,can_register_apps:$canRegister,bindings:$bindings,expires_in:0}')"
+              if [ "$ROTATE_ON_UPGRADE" != "true" ] && kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" >/dev/null 2>&1; then
+                existing="$(kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
+                current="$(curl -sf -H "Authorization: Bearer ${existing}" "${backend}/v1/me" 2>/dev/null || true)"
+                if [ "$(printf '%s' "$current" | jq -r '.name // empty')" = "$IDENTITY_NAME" ]; then
+                  id="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}/v1/identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
+                  if [ -n "$id" ]; then
+                    curl -sf -X PUT -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}/v1/identities/${id}" >/dev/null
+                    echo "plugin identity is current"
+                    exit 0
+                  fi
+                fi
+              fi
+              identities="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}/v1/identities")"
+              id="$(printf '%s' "$identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
+              if [ -n "$id" ]; then
+                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d '{"expires_in":0}' "${backend}/v1/identities/${id}/rotate")"
+              else
+                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}/v1/identities")"
+              fi
+              token="$(printf '%s' "$response" | jq -r '.token // empty')"
+              [ -n "$token" ] || { echo "identity response has no token"; exit 1; }
+              kubectl -n "$ANS_NAMESPACE" create secret generic "$PLUGIN_SECRET" --from-literal=token="$token" --dry-run=client -o yaml | kubectl -n "$ANS_NAMESPACE" apply -f -
+              echo "plugin token bootstrapped"
+          env:
+            - name: HOME
+              value: /tmp
+            - name: ANS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ROOT_SECRET
+              value: {{ printf "%s-token" $fullname | quote }}
+            - name: PLUGIN_SECRET
+              value: {{ $pluginSecret | quote }}
+            - name: IDENTITY_NAME
+              value: {{ .Values.argocd.pluginToken.identityName | quote }}
+            - name: DEFAULT_VIEWER
+              value: {{ .Values.argocd.pluginToken.defaultViewer | quote }}
+            - name: CAN_REGISTER_APPS
+              value: {{ .Values.argocd.pluginToken.canRegisterApps | quote }}
+            - name: BINDINGS
+              value: {{ $bindings | toJson | quote }}
+            - name: ROTATE_ON_UPGRADE
+              value: {{ .Values.argocd.pluginToken.rotateOnUpgrade | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-plugin-token-cleanup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        {{- include "anchor-safe.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $fullname }}-plugin-token
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cleanup
+          image: {{ .Values.argocd.pluginToken.bootstrapImage | quote }}
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              kubectl -n "$ANS_NAMESPACE" delete secret "$PLUGIN_SECRET" --ignore-not-found
+          env:
+            - name: HOME
+              value: /tmp
+            - name: ANS_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: PLUGIN_SECRET
+              value: {{ $pluginSecret | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+{{- end }}
