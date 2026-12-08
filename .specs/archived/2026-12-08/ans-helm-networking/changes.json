@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "slug": "ans-helm-networking",
+  "base_sha": "6a5d938ad4689a77001510838b9622a946ed3cfc",
+  "head_sha": "53edf35d21a8c314b44a3bc2c40e30782ae02bef",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T12:33:41Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "53edf35d21a8c314b44a3bc2c40e30782ae02bef",
+      "subject": "feat(chart): add optional ingress and Gateway API exposure"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-152553-ans-helm-networking.md",
+      "status": "A",
+      "additions": 4
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-152553-ans-helm-networking.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/httproute.yaml",
+      "status": "A",
+      "additions": 42,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/ingress.yaml",
+      "status": "A",
+      "additions": 45,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 31,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 42,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "test/helm/networking.sh",
+      "status": "A",
+      "additions": 45,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-08-152553-ans-helm-networking.md",
+      "status": "A",
+      "additions": 5
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-152553-ans-helm-networking.md",
+    "test/module-context/changelog/2026-12-08-152553-ans-helm-networking.md"
+  ],
+  "artifacts": [
+    ".specs/active/ans-helm-networking/do.md"
+  ]
+}

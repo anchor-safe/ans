@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-helm-networking",
+  "base_sha": "6a5d938ad4689a77001510838b9622a946ed3cfc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T12:33:41Z",
+  "head_sha": "53edf35d21a8c314b44a3bc2c40e30782ae02bef",
+  "branch": "feature/ans-helm-networking"
+}
