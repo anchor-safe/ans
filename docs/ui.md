@@ -27,6 +27,19 @@ admin identity or a scoped token in **Access**, or with `ans token create`; see
 [Authentication and Authorization](auth.md#bootstrap-access). A `401` from any
 request clears the stored token and returns to the login screen.
 
+## Themes and brand
+
+The shell has a warm light theme and a navy Harbor dark theme. The first visit
+follows `prefers-color-scheme`; the toggle on the login card and next to the
+sidebar user card stores the choice in `localStorage` and applies it before the
+first React render. The sidebar stays dark in both themes and uses the mint
+`HarborMark`; light surfaces and the favicon use the navy `HarborBadge`.
+
+Primary buttons use the brand accent (teal in light, mint in dark) with readable
+on-accent text. Secondary, ghost and danger buttons use the same surface, line
+and status tokens. Brand assets are local SVG; no external font or image is
+loaded. With `basePath: /ans`, the favicon resolves as `/ans/favicon.svg`.
+
 ## Build and run
 
 | Command | What it does |

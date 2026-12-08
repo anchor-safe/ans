@@ -15,6 +15,9 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `cmd/ans-backend/main.go` calls `ui.NewWithBase(cfg.BasePath)` and passes the handler to `api.Options.UI`; `internal/api/router.go` registers it with `r.NotFound`, so `<base>/v1`, `/healthz` and `/readyz` are never shadowed.
 - `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
 - `src/base.ts` reads the runtime `<base>`; `src/api.ts` prefixes requests with it, so `/ans` produces `/ans/v1/...`.
+- `src/theme.ts` owns the light/dark store: it reads `ans.theme` from `localStorage`, falls back to `prefers-color-scheme`, and `initTheme()` applies `data-theme` and `color-scheme` before React renders. `ThemeToggle` appears on login and in the sidebar.
+- `src/index.css` defines every `--color-*` token; `:root[data-theme="dark"]` overrides them, so components consume tokens instead of hardcoded palette values.
+- `src/components/Brand.tsx` holds `HarborMark` (mint mark for the sidebar) and `HarborBadge` (navy badge for login and the favicon); `ui/public/favicon.svg` mirrors the badge and is copied to `dist/`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
 - `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets; `src/components/SecretDetail.tsx` masks values, performs one whole-secret reveal, and opens `SecretForm` for field-row or JSON editing. `useApi` and `States.tsx` standardize loading/error/reload.
 - Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
@@ -26,6 +29,11 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 
 - `ui/handler.go` — SPA handler, SPA fallback, CSP/security/cache headers.
 - `ui/src/api.ts` — typed API client, `ApiError`, status→action mapping, identity DTOs.
+- `ui/src/theme.ts` — light/dark store, persistence, `initTheme`, `useTheme`.
+- `ui/src/index.css` — Tailwind theme tokens, light defaults, dark overrides.
+- `ui/src/components/Brand.tsx` — `HarborMark` and `HarborBadge` SVG marks.
+- `ui/src/components/ThemeToggle.tsx` — login/sidebar theme switch.
+- `ui/public/favicon.svg` — local badge favicon.
 - `ui/src/App.tsx` — routes, login gate, unauthorized bridge.
 - `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
@@ -39,6 +47,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 
 - Go: `ui.New() (http.Handler, error)`, `ui.NewWithBase(basePath string)`, `ui.NewHandler(fs.FS)`, `ui.NewHandlerWithBase(fs.FS, basePath)` (requires `-tags ui` for `New`), and `ui.ErrNotBuilt`.
 - Client routes live under `/` or `<basePath>/` (`/ans/`, `/ans/projects`, ...); the server returns the shell for unknown non-API paths.
+- Theme: `localStorage["ans.theme"]` is `light` or `dark`; `<html data-theme=...>` and `color-scheme` drive the CSS tokens. Without a saved value the store follows `prefers-color-scheme`.
+- Brand: `HarborBadge` names itself “Anchor Safe”; `HarborMark` is decorative unless a `label` is passed. The favicon is `./favicon.svg`, so it resolves under the active base path.
 - API usage: `/v1/me`, `/v1/projects`, `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/secrets`, `/v1/projects/{p}/secrets/{s}`, `/v1/projects/{p}/secrets/{s}/fields/{f}`, `/v1/identities`.
 - UI responses carry `Content-Security-Policy` (`default-src 'self'`, no inline), `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 
@@ -56,6 +66,9 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - The SPA handler intentionally returns 404 for `/v1*`, `/healthz` and `/readyz`; do not add a catch-all before the API routes.
 - CSP forbids inline scripts and styles and any external origin. No service worker, no CDN, no external fonts. `base-uri 'self'` allows the injected `<base>`.
 - UI assets are relative; do not switch Vite back to absolute `/assets`, or subpath mounts will break at nested routes.
+- Use `--color-*` tokens for every themed surface, text and border. `bg-white`, `slate-*` and `red-*` are light-only and break the dark theme; the sidebar is intentionally dark in both themes.
+- Primary buttons are the brand accent (teal light, mint dark); do not reintroduce the old ink button or a duplicate `accent` variant. Add new theme values under both `@theme` and `:root[data-theme="dark"]`.
+- `initTheme()` must stay before `createRoot`; otherwise a saved dark choice flashes light on load.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.

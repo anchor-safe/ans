@@ -35,7 +35,7 @@ export default function TokenPanel({ token, name, onDismiss }: TokenPanelProps) 
           <XIcon className="h-4 w-4" />
         </IconButton>
       </div>
-      <div className="mt-3 flex items-center gap-2 rounded-control border border-warn/20 bg-white px-2 py-1.5">
+      <div className="mt-3 flex items-center gap-2 rounded-control border border-warn/20 bg-surface px-2 py-1.5">
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-ink">{token}</code>
         <Button size="sm" onClick={copy}>
           {copied ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}

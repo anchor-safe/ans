@@ -414,7 +414,7 @@ export default function Access() {
             <Button onClick={closeForm} disabled={busy}>
               Cancel
             </Button>
-            <Button variant="accent" type="submit" form="identity-form" disabled={busy}>
+            <Button variant="primary" type="submit" form="identity-form" disabled={busy}>
               {busy ? 'Saving…' : editing !== null ? 'Save changes' : 'Create identity'}
             </Button>
           </>
