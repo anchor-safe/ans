@@ -356,7 +356,7 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 
 Secret changes can hard-refresh only the applications that registered the changed field.
 
-- Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs only `applications, get`.
+- Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs only `applications, get`. Create it with [docs/argo.md](argo.md#create-the-refresh-token).
 - Registration is automatic from `ans generate`; `ans.yaml` is still the marker.
 - Check `argo_refresh` audit events: `curl /v1/audit?op=argo_refresh` with an admin/view token.
 - A 10s per-app debounce limits rotation storms; tune `debounce` and `concurrency` if Argo load is high.

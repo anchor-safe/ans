@@ -243,17 +243,95 @@ p, role:ans-refresh, applications, get, */*, allow
 g, ans-refresh, role:ans-refresh
 ```
 
-Create the token once and store it in a Kubernetes Secret; never put it in Git.
-The ans token used by `ans generate` must also be allowed to register apps:
-grant `can_register_apps` and viewer access to every referenced project/secret.
-`--admin` implies the capability; viewer/editor bindings alone do not.
+### Create the refresh token
 
-```bash
-ans --token "$ROOT" token create --name ans-plugin --can-register-apps \
-  --project payments:viewer
-```
+The chart does not create or manage Argo CD accounts. On an existing Argo CD
+instance:
 
-The same field is available as `can_register_apps` on the identity API.
+1. Enable an API-key account in `argocd-cm` (additive patch):
+
+   ```bash
+   kubectl -n argocd patch cm argocd-cm --type merge \
+     -p '{"data":{"accounts.ans-refresh":"apiKey"}}'
+   ```
+
+2. Add the role and binding to `argocd-rbac-cm`. Edit the ConfigMap directly so
+   the existing `policy.csv` is preserved, and append:
+
+   ```csv
+   p, role:ans-refresh, applications, get, */*, allow
+   g, ans-refresh, role:ans-refresh
+   ```
+
+3. Restart the server so it reloads the account configuration:
+
+   ```bash
+   kubectl -n argocd rollout restart deploy/argocd-server
+   kubectl -n argocd rollout status deploy/argocd-server --timeout=180s
+   ```
+
+4. Generate a token. Use the CLI after an admin login:
+
+   ```bash
+   kubectl -n argocd port-forward svc/argocd-server 18081:443
+   argocd login localhost:18081 --username admin --password '<password>' --insecure
+   argocd account generate-token --account ans-refresh
+   ```
+
+   Or use the API:
+
+   ```bash
+   ADMIN_TOKEN=$(curl -sk https://127.0.0.1:18081/api/v1/session \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"<password>"}' | jq -r .token)
+
+   REFRESH_TOKEN=$(curl -sk -X POST \
+     https://127.0.0.1:18081/api/v1/account/ans-refresh/token \
+     -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+     -H 'Content-Type: application/json' \
+     -d '{"id":"ans-refresh"}' | jq -r .token)
+   ```
+
+   The admin password is in `argocd-initial-admin-secret` until it is deleted.
+   Use an existing admin account if the initial secret is gone.
+
+5. Store the token in the Secret the chart reads:
+
+   ```bash
+   kubectl -n argocd create secret generic ans-argo-refresh-token \
+     --from-literal=token="${REFRESH_TOKEN}" \
+     --dry-run=client -o yaml | kubectl apply -f -
+   ```
+
+6. Point the chart at it and enable refresh:
+
+   ```yaml
+   argocd:
+     refresh:
+       enabled: true
+       url: https://argocd-server.argocd.svc:443
+       existingSecret: ans-argo-refresh-token
+       tokenKey: token
+       caSecret: argocd-secret   # default self-signed cert
+       caKey: tls.crt
+   ```
+
+   For a self-signed Argo CD, `argocd-secret` contains the server certificate as
+   `tls.crt`. Use `insecureSkipTLSVerify: true` only for a disposable test
+   cluster.
+
+7. Verify the token without printing it:
+
+   ```bash
+   curl -sk -o /dev/null -w '%{http_code}\n' \
+     -H "Authorization: Bearer ${REFRESH_TOKEN}" \
+     https://127.0.0.1:18081/api/v1/applications
+   ```
+
+   `200` is expected. The account only needs `applications, get`: ans performs a
+   hard refresh (`GET ...?refresh=hard`), it does not call `sync`. Argo CD's own
+   sync policy decides whether the refreshed revision is applied.
+
 
 ### Scoped plugin token bootstrap
 
@@ -271,6 +349,19 @@ argocd:
     bindings: {}                # project/secret -> viewer|editor when defaultViewer is false
     rotateOnUpgrade: false
 ```
+
+The ans identity can also be created manually. Create it once and store it in a
+Kubernetes Secret; never put it in Git. The token used by `ans generate` must be
+allowed to register apps: grant `can_register_apps` and viewer access to every
+referenced project/secret. `--admin` implies the capability; viewer/editor
+bindings alone do not.
+
+```bash
+ans --token "$ROOT" token create --name ans-plugin --can-register-apps \
+  --project payments:viewer
+```
+
+The same field is available as `can_register_apps` on the identity API.
 
 The post-install/post-upgrade Job waits for `/readyz`, validates an existing
 token via `/v1/me`, then creates or rotates the identity and writes
