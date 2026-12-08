@@ -188,7 +188,7 @@ func TestValidation(t *testing.T) {
 	}{
 		{"uppercase project", "/v1/projects/Payments/secrets/main/fields/x", `{"value":"x"}`, "invalid_argument"},
 		{"bad secret", "/v1/projects/payments/secrets/DB/fields/x", `{"value":"x"}`, "invalid_argument"},
-		{"bad field", "/v1/projects/payments/secrets/main/fields/DB", `{"value":"x"}`, "invalid_argument"},
+		{"bad field", "/v1/projects/payments/secrets/main/fields/-bad", `{"value":"x"}`, "invalid_argument"},
 		{"empty value", fieldPath("payments", testSecret, "x"), `{"value":""}`, "invalid_argument"},
 		{"unknown json field", fieldPath("payments", testSecret, "x"), `{"value":"x","extra":true}`, "invalid_argument"},
 		{"broken json", fieldPath("payments", testSecret, "x"), `{`, "invalid_argument"},

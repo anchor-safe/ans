@@ -38,11 +38,12 @@ type token struct {
 
 var (
 	projectPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
-	fieldPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	secretPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	fieldPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
 func validProject(s string) bool { return projectPattern.MatchString(s) }
-func validSecret(s string) bool  { return fieldPattern.MatchString(s) }
+func validSecret(s string) bool  { return secretPattern.MatchString(s) }
 func validField(s string) bool   { return fieldPattern.MatchString(s) }
 
 func isProjectChar(c byte) bool {
@@ -50,7 +51,7 @@ func isProjectChar(c byte) bool {
 }
 
 func isFieldChar(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-'
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-'
 }
 
 func isOpChar(c byte) bool {

@@ -74,6 +74,6 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
-- Create secret: `POST /v1/projects/{p}/secrets` sends `{name, fields}`; the UI must not follow with a `PUT`, or the secret starts at revision 2. `fields` is omitted when empty.
+- Create secret: `POST /v1/projects/{p}/secrets` sends `{name, fields}`; the UI must not follow with a `PUT`, or the secret starts at revision 2. `fields` is omitted when empty. Field names accept mixed case; secret/project names stay lowercase.
 - `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
 - Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.

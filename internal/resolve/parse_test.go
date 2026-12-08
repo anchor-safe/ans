@@ -39,6 +39,7 @@ func TestScanRejectsMalformed(t *testing.T) {
 		{"missing secret", `ans:payments/#field`, CodeInvalidReference},
 		{"missing field hash", `ans:payments/main`, CodeInvalidReference},
 		{"uppercase project", `ans:Payments/main#field`, CodeInvalidReference},
+		{"uppercase secret", `ans:payments/Main#field`, CodeInvalidReference},
 		{"no field", `ans:payments/main#`, CodeInvalidReference},
 		{"unknown op", `ans:p/main#f|nope`, CodeUnsupportedOp},
 		{"arg on no-arg op", `ans:p/main#f|b64(x)`, CodeInvalidOpArgument},
@@ -57,6 +58,22 @@ func TestScanRejectsMalformed(t *testing.T) {
 				t.Fatalf("got %v, want code %s", err, tt.code)
 			}
 		})
+	}
+}
+
+func TestScanAcceptsMixedCaseField(t *testing.T) {
+	tokens, err := scanText([]byte(`ans:payments/main#appType ans:payments/main#ApiKey`), false, "")
+	if err != nil {
+		t.Fatalf("scanText: %v", err)
+	}
+	if len(tokens) != 2 {
+		t.Fatalf("tokens = %d, want 2", len(tokens))
+	}
+	if tokens[0].ref == nil || tokens[0].ref.Field != "appType" {
+		t.Fatalf("first token = %+v", tokens[0])
+	}
+	if tokens[1].ref == nil || tokens[1].ref.Field != "ApiKey" {
+		t.Fatalf("second token = %+v", tokens[1])
 	}
 }
 

@@ -163,7 +163,7 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
             <PlusIcon className="h-3.5 w-3.5" />
             Add field
           </Button>
-          <p className="text-2xs text-muted-2">Field names use lowercase letters, digits, dots, dashes or underscores.</p>
+          <p className="text-2xs text-muted-2">Field names use letters, digits, dots, dashes or underscores.</p>
         </div>
       ) : (
         <div className="mt-3">
