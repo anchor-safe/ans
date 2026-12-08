@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "release-multiarach-build",
+  "base_sha": "4982d52baa2cd065c089cb5fb0ef08faee06a76e",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T20:10:45Z",
+  "head_sha": "b3ce866d570af27306256386cc3281f6cc0f42bb",
+  "branch": "feature/release-multiarach-build"
+}
