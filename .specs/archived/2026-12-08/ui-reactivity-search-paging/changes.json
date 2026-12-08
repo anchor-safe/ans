@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "slug": "ui-reactivity-search-paging",
+  "base_sha": "c04b7e792050cd6a02e7e904d399a95a15e814a6",
+  "head_sha": "97e05490985068de1b1e42828dcd127ee8dd9d8e",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T13:57:03Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "97e05490985068de1b1e42828dcd127ee8dd9d8e",
+      "subject": "feat(ui): live refresh, search and pagination"
+    }
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 9,
+      "deletions": 6,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 27,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-164500-ui-reactivity-search-paging.md",
+      "status": "A",
+      "additions": 9,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 10,
+      "deletions": 4,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/components/Pager.tsx",
+      "status": "A",
+      "additions": 44,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useApi.test.ts",
+      "status": "A",
+      "additions": 63,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "refetches"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useApi.ts",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1,
+      "tasks": [
+        "T1.1",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 4,
+      "deletions": 3,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 54,
+      "deletions": 13,
+      "tasks": [
+        "T1.1",
+        "T1.4",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "M",
+      "additions": 68,
+      "deletions": 10,
+      "tasks": [
+        "T1.1",
+        "T1.3",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/pagination.test.ts",
+      "status": "A",
+      "additions": 54,
+      "tasks": [
+        "T1.2",
+        "T1.5"
+      ],
+      "anchors": [
+        "paginate"
+      ]
+    },
+    {
+      "path": "ui/src/pagination.ts",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/refresh.test.ts",
+      "status": "A",
+      "additions": 47,
+      "tasks": [
+        "T1.1",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/refresh.ts",
+      "status": "A",
+      "additions": 19,
+      "tasks": [
+        "T1.1"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/ui-reactivity-search-paging/do.md"
+  ]
+}
