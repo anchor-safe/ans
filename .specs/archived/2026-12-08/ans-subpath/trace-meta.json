@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ans-subpath",
+  "base_sha": "89f2ef9cbb47c62de06930ee7dae353f74f47410",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T12:48:37Z",
+  "head_sha": "1d18b481f68d64293a1a4c8d26797db25bc62f80",
+  "branch": "feature/ans-subpath"
+}

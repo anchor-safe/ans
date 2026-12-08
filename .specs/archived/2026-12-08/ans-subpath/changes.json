@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "slug": "ans-subpath",
+  "base_sha": "89f2ef9cbb47c62de06930ee7dae353f74f47410",
+  "head_sha": "1d18b481f68d64293a1a4c8d26797db25bc62f80",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T12:48:37Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "1d18b481f68d64293a1a4c8d26797db25bc62f80",
+      "subject": "feat: serve UI and API under a runtime base path"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T3.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/_helpers.tpl",
+      "status": "M",
+      "additions": 8
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/plugin-token-bootstrap.yaml",
+      "status": "M",
+      "additions": 8,
+      "deletions": 6
+    },
+    {
+      "path": "deploy/helm/templates/repo-server-patch.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 18,
+      "deletions": 1,
+      "tasks": [
+        "T3.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/basepath_test.go",
+      "status": "A",
+      "additions": 56,
+      "tasks": [
+        "T1.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestAPIBasePath"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 35,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 31,
+      "tasks": [
+        "T1.1",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestBasePathNormalization"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/context.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "test/helm/subpath.sh",
+      "status": "A",
+      "additions": 30,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "ui/embed.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/handler.go",
+      "status": "M",
+      "additions": 65,
+      "deletions": 9,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/handler_test.go",
+      "status": "M",
+      "additions": 29,
+      "tasks": [
+        "T2.1",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestBasePathServing"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-154527-ans-subpath.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 9,
+      "deletions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/base.test.ts",
+      "status": "A",
+      "additions": 23,
+      "tasks": [
+        "T2.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "appBasePath"
+      ]
+    },
+    {
+      "path": "ui/src/base.ts",
+      "status": "A",
+      "additions": 16,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/stub.go",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/vite.config.ts",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-08-154527-ans-subpath.md",
+    "deploy/helm/templates/_helpers.tpl",
+    "deploy/helm/templates/plugin-token-bootstrap.yaml",
+    "test/module-context/changelog/2026-12-08-154527-ans-subpath.md"
+  ],
+  "declared_not_changed": [
+    "deploy/helm/templates/NOTES.txt",
+    "internal/api/api_test.go",
+    "internal/api/metrics_test.go",
+    "test/helm/networking.sh",
+    "test/helm/plugin-token-bootstrap.sh"
+  ],
+  "artifacts": [
+    ".specs/active/ans-subpath/spec.md",
+    ".specs/active/ans-subpath/tasks.md"
+  ]
+}
