@@ -20,7 +20,7 @@ dispatch:
 
 1. Verifies the tag, `deploy/helm/Chart.yaml` `version`/`appVersion`, and
    `deploy/plugin/versions.env` `ANS_VERSION` all match.
-2. Builds and pushes `linux/amd64` images:
+2. Builds and pushes `linux/amd64` and `linux/arm64` images. The Dockerfiles build on the host platform and cross-compile Go; Helm/Kustomize follow `TARGETARCH`, so no target-arch toolchain runs under QEMU:
    - `ghcr.io/<owner>/ans-backend:<version>`
    - `ghcr.io/<owner>/ans-plugin:<version>`
    - `latest` tags for both

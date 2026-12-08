@@ -12,7 +12,7 @@ define the ConfigManagementPlugin discovery/generate contract.
 
 ## How it works
 
-- `Dockerfile` builds `ans` and installs pinned Helm/Kustomize as UID 999.
+- `Dockerfile` builds `ans` on `$BUILDPLATFORM` with `GOARCH=$TARGETARCH`, fetches Helm/Kustomize for the target architecture, and runs as UID 999.
 - `plugin.yaml` defines `ans`, discovers `**/ans.yaml`, and runs `ans generate`.
 - `versions.env` pins Helm, Kustomize and the ans plugin release version.
 - Remote Helm and Helm credentials are driven by `HELM_*`/`ANS_HELM_*` env;
@@ -32,5 +32,7 @@ define the ConfigManagementPlugin discovery/generate contract.
 ## Gotchas
 
 - Keep Dockerfile ARG defaults in sync with `versions.env`.
+- Do not give `TARGETARCH` a default value or buildx will compile for amd64; use `${TARGETARCH:-amd64}` inside RUN when a local fallback is needed.
+- Avoid target-arch RUN steps in the final stages; fetch tools on the build platform and copy them, or multi-arch builds need QEMU.
 - Remote charts use HTTP(S) Helm repos; OCI is not supported.
 - A values file is pre-resolved; missing fields are still registered for refresh.
