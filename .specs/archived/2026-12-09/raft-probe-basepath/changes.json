@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "slug": "raft-probe-basepath",
+  "base_sha": "0c66e582bc579e4710db5f2a776a3d0091a01696",
+  "head_sha": "80c14bc391d8b176c0025edcd2063323f143cc3a",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T22:38:54Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "80c14bc391d8b176c0025edcd2063323f143cc3a",
+      "subject": "fix: bootstrap Raft probes under a base path"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-09-013500-release-0.4.1.md",
+      "status": "A",
+      "additions": 6
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.2",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-09-010647-raft-probe-basepath.md",
+      "status": "A",
+      "additions": 8,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/_raft.tpl",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-09-013500-release-0.4.1.md",
+      "status": "A",
+      "additions": 5,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.2",
+        "T1.5"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "test/helm/subpath.sh",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T1.4",
+        "T1.5"
+      ],
+      "anchors": [
+        "subpath"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-09-010647-raft-probe-basepath.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T1.6"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/changelog/2026-12-09-013500-release-0.4.1.md"
+  ],
+  "declared_not_changed": [
+    "test/helm/versions.sh"
+  ],
+  "artifacts": [
+    ".specs/active/raft-probe-basepath/do.md"
+  ]
+}
