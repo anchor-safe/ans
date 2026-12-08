@@ -17,7 +17,7 @@ grep -q "name: ans-anchor-safe-plugin-token-bootstrap" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token-cleanup" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token" "$tmp/on.yaml"
 grep -q 'value: "ans-anchor-safe-plugin-token"' "$tmp/on.yaml"
-grep -q 'helm.sh/chart: anchor-safe-0.4.0' "$tmp/on.yaml"
+grep -q 'helm.sh/chart: anchor-safe-0.4.1' "$tmp/on.yaml"
 
 helm template ans deploy/helm -n argocd \
   --set argocd.enabled=true \
