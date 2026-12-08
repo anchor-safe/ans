@@ -29,6 +29,7 @@ Parse and substitute `<ans:project/secret#field>` and annotation-scoped
 - Operations apply left to right; `b64`, `url`, `json`, `sha256sum`,
   `jsonPath`, `yamlPath`, `split` and typed canonicalizers are supported.
 - The max distinct refs per request is 256.
+- Project and secret segments are lowercase; the field segment after `#` accepts mixed case (`appType`, `ApiKey`).
 
 ## Gotchas
 

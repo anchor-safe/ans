@@ -49,6 +49,24 @@ func TestValidNamesAndIDs(t *testing.T) {
 				t.Fatalf("ValidSecret(%q) = %v, want %v", tt.value, got, tt.valid)
 			}
 		})
+	}
+
+	fieldTests := []struct {
+		name  string
+		value string
+		valid bool
+	}{
+		{"simple", "db-password", true},
+		{"dot and underscore", "db.pass_word", true},
+		{"camelCase", "appType", true},
+		{"uppercase start", "ApiKey", true},
+		{"leading separator", "-bad", false},
+		{"empty", "", false},
+		{"hash", "db#password", false},
+		{"slash", "db/password", false},
+		{"space", "db password", false},
+	}
+	for _, tt := range fieldTests {
 		t.Run("field "+tt.name, func(t *testing.T) {
 			if got := ValidField(tt.value); got != tt.valid {
 				t.Fatalf("ValidField(%q) = %v, want %v", tt.value, got, tt.valid)

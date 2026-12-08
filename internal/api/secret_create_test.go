@@ -151,3 +151,38 @@ func TestCreateSecretRejectsInvalidFieldsWithoutWriting(t *testing.T) {
 		t.Fatalf("rejected creates wrote an allow audit: %s", e.audit.String())
 	}
 }
+
+func TestMixedCaseFieldLifecycle(t *testing.T) {
+	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	e.createProject(t, "prod")
+
+	resp, body := e.request(t, http.MethodPost, "/v1/projects/prod/secrets",
+		`{"name":"settings","fields":{"appType":"admin","ApiKey":"k1"}}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, secretPath("prod", "settings"), "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get secret: %d %s", resp.StatusCode, body)
+	}
+	var got struct {
+		Revision uint64            `json:"revision"`
+		Fields   map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatalf("decode secret: %v", err)
+	}
+	if got.Revision != 1 || got.Fields["appType"] != "admin" || got.Fields["ApiKey"] != "k1" {
+		t.Fatalf("created secret = %+v", got)
+	}
+
+	resp, body = e.request(t, http.MethodPut, secretPath("prod", "settings"),
+		`{"if_revision":1,"fields":{"appType":"production"}}`, testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("update secret: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(t, http.MethodGet, fieldPath("prod", "settings", "appType"), "", testToken)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "production") {
+		t.Fatalf("get field: %d %s", resp.StatusCode, body)
+	}
+}

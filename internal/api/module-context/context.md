@@ -42,7 +42,7 @@ refresh change hooks.
 - Error envelope `{error:{code,message,details}}`; no-store and request id headers.
 - API root is `/v1` or `<basePath>/v1`; health/readiness/metrics never move.
 - Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs, 403 without `can_register_apps` or referenced-secret view access.
-- Create secret: `POST /v1/projects/{p}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret.
+- Create secret: `POST /v1/projects/{p}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret. Field names accept mixed case; project and secret names stay lowercase.
 - Audit remains value-free; refresh events use `argo_refresh`.
 
 ## Gotchas

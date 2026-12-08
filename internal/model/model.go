@@ -43,6 +43,7 @@ var (
 var (
 	projectPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
 	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	fieldPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	secretIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
@@ -53,7 +54,7 @@ func ValidProject(name string) bool { return projectPattern.MatchString(name) }
 func ValidSecret(name string) bool { return namePattern.MatchString(name) }
 
 // ValidField reports whether name is an acceptable field identifier.
-func ValidField(name string) bool { return namePattern.MatchString(name) }
+func ValidField(name string) bool { return fieldPattern.MatchString(name) }
 
 // ValidSecretID reports whether id is an opaque secret identifier.
 func ValidSecretID(id string) bool { return secretIDPattern.MatchString(id) }
