@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { fieldsToJSON, fieldsToRows, parseFieldsJSON, rowsToFields, type FieldRow } from '../json'
+import { fieldsToJSON, fieldsToRows, parseFieldsJSON, rowsToFields, structuredJson, type FieldRow } from '../json'
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, PlusIcon, XIcon } from './icons'
 import JsonEditor from './JsonEditor'
+import JsonValueView from './JsonValueView'
 import { Button, IconButton, Input, cx } from './ui'
 
 type Mode = 'fields' | 'json'
@@ -113,7 +114,8 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
           </div>
           {rows.length === 0 && <p className="py-2 text-xs text-muted">This secret has no fields.</p>}
           {rows.map((row, index) => (
-            <div key={index} className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_auto] items-center gap-2">
+            <div key={index}>
+              <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_auto] items-center gap-2">
               <label htmlFor={`field-key-${index}`} className="sr-only">
                 Field name
               </label>
@@ -142,15 +144,21 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
                 placeholder="value"
                 className="font-mono text-xs"
               />
-              <IconButton
-                label={`Remove ${row.key === '' ? 'field' : row.key}`}
-                size="sm"
-                className="text-danger hover:bg-danger-soft"
-                disabled={disabled}
-                onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-              >
-                <XIcon className="h-3.5 w-3.5" />
-              </IconButton>
+                <IconButton
+                  label={`Remove ${row.key === '' ? 'field' : row.key}`}
+                  size="sm"
+                  className="text-danger hover:bg-danger-soft"
+                  disabled={disabled}
+                  onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+                >
+                  <XIcon className="h-3.5 w-3.5" />
+                </IconButton>
+              </div>
+              {showValues && structuredJson(row.value) !== undefined && (
+                <div className="mt-1 pl-1">
+                  <JsonValueView text={row.value} />
+                </div>
+              )}
             </div>
           ))}
           <Button
@@ -163,7 +171,7 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
             <PlusIcon className="h-3.5 w-3.5" />
             Add field
           </Button>
-          <p className="text-2xs text-muted-2">Field names use letters, digits, dots, dashes or underscores.</p>
+          <p className="text-2xs text-muted-2">Field names use letters, digits, dots, dashes or underscores. Use JSON for nested values.</p>
         </div>
       ) : (
         <div className="mt-3">

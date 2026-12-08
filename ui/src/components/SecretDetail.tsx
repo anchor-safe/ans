@@ -11,6 +11,7 @@ import {
   PencilIcon,
   TrashIcon,
 } from './icons'
+import JsonValueView from './JsonValueView'
 import SecretForm from './SecretForm'
 import { Badge, Button, IconButton, Panel, RoleBadge, cx, type RoleName } from './ui'
 import { plural } from '../format'
@@ -298,9 +299,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
                 {values === null ? (
                   <span className="py-1 font-mono text-xs tracking-[0.15em] text-muted-2">••••••••</span>
                 ) : (
-                  <pre className="min-w-0 overflow-auto whitespace-pre-wrap break-all py-1 font-mono text-xs leading-relaxed text-ink">
-                    {values[field]}
-                  </pre>
+                  <JsonValueView text={values[field]} />
                 )}
                 {values !== null && (
                   <IconButton label={`Copy ${field}`} size="sm" onClick={() => copyField(field)}>

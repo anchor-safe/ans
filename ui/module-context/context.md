@@ -37,7 +37,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/App.tsx` — routes, login gate, unauthorized bridge.
 - `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
-- `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation and add/remove rows.
+- `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation, add/remove rows and a JSON tree preview.
+- `ui/src/components/JsonValueView.tsx` — read-only collapsible tree with a Raw toggle for object/array values.
 - `ui/src/components/SecretForm.tsx` — atomic update, removal warning, uses the shared editor; `ui/src/json.ts` holds the pure helpers.
 - `ui/src/refresh.ts` — invalidation bus consumed by `useApi`; call `invalidate()` after a successful mutation.
 - `ui/src/pagination.ts` — pure page clamp/slice helper; `ui/src/components/Pager.tsx` renders the range and controls.
@@ -71,6 +72,7 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - Primary buttons are the brand accent (teal light, mint dark); do not reintroduce the old ink button or a duplicate `accent` variant. Add new theme values under both `@theme` and `:root[data-theme="dark"]`.
 - `initTheme()` must stay before `createRoot`; otherwise a saved dark choice flashes light on load.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
+- JSON fields are still strings on the wire: the JSON tab serializes nested values, and `structuredJson` only treats object/array text as a tree.
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
