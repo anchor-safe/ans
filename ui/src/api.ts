@@ -240,10 +240,10 @@ export const api = {
   createProject: (name: string) =>
     request<{ name: string; revision: number }>('/v1/projects', { method: 'POST', body: { name } }),
 
-  createSecret: (project: string, name: string) =>
+  createSecret: (project: string, name: string, fields: Record<string, string> = {}) =>
     request<{ project: string; secret: string; revision: number; project_revision: number }>(
       `/v1/projects/${encodeURIComponent(project)}/secrets`,
-      { method: 'POST', body: { name } },
+      { method: 'POST', body: Object.keys(fields).length === 0 ? { name } : { name, fields } },
     ),
 
   secret: (project: string, secret: string) =>

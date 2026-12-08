@@ -1,3 +1,9 @@
+const fieldNamePattern = /^[a-z0-9][a-z0-9._-]{0,127}$/
+
+function validFieldName(name: string): boolean {
+  return fieldNamePattern.test(name)
+}
+
 export interface FieldRow {
   key: string
   value: string
@@ -18,6 +24,9 @@ export function rowsToFields(rows: FieldRow[]): Record<string, string> {
     }
     if (key === '') {
       throw new Error('Every field needs a name.')
+    }
+    if (!validFieldName(key)) {
+      throw new Error(`Field "${key}" must use lowercase letters, digits, dots, dashes or underscores and start with a letter or digit.`)
     }
     if (row.value === '') {
       throw new Error(`Field "${key}" needs a value.`)
@@ -49,6 +58,9 @@ export function parseFieldsJSON(text: string): Record<string, string> {
     const name = key.trim()
     if (name === '') {
       throw new Error('Field names must not be empty.')
+    }
+    if (!validFieldName(name)) {
+      throw new Error(`Field "${name}" must use lowercase letters, digits, dots, dashes or underscores and start with a letter or digit.`)
     }
     if (typeof value !== 'string') {
       throw new Error(`Field "${name}" must be a string.`)

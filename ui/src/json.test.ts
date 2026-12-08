@@ -23,6 +23,12 @@ describe('secret json helpers', () => {
     ).toThrow(/duplicated/)
   })
 
+  it('rejects field names the API cannot store', () => {
+    expect(() => rowsToFields([{ key: 'appType', value: 'x' }])).toThrow(/lowercase/)
+    expect(() => rowsToFields([{ key: '-bad', value: 'x' }])).toThrow(/lowercase/)
+    expect(() => parseFieldsJSON('{"App":"x"}')).toThrow(/lowercase/)
+  })
+
   it('rejects invalid JSON shapes', () => {
     expect(() => parseFieldsJSON('{')).toThrow(/not valid/)
     expect(() => parseFieldsJSON('[]')).toThrow(/object/)

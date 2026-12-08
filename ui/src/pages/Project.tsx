@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ApiError, api, describeError, type SecretSummary } from '../api'
 import { SecretDetail } from '../components/SecretDetail'
+import SecretFieldsEditor from '../components/SecretFieldsEditor'
 import { ErrorState } from '../components/States'
 import { ArrowRightIcon, LockIcon, PlusIcon, SearchIcon } from '../components/icons'
 import { Pager } from '../components/Pager'
@@ -92,6 +93,7 @@ export default function Project() {
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
+  const [createFields, setCreateFields] = useState<Record<string, string> | null>({})
   const [busy, setBusy] = useState(false)
   const [createError, setCreateError] = useState<{ code: string; message: string } | null>(null)
 
@@ -100,6 +102,7 @@ export default function Project() {
     setPage(1)
     setCreating(false)
     setName('')
+    setCreateFields({})
     setCreateError(null)
   }, [project])
 
@@ -115,6 +118,7 @@ export default function Project() {
 
   function openCreate() {
     setName('')
+    setCreateFields({})
     setCreateError(null)
     setCreating(true)
   }
@@ -125,6 +129,7 @@ export default function Project() {
     }
     setCreating(false)
     setName('')
+    setCreateFields({})
     setCreateError(null)
   }
 
@@ -135,10 +140,14 @@ export default function Project() {
       setCreateError({ code: 'invalid_argument', message: 'Enter a secret name.' })
       return
     }
+    if (createFields === null) {
+      setCreateError({ code: 'invalid_input', message: 'Fix the field errors before creating the secret.' })
+      return
+    }
     setBusy(true)
     setCreateError(null)
     try {
-      await api.createSecret(project, secret)
+      await api.createSecret(project, secret, createFields)
       invalidate()
       setCreating(false)
       navigate(`/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`)
@@ -332,7 +341,7 @@ export default function Project() {
       <Dialog
         open={creating}
         title="New secret"
-        description={`Create a named secret inside ${project}. You can add fields next.`}
+        description={`Create a named secret with its fields in one revision.`}
         onClose={closeCreate}
         busy={busy}
         footer={
@@ -340,7 +349,7 @@ export default function Project() {
             <Button onClick={closeCreate} disabled={busy}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="create-secret" disabled={busy}>
+            <Button variant="primary" type="submit" form="create-secret" disabled={busy || createFields === null}>
               {busy ? 'Creating…' : 'Create secret'}
             </Button>
           </>
@@ -359,6 +368,9 @@ export default function Project() {
               className="font-mono"
             />
           </Field>
+          <div className="pt-1">
+            <SecretFieldsEditor initialFields={{}} onChange={setCreateFields} hint="new secret" disabled={busy} />
+          </div>
           {createError !== null && (
             <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-2.5 py-2 text-xs text-danger">
               <span className="font-mono">{createError.code}</span> {createError.message}
