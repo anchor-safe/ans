@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "slug": "ui-harbor-brand",
+  "base_sha": "defcd842fbc4b4e044447f317ecbcb692ccb634a",
+  "head_sha": "7c882e6867f482d00f72a6ebb427f19955db2879",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-08T14:27:56Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "7c882e6867f482d00f72a6ebb427f19955db2879",
+      "subject": "feat(ui): add Harbor brand and light/dark themes"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-08-172041-ui-harbor-brand.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/handler_test.go",
+      "status": "M",
+      "additions": 26,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "TestBasePathServesFavicon"
+      ]
+    },
+    {
+      "path": "ui/index.html",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T1.2",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-08-172041-ui-harbor-brand.md",
+      "status": "A",
+      "additions": 10,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/public/favicon.svg",
+      "status": "A",
+      "additions": 25,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/Brand.test.ts",
+      "status": "A",
+      "additions": 27,
+      "tasks": [
+        "T1.1",
+        "T3.1"
+      ],
+      "anchors": [
+        "Harbor"
+      ]
+    },
+    {
+      "path": "ui/src/components/Brand.tsx",
+      "status": "A",
+      "additions": 77,
+      "tasks": [
+        "T1.1",
+        "T2.2",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 9,
+      "deletions": 7,
+      "tasks": [
+        "T2.1",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/ThemeToggle.tsx",
+      "status": "A",
+      "additions": 34,
+      "tasks": [
+        "T1.3",
+        "T2.1",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenPanel.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/icons.tsx",
+      "status": "M",
+      "additions": 17,
+      "tasks": [
+        "T1.3",
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/ui.tsx",
+      "status": "M",
+      "additions": 6,
+      "deletions": 7,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/index.css",
+      "status": "M",
+      "additions": 35,
+      "deletions": 1,
+      "tasks": [
+        "T1.3",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/main.tsx",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Backups.tsx",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Login.tsx",
+      "status": "M",
+      "additions": 13,
+      "deletions": 9,
+      "tasks": [
+        "T2.2",
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/theme.test.ts",
+      "status": "A",
+      "additions": 70,
+      "tasks": [
+        "T1.3",
+        "T3.1"
+      ],
+      "anchors": [
+        "theme"
+      ]
+    },
+    {
+      "path": "ui/src/theme.ts",
+      "status": "A",
+      "additions": 63,
+      "tasks": [
+        "T1.3"
+      ]
+    }
+  ],
+  "artifacts": [
+    ".specs/active/ui-harbor-brand/spec.md",
+    ".specs/active/ui-harbor-brand/tasks.md"
+  ]
+}

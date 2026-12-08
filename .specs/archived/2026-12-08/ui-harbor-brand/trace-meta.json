@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ui-harbor-brand",
+  "base_sha": "defcd842fbc4b4e044447f317ecbcb692ccb634a",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-08T14:27:56Z",
+  "head_sha": "7c882e6867f482d00f72a6ebb427f19955db2879",
+  "branch": "feature/ui-harbor-brand"
+}
