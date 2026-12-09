@@ -42,6 +42,12 @@ chart.
 - `argocd.pluginToken.bootstrap` is off by default. When on, the repo-server
   patch reads `<fullname>-plugin-token` instead of the root token; apply the
   patch after the bootstrap Job creates it.
+- The bootstrap Job keeps an existing token when `/v1/me` returns 200, retries
+  transient errors, and rotates only on a definite 401 or a missing/foreign
+  identity. It fails without rewriting the Secret when validation stays
+  inconclusive, because the running sidecar still uses the old token.
+- A planned rotation (`rotateOnUpgrade: true`) still requires restarting the
+  repo-server so the sidecar reads the new Secret.
 - The CMP ConfigMap has no discovery rule. Applications select the plugin with
   `plugin.name: ans`; there is no marker file to add to a source.
 - `basePath` is optional; when set, the backend/UI and the sidecar

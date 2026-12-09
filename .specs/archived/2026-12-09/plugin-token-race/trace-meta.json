@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "plugin-token-race",
+  "base_sha": "1f15af07eb25524ffafdf19a8a0baa8150066d5c",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-09T10:17:30Z",
+  "head_sha": "1f15af07eb25524ffafdf19a8a0baa8150066d5c",
+  "branch": "feature/plugin-token-race"
+}

@@ -20,7 +20,7 @@ grep -q 'value: "/ans"' "$tmp/subpath.yaml"
 grep -q 'http://ans-anchor-safe.argocd.svc:80/ans' "$tmp/subpath.yaml"
 grep -q 'path: "/ans"' "$tmp/subpath.yaml"
 grep -q 'name: API_BASE' "$tmp/subpath.yaml"
-grep -q '\${backend}\${API_BASE}/v1/me' "$tmp/subpath.yaml"
+grep -q '\${BACKEND}\${API_BASE}/v1/me' "$tmp/subpath.yaml"
 grep -q 'raft-probe-urls="http://ans-anchor-safe-0.ans-anchor-safe-headless.argocd.svc:8080/ans' "$tmp/subpath.yaml"
 
 if grep -q 'rewrite-target' "$tmp/subpath.yaml"; then
