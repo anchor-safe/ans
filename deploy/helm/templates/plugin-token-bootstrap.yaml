@@ -38,47 +38,12 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              set -eu
-              backend="http://{{ $fullname }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
-              for i in $(seq 1 120); do
-                if curl -sf "${backend}/readyz" >/dev/null 2>&1; then
-                  break
-                fi
-                if [ "$i" = "120" ]; then
-                  echo "backend did not become ready"
-                  exit 1
-                fi
-                sleep 2
-              done
-              root_token="$(kubectl -n "$ANS_NAMESPACE" get secret "$ROOT_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
-              [ -n "$root_token" ] || { echo "root token is missing"; exit 1; }
-              body="$(jq -n --arg name "$IDENTITY_NAME" --argjson defaultViewer "$DEFAULT_VIEWER" --argjson canRegister "$CAN_REGISTER_APPS" --argjson bindings "$BINDINGS" '{name:$name,admin:false,default_viewer:$defaultViewer,can_register_apps:$canRegister,bindings:$bindings,expires_in:0}')"
-              if [ "$ROTATE_ON_UPGRADE" != "true" ] && kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" >/dev/null 2>&1; then
-                existing="$(kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" -o jsonpath='{.data.token}' | base64 -d)"
-                current="$(curl -sf -H "Authorization: Bearer ${existing}" "${backend}${API_BASE}/v1/me" 2>/dev/null || true)"
-                if [ "$(printf '%s' "$current" | jq -r '.name // empty')" = "$IDENTITY_NAME" ]; then
-                  id="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}${API_BASE}/v1/identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
-                  if [ -n "$id" ]; then
-                    curl -sf -X PUT -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}${API_BASE}/v1/identities/${id}" >/dev/null
-                    echo "plugin identity is current"
-                    exit 0
-                  fi
-                fi
-              fi
-              identities="$(curl -sf -H "Authorization: Bearer ${root_token}" "${backend}${API_BASE}/v1/identities")"
-              id="$(printf '%s' "$identities" | jq -r --arg name "$IDENTITY_NAME" '.identities[]? | select(.name == $name) | .id' | head -n1)"
-              if [ -n "$id" ]; then
-                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d '{"expires_in":0}' "${backend}${API_BASE}/v1/identities/${id}/rotate")"
-              else
-                response="$(curl -sf -X POST -H "Authorization: Bearer ${root_token}" -H 'Content-Type: application/json' -d "$body" "${backend}${API_BASE}/v1/identities")"
-              fi
-              token="$(printf '%s' "$response" | jq -r '.token // empty')"
-              [ -n "$token" ] || { echo "identity response has no token"; exit 1; }
-              kubectl -n "$ANS_NAMESPACE" create secret generic "$PLUGIN_SECRET" --from-literal=token="$token" --dry-run=client -o yaml | kubectl -n "$ANS_NAMESPACE" apply -f -
-              echo "plugin token bootstrapped"
+{{ .Files.Get "files/plugin-token-bootstrap.sh" | indent 14 }}
           env:
             - name: HOME
               value: /tmp
+            - name: BACKEND
+              value: "http://{{ $fullname }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
             - name: API_BASE
               value: {{ include "anchor-safe.basePath" . | quote }}
             - name: ANS_NAMESPACE

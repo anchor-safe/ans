@@ -17,7 +17,10 @@ grep -q "name: ans-anchor-safe-plugin-token-bootstrap" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token-cleanup" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token" "$tmp/on.yaml"
 grep -q 'value: "ans-anchor-safe-plugin-token"' "$tmp/on.yaml"
-grep -q 'helm.sh/chart: anchor-safe-0.5.1' "$tmp/on.yaml"
+grep -q 'helm.sh/chart: anchor-safe-0.5.2' "$tmp/on.yaml"
+grep -q 'refusing to rotate' "$tmp/on.yaml"
+grep -q "%{http_code}" "$tmp/on.yaml"
+grep -q 'name: BACKEND' "$tmp/on.yaml"
 
 helm template ans deploy/helm -n argocd \
   --set argocd.enabled=true \
