@@ -17,8 +17,8 @@ ARGO_VERSION=${ARGO_VERSION:-stable}
 APP_NAME=${APP_NAME:-ans-demo}
 MARKER=${MARKER:-e2e-marker-$(date +%s)}
 REFRESH=${REFRESH:-0}
-BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.5.2}
-PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.5.2}
+BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.5.3}
+PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.5.3}
 ARGO_NS=argocd
 
 say() { printf '\n== %s\n' "$*"; }
