@@ -346,18 +346,19 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 ```
 
 - Verify the sidecar: `kubectl -n argocd get deploy argocd-repo-server -o jsonpath='{range .spec.template.spec.containers[*]}{.name}{"\n"}{end}' | grep -x ans-plugin`.
+- After an ans chart upgrade that changes the CMP config, restart the repo-server so the sidecar reloads it.
 - Failures are fail-closed: the sync message names the code (`reference_not_found`, `unauthenticated`, `backend_unavailable`, ...). See the table in `docs/argo.md`.
 - The plugin holds no key and never logs values. In Helm mode it resolves values before Helm; one values file uses stdin, several use short-lived `0600` files that are removed on success and failure. To confirm no leak: `kubectl -n argocd logs deploy/argocd-repo-server -c ans-plugin | grep -F '<known-value>'` must return nothing.
 - Remote Helm charts need a writable Helm home (the chart mounts an emptyDir at `argocd.helmHome`) and a private repository Secret. Set `argocd.helmCredentials.secretName` and the matching file names; the plugin reads them read-only and passes `--username`/`--password` to Helm.
 - For a passwork migration, keep the existing Helm repository Secret and `HELM_*` plugin parameters, switch `plugin.name` to `ans`, and replace `<pap:...>` with `<ans:...>`. Remove the passwork sidecar only after the apps render correctly.
-- A repository without `ans.yaml` is rendered natively; the plugin does not touch it.
+- The plugin runs only when the Application sets `plugin.name: ans`; a source without it renders natively.
 
 ### Automatic Argo refresh
 
 Secret changes can hard-refresh only the applications that registered the changed field.
 
 - Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs only `applications, get`. Create it with [docs/argo.md](argo.md#create-the-refresh-token).
-- Registration is automatic from `ans generate`; `ans.yaml` is still the marker.
+- Registration is automatic from `ans generate`; the Application must set `plugin.name: ans`.
 - Check `argo_refresh` audit events: `curl /v1/audit?op=argo_refresh` with an admin/view token.
 - A 10s per-app debounce limits rotation storms; tune `debounce` and `concurrency` if Argo load is high.
 - The index is backed up with the store. After an upgrade/old-backup restore it may be empty; hard-refresh the ans apps once or let their next render populate it.

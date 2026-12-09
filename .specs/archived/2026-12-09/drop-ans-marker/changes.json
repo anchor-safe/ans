@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "slug": "drop-ans-marker",
+  "base_sha": "8457b97e7ab659eaa6533c278a3cdde245f180ed",
+  "head_sha": "8457b97e7ab659eaa6533c278a3cdde245f180ed",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-09T07:56:36Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-09-105301-drop-ans-marker.md",
+      "status": "?",
+      "tasks": [
+        "T1.8"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-09/drop-ans-marker/specs/drop-ans-marker/do.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-09/drop-ans-marker/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6",
+        "T1.7"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-09-105301-drop-ans-marker.md",
+      "status": "?",
+      "tasks": [
+        "T1.8"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.8"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/cmp-configmap.yaml",
+      "status": "M",
+      "deletions": 3,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-09-105301-drop-ans-marker.md",
+      "status": "?",
+      "tasks": [
+        "T1.8"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/context.md",
+      "status": "M",
+      "additions": 6,
+      "deletions": 4,
+      "tasks": [
+        "T1.8"
+      ]
+    },
+    {
+      "path": "deploy/plugin/plugin.yaml",
+      "status": "M",
+      "deletions": 3,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 31,
+      "deletions": 12,
+      "tasks": [
+        "T1.6",
+        "T1.7"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/demo/README.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T1.3",
+        "T1.6"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T1.3",
+        "T1.7"
+      ]
+    },
+    {
+      "path": "test/filter/discovery_test.go",
+      "old_path": "test/filter/marker_test.go",
+      "status": "R",
+      "tasks": [
+        "T1.10",
+        "T1.4"
+      ],
+      "anchors": [
+        "TestPluginHasNoDiscovery"
+      ]
+    },
+    {
+      "path": "test/helm/no-discovery.sh",
+      "status": "?",
+      "tasks": [
+        "T1.5",
+        "T1.9"
+      ],
+      "anchors": [
+        "no"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.7",
+        "T1.9"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-09-105301-drop-ans-marker.md",
+      "status": "?",
+      "tasks": [
+        "T1.8"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-09/drop-ans-marker/specs/drop-ans-marker/do.md",
+    ".specs/archived/2026-12-09/drop-ans-marker/trace-meta.json"
+  ],
+  "artifacts": [
+    ".specs/active/drop-ans-marker/do.md",
+    ".specs/active/drop-ans-marker/trace-meta.json"
+  ]
+}

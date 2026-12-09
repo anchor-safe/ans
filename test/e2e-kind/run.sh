@@ -17,8 +17,8 @@ ARGO_VERSION=${ARGO_VERSION:-stable}
 APP_NAME=${APP_NAME:-ans-demo}
 MARKER=${MARKER:-e2e-marker-$(date +%s)}
 REFRESH=${REFRESH:-0}
-BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.4.1}
-PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.4.1}
+BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.5.0}
+PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.5.0}
 ARGO_NS=argocd
 
 say() { printf '\n== %s\n' "$*"; }
@@ -149,6 +149,8 @@ spec:
     repoURL: ${REPO_URL}
     targetRevision: HEAD
     path: ${REPO_PATH}
+    plugin:
+      name: ans
   destination:
     server: https://kubernetes.default.svc
     namespace: default

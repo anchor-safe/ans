@@ -3,7 +3,7 @@
 ## Purpose
 
 Build the `ans` binary plus pinned Helm/Kustomize into the CMP sidecar image, and
-define the ConfigManagementPlugin discovery/generate contract.
+define the ConfigManagementPlugin generate contract.
 
 ## Responsibilities
 
@@ -13,7 +13,8 @@ define the ConfigManagementPlugin discovery/generate contract.
 ## How it works
 
 - `Dockerfile` builds `ans` on `$BUILDPLATFORM` with `GOARCH=$TARGETARCH`, fetches Helm/Kustomize for the target architecture, and runs as UID 999.
-- `plugin.yaml` defines `ans`, discovers `**/ans.yaml`, and runs `ans generate`.
+- `plugin.yaml` defines `ans` with a generate command only; Argo CD selects it
+  from `plugin.name`, and runs `ans generate`.
 - `versions.env` pins Helm, Kustomize and the ans plugin release version.
 - Remote Helm and Helm credentials are driven by `HELM_*`/`ANS_HELM_*` env;
   values are resolved before Helm and output after.
@@ -24,8 +25,9 @@ define the ConfigManagementPlugin discovery/generate contract.
 
 ## Contracts
 
-- Plugin name is `ans` (no `spec.version`); discovery marker is exactly
-  `ans.yaml`.
+- Plugin name is `ans` (no `spec.version`); there is no discovery rule, so every
+  Application must set `plugin.name: ans`. A leftover `ans.yaml` is ignored by
+  Argo CD and skipped by the plain renderer.
 - The image holds no key and never logs values.
 - Helm home and credential mounts are provided by the repo-server patch.
 

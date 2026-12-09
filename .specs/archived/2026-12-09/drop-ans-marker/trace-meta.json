@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "drop-ans-marker",
+  "base_sha": "8457b97e7ab659eaa6533c278a3cdde245f180ed",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-09T07:54:31Z",
+  "head_sha": "8457b97e7ab659eaa6533c278a3cdde245f180ed",
+  "branch": "feature/drop-ans-marker"
+}

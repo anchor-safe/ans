@@ -15,9 +15,6 @@ data:
     spec:
       allowConcurrency: true
       lockRepo: false
-      discover:
-        find:
-          glob: "**/ans.yaml"
       generate:
         command: ["ans", "generate"]
 {{- end }}

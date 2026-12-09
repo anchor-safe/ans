@@ -7,9 +7,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestPluginDiscoveryIsMarkerScoped proves AC-013 at the configuration level:
-// the CMP activates only when the source contains ans.yaml.
-func TestPluginDiscoveryIsMarkerScoped(t *testing.T) {
+// TestPluginHasNoDiscovery proves the CMP is selected only by an explicit
+// plugin name: without discover rules Argo CD never auto-activates ans.
+func TestPluginHasNoDiscovery(t *testing.T) {
 	raw, err := os.ReadFile("../../deploy/plugin/plugin.yaml")
 	if err != nil {
 		t.Fatalf("read plugin.yaml: %v", err)
@@ -21,11 +21,7 @@ func TestPluginDiscoveryIsMarkerScoped(t *testing.T) {
 			Name string `yaml:"name"`
 		} `yaml:"metadata"`
 		Spec struct {
-			Discover struct {
-				Find struct {
-					Glob string `yaml:"glob"`
-				} `yaml:"find"`
-			} `yaml:"discover"`
+			Discover map[string]any `yaml:"discover"`
 			Generate struct {
 				Command []string `yaml:"command"`
 			} `yaml:"generate"`
@@ -40,8 +36,8 @@ func TestPluginDiscoveryIsMarkerScoped(t *testing.T) {
 	if plugin.Metadata.Name != "ans" {
 		t.Fatalf("plugin name = %q", plugin.Metadata.Name)
 	}
-	if plugin.Spec.Discover.Find.Glob != "**/ans.yaml" {
-		t.Fatalf("discovery glob = %q", plugin.Spec.Discover.Find.Glob)
+	if len(plugin.Spec.Discover) != 0 {
+		t.Fatalf("plugin.yaml configures discovery: %v", plugin.Spec.Discover)
 	}
 	command := plugin.Spec.Generate.Command
 	if len(command) != 2 || command[0] != "ans" || command[1] != "generate" {

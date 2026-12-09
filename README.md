@@ -82,7 +82,7 @@ Argo CD namespace when the plugin is enabled:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.4.1 \
+  --version 0.5.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -171,7 +171,7 @@ helm template app ./chart | ans resolve --backend http://127.0.0.1:8080 --token 
 
 `ans generate` detects Helm, Kustomize or plain YAML sources and resolves them in one pass — no Argo required. The plugin runs as an `argocd-repo-server` sidecar; install the chart with `argocd.enabled=true` and patch the repo-server as described in [docs/argo.md](docs/argo.md).
 
-The plugin activates only for repositories containing `ans.yaml`, and it fails the sync when any reference cannot be resolved.
+Select the plugin with `plugin.name: ans` in the Application source; it fails the sync when any reference cannot be resolved.
 
 ## Exit codes
 

@@ -42,6 +42,8 @@ chart.
 - `argocd.pluginToken.bootstrap` is off by default. When on, the repo-server
   patch reads `<fullname>-plugin-token` instead of the root token; apply the
   patch after the bootstrap Job creates it.
+- The CMP ConfigMap has no discovery rule. Applications select the plugin with
+  `plugin.name: ans`; there is no marker file to add to a source.
 - `basePath` is optional; when set, the backend/UI and the sidecar
   `ANS_BACKEND` use it, while health/metrics remain at the root.
 - Raft probe URLs must include `basePath`; the backend appends `/v1/cluster`, so a

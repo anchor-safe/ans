@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/anchor-safe/ans-backend
-  tag: "0.4.1"
+  tag: "0.5.0"
   pullPolicy: IfNotPresent
 
 # The backend listens on this address inside the container.
@@ -143,7 +143,7 @@ argocd:
   repoServerName: argocd-repo-server
   pluginImage:
     repository: ghcr.io/anchor-safe/ans-plugin
-    tag: "0.4.1"
+    tag: "0.5.0"
     pullPolicy: IfNotPresent
 
   # Automatic hard refresh of affected applications after a secret change.

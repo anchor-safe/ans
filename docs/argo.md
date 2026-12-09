@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.4.1 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.4.1  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.5.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.5.0  .
 ```
 
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.4.1 \
+  --version 0.5.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -45,9 +45,23 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
   | kubectl -n argocd patch deployment argocd-repo-server --patch-file /dev/stdin
 ```
 
-Re-apply this patch **after every Argo CD upgrade**; an upgrade recreates the Deployment and drops the sidecar.
+Re-apply this patch **after every Argo CD upgrade**; an upgrade recreates the Deployment and drops the sidecar. After an ans chart upgrade that changes the CMP config, restart the repo-server so the sidecar reloads it:
 
-4. Add an empty `ans.yaml` to each application repository that should use the plugin. Applications without it render natively.
+```bash
+kubectl -n argocd rollout restart deploy/argocd-repo-server
+kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=180s
+```
+
+4. Set `plugin.name: ans` in the Application source. The plugin is never
+   auto-selected: a source without the plugin name renders natively.
+
+The plugin is selected per Application, so ApplicationSet templates, Helm charts
+and app-of-apps that generate Application manifests only add the `plugin` block;
+no file is added to the source repository.
+
+Upgrading from 0.4.x: add `plugin.name: ans` to every Application that relied on
+`ans.yaml` before installing 0.5.0. Without it, Argo CD renders the source
+natively and placeholders stay literal.
 
 ## Verify the plugin
 
@@ -71,8 +85,8 @@ kubectl -n argocd exec "$POD" -c ans-plugin -- sh -c \
   'curl -sf -H "Authorization: Bearer $ANS_TOKEN" "$ANS_BACKEND/v1/me"'
 ```
 
-A full render needs a repository with `ans.yaml` and a manifest that references
-an existing project and secret. For example:
+A full render needs an Application with `plugin.name: ans` and a manifest that
+references an existing project and secret. For example:
 
 ```yaml
 apiVersion: v1
@@ -98,6 +112,8 @@ spec:
     repoURL: https://git.example.com/apps.git
     targetRevision: HEAD
     path: smoke
+    plugin:
+      name: ans
   destination:
     server: https://kubernetes.default.svc
     namespace: default
@@ -121,13 +137,13 @@ empty value.
 | `HELM_REPO_URL` and `HELM_CHART_NAME` are set | `helm template <chart> --repo <url>` (remote chart) |
 | `Chart.yaml` in the source directory | `helm template` (values from `ARGOCD_ENV_HELM_VALUES_FILES`) |
 | `kustomization.yaml`, `kustomization.yml` or `Kustomization` | `kustomize build` |
-| otherwise | every top-level `*.yaml`/`*.yml` in sorted order, marker file excluded |
+| otherwise | every top-level `*.yaml`/`*.yml` in sorted order; a leftover `ans.yaml` is skipped |
 
 ## Remote Helm charts
 
 An application can keep its values in a private git repository while the chart
 comes from a private Helm repository. The plugin fetches the chart itself; the
-Application source remains the git path with `ans.yaml`.
+Application source remains the git path and sets `plugin.name: ans`.
 
 ```yaml
 source:
@@ -200,8 +216,8 @@ infrastructure.
 
 The plugin registers the applications and fields it rendered. When a secret
 field is committed, the backend hard-refreshes only the applications registered
-for that field. No ApplicationSet label or manual annotation is required;
-`ans.yaml` remains the discovery marker.
+for that field. No ApplicationSet label or manual annotation is required; the
+Application keeps `plugin.name: ans`, which is also the selection contract.
 
 - The index is field-level and replicated with the store and backups.
 - Same-value writes do not refresh; field/secret/project deletion does.
@@ -446,10 +462,13 @@ Precedence: flags > `ANS_*` environment > config file > defaults.
 | `--config` | - | - |
 
 ```yaml
-# ans.yaml, mode 0600
+# ~/.config/ans/config.yaml, mode 0600
 backend: http://ans-anchor-safe.argocd.svc:80
 token: <token>
 ```
+
+Keep this file outside repositories: it carries a token. A file named
+`ans.yaml` in a repository is not read by the plugin.
 
 ## Failure modes
 
