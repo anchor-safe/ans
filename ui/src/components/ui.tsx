@@ -217,9 +217,10 @@ export interface DialogProps {
   footer?: ReactNode
   busy?: boolean
   width?: 'sm' | 'md' | 'lg'
+  dismissible?: boolean
 }
 
-export function Dialog({ open, title, description, onClose, children, footer, busy = false, width = 'md' }: DialogProps) {
+export function Dialog({ open, title, description, onClose, children, footer, busy = false, width = 'md', dismissible = true }: DialogProps) {
   const titleId = useId()
   const descriptionId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -245,7 +246,7 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
     document.body.style.overflow = 'hidden'
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busyRef.current) {
+      if (event.key === 'Escape' && !busyRef.current && dismissible) {
         event.preventDefault()
         closeRef.current()
         return
@@ -276,7 +277,7 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
       document.body.style.overflow = previousOverflow
       previous?.focus()
     }
-  }, [open])
+  }, [open, dismissible])
 
   if (!open) {
     return null
@@ -286,7 +287,7 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm sm:items-center"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) {
+        if (event.target === event.currentTarget && !busy && dismissible) {
           onClose()
         }
       }}
@@ -314,9 +315,11 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
               </p>
             )}
           </div>
-          <IconButton label="Close" onClick={onClose} disabled={busy} className="-mr-1 -mt-1">
-            <XIcon className="h-4 w-4" />
-          </IconButton>
+          {dismissible && (
+            <IconButton label="Close" onClick={onClose} disabled={busy} className="-mr-1 -mt-1">
+              <XIcon className="h-4 w-4" />
+            </IconButton>
+          )}
         </div>
         <div className="max-h-[calc(100vh-14rem)] overflow-y-auto px-5 py-4">{children}</div>
         {footer !== undefined && <div className="flex justify-end gap-2 border-t border-line px-5 py-3.5">{footer}</div>}

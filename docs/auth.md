@@ -59,10 +59,10 @@ If every scoped admin is lost, the root token still works.
 
 ## Tokens
 
-- Created by an admin; the secret is returned exactly once and stored only as a SHA-256 hash.
+- Created by an admin; the secret is returned exactly once and stored only as a SHA-256 hash. There is no retrieval endpoint: rotate the identity to issue a replacement.
 - A token can have a finite lifetime or be explicitly perpetual (`expires_in: 0` / `--no-expiry`).
 - New tokens default to **90 days**. The expiry is enforced on every request; an expired token returns `401` and emits an `auth_expired` deny audit event.
-- Revocation and rotation are immediate and apply on every node. Rotation returns a new token once and invalidates the old one.
+- Revocation and rotation are immediate and apply on every node. Rotation returns a new token once and invalidates the old one; the UI shows it in a non-dismissible dialog.
 - Scoped identities and their hashes are replicated with Raft, so a failover does not change access.
 - The root token is the break-glass credential: rotating it means changing configuration and restarting. It has no expiry.
 

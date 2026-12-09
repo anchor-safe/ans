@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "slug": "token-visibility",
+  "base_sha": "a3836b52fbe4180ec02e5c748d89967d9710b883",
+  "head_sha": "a3836b52fbe4180ec02e5c748d89967d9710b883",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-09T12:02:32Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-09-144404-release-0.5.4.md",
+      "status": "?",
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-09/token-visibility/specs/token-visibility/do.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-09/token-visibility/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-09-144404-release-0.5.4.md",
+      "status": "?",
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-09-144404-release-0.5.4.md",
+      "status": "?",
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-09-144404-release-0.5.4.md",
+      "status": "?",
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-09-144404-token-visibility.md",
+      "status": "?",
+      "tasks": [
+        "T1.7"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "ui/src/components/RequireAdmin.test.ts",
+      "status": "?",
+      "tasks": [
+        "T1.11"
+      ],
+      "anchors": [
+        "RequireAdmin"
+      ]
+    },
+    {
+      "path": "ui/src/components/RequireAdmin.tsx",
+      "status": "M",
+      "additions": 7,
+      "deletions": 1,
+      "tasks": [
+        "T1.10"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenDialog.test.ts",
+      "status": "?",
+      "tasks": [
+        "T1.4",
+        "T1.8"
+      ],
+      "anchors": [
+        "TokenDialog"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenDialog.tsx",
+      "status": "?",
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/TokenPanel.tsx",
+      "status": "D",
+      "deletions": 57,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/ui.tsx",
+      "status": "M",
+      "additions": 10,
+      "deletions": 7,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.test.ts",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 89,
+      "deletions": 13,
+      "tasks": [
+        "T1.3",
+        "T1.9"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-09/token-visibility/specs/token-visibility/do.md",
+    ".specs/archived/2026-12-09/token-visibility/trace-meta.json"
+  ],
+  "artifacts": [
+    ".specs/active/token-visibility/do.md"
+  ]
+}

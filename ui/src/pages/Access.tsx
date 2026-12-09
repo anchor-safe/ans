@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { ApiError, api, describeError, type CreatedIdentity, type Identity } from '../api'
 import ConfirmDialog from '../components/ConfirmDialog'
-import TokenPanel from '../components/TokenPanel'
+import TokenDialog from '../components/TokenDialog'
 import { ErrorState } from '../components/States'
 import { KeyIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../components/icons'
 import {
@@ -69,8 +69,74 @@ function BindingChip({ scope, role }: { scope: string; role: string }) {
   )
 }
 
+function SecretInput({
+  id,
+  project,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string
+  project: string
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+}) {
+  const listId = useId()
+  const [secrets, setSecrets] = useState<string[]>([])
+
+  useEffect(() => {
+    const trimmed = project.trim()
+    if (trimmed === '') {
+      setSecrets([])
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      api
+        .project(trimmed)
+        .then((detail) => {
+          if (!cancelled) {
+            setSecrets(Object.keys(detail.secrets).sort((a, b) => a.localeCompare(b)))
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSecrets([])
+          }
+        })
+    }, 200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [project])
+
+  return (
+    <>
+      <Input
+        id={id}
+        list={listId}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="database"
+        autoComplete="off"
+        spellCheck={false}
+        disabled={disabled}
+        className="font-mono text-xs"
+      />
+      <datalist id={listId}>
+        {secrets.map((secret) => (
+          <option key={secret} value={secret} />
+        ))}
+      </datalist>
+    </>
+  )
+}
+
 export default function Access() {
   const { data, error, loading, reload } = useApi(() => api.identities(), [])
+  const projects = useApi(() => api.projects(), [])
   const [name, setName] = useState('')
   const [admin, setAdmin] = useState(false)
   const [defaultViewer, setDefaultViewer] = useState(false)
@@ -267,7 +333,7 @@ export default function Access() {
         </Button>
       </div>
 
-      {created !== null && <TokenPanel token={created.token} name={created.name} onDismiss={() => setCreated(null)} />}
+      <TokenDialog identity={created} onClose={() => setCreated(null)} />
 
       {error !== null && <ErrorState error={error} onRetry={reload} />}
 
@@ -348,7 +414,7 @@ export default function Access() {
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <IconButton label={`Rotate ${identity.name}`} size="sm" onClick={() => setRotating(identity)}>
+                      <IconButton label={`New token for ${identity.name}`} size="sm" onClick={() => setRotating(identity)}>
                         <KeyIcon className="h-4 w-4" />
                       </IconButton>
                       <IconButton label={`Edit ${identity.name}`} size="sm" onClick={() => startEdit(identity)}>
@@ -379,6 +445,10 @@ export default function Access() {
               <p className="rounded-control bg-info-soft px-2.5 py-2 text-2xs text-info">
                 <span className="font-semibold">Viewer by default</span> reads and reveals every project; an editor binding
                 is the only write override.
+              </p>
+              <p className="rounded-control bg-warn-soft px-2.5 py-2 text-2xs text-warn">
+                <span className="font-semibold">Tokens are hash-only.</span> The UI can show a token only when it is issued.
+                To replace a lost token, use the key action on the identity row; the old one stops working immediately.
               </p>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 rounded-control bg-surface-muted px-2.5 py-1.5">
@@ -558,6 +628,7 @@ export default function Access() {
                   </label>
                   <Input
                     id={`binding-project-${index}`}
+                    list="binding-projects"
                     value={row.project}
                     onChange={(event) => updateRow(index, { project: event.target.value })}
                     placeholder="payments"
@@ -571,15 +642,12 @@ export default function Access() {
                       <label htmlFor={`binding-secret-${index}`} className="sr-only">
                         Secret
                       </label>
-                      <Input
+                      <SecretInput
                         id={`binding-secret-${index}`}
+                        project={row.project}
                         value={row.secret}
-                        onChange={(event) => updateRow(index, { secret: event.target.value })}
-                        placeholder="database"
-                        autoComplete="off"
-                        spellCheck={false}
+                        onChange={(next) => updateRow(index, { secret: next })}
                         disabled={busy}
-                        className="font-mono text-xs"
                       />
                     </>
                   )}
@@ -609,6 +677,14 @@ export default function Access() {
                 </div>
               ))}
             </div>
+            <datalist id="binding-projects">
+              {(projects.data ?? []).map((project) => (
+                <option key={project.name} value={project.name} />
+              ))}
+            </datalist>
+            <p className="mt-2 text-2xs text-muted-2">
+              Start typing to pick an existing project or secret; a new name can still be entered.
+            </p>
           </div>
 
           {formError !== null && (
@@ -635,9 +711,9 @@ export default function Access() {
 
       <ConfirmDialog
         open={rotating !== null}
-        title={`Rotate ${rotating?.name ?? ''}?`}
-        description="The current token stops working immediately. The new token is shown once."
-        confirmLabel="Rotate token"
+        title={`Issue a new token for ${rotating?.name ?? ''}?`}
+        description="The current token stops working immediately. The new token is shown once and cannot be retrieved later."
+        confirmLabel="Issue new token"
         busy={rotateBusy}
         error={rotateError}
         onConfirm={confirmRotate}

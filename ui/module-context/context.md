@@ -42,6 +42,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
 - `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation, add/remove rows and a JSON tree preview.
+- `ui/src/components/TokenDialog.tsx` — non-dismissible one-time token display with Copy and acknowledgement.
+- `ui/src/components/RequireAdmin.tsx` — admin route gate that keeps a known admin page mounted while `/v1/me` refreshes.
 - `ui/src/components/JsonFieldEditor.tsx` — per-field JSON dialog with an editable typed tree and a validated Raw tab.
 - `ui/src/jsonTree.ts` — pure JSON type conversion, validation, summary and key helpers.
 - `ui/src/components/JsonValueView.tsx` — read-only collapsible tree with a Raw toggle for object/array values.
@@ -83,6 +85,8 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - The boot splash lives in `index.html`; remove it in `main.tsx` after mount and keep it free of inline scripts/styles under the CSP.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
 - JSON fields are still strings on the wire: the JSON tab serializes nested values, `structuredJson` only treats object/array text as a tree, and `JsonFieldEditor` stores compact JSON from Tree while Raw preserves the text as typed.
+- Tokens are hash-only: never add a retrieval path. `TokenDialog` is non-dismissible so a stray backdrop click cannot lose the only copy of a new token.
+- `RequireAdmin` must not unmount a page once `me` is known while `/v1/me` reloads; otherwise `invalidate()` drops in-flight dialog state such as the one-time token.
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
