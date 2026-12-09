@@ -19,7 +19,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `src/index.css` defines every `--color-*` token; `:root[data-theme="dark"]` overrides them, so components consume tokens instead of hardcoded palette values.
 - `src/components/Brand.tsx` holds `HarborMark` (mint mark for the sidebar) and `HarborBadge` (navy badge for login and the favicon); `ui/public/favicon.svg` mirrors the badge and is copied to `dist/`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
-- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets and creates a secret with its fields in one dialog. `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. `useApi` and `States.tsx` standardize loading/error/reload.
+- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets and creates a secret with its fields in one dialog. `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. A field that parses as an object/array shows a compact JSON summary and opens `JsonFieldEditor`, which edits the value as a typed tree or raw JSON without switching the whole form. `useApi` and `States.tsx` standardize loading/error/reload.
 - Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
 - `src/progress.ts` counts in-flight `useApi` requests; `RouteProgress` shows a thin bar on navigation and `RoutePreloader` shows the Harbor mark only when a route is still pending after 350ms.
 - `src/refresh.ts` is a small subscription bus. `useApi` subscribes to it, and mutations (project, secret, identity) call `invalidate()` so every mounted list, counter and detail panel refetches without a browser reload.
@@ -42,6 +42,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
 - `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation, add/remove rows and a JSON tree preview.
+- `ui/src/components/JsonFieldEditor.tsx` — per-field JSON dialog with an editable typed tree and a validated Raw tab.
+- `ui/src/jsonTree.ts` — pure JSON type conversion, validation, summary and key helpers.
 - `ui/src/components/JsonValueView.tsx` — read-only collapsible tree with a Raw toggle for object/array values.
 - `ui/src/components/SecretForm.tsx` — atomic update, removal warning, uses the shared editor; `ui/src/json.ts` holds the pure helpers.
 - `ui/src/refresh.ts` — invalidation bus consumed by `useApi`; call `invalidate()` after a successful mutation.
@@ -80,7 +82,7 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - The page-fade key is the project path, not the full secret path, so project→secret selection neither remounts nor refetches the project.
 - The boot splash lives in `index.html`; remove it in `main.tsx` after mount and keep it free of inline scripts/styles under the CSP.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
-- JSON fields are still strings on the wire: the JSON tab serializes nested values, and `structuredJson` only treats object/array text as a tree.
+- JSON fields are still strings on the wire: the JSON tab serializes nested values, `structuredJson` only treats object/array text as a tree, and `JsonFieldEditor` stores compact JSON from Tree while Raw preserves the text as typed.
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.

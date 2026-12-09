@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "json-field-editor",
+  "base_sha": "9824d97392172cf1eddd80fba5c732bc5b91c517",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-09T11:30:06Z",
+  "head_sha": "9824d97392172cf1eddd80fba5c732bc5b91c517",
+  "branch": "feature/json-field-editor"
+}
