@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.5.0 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.5.0  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.5.1 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.5.1  .
 ```
 
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.5.0 \
+  --version 0.5.1 \
   -n argocd \
   --set argocd.enabled=true
 ```

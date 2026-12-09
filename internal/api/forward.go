@@ -59,6 +59,7 @@ func (s *Server) forwardTo(w http.ResponseWriter, r *http.Request, base string) 
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
+		s.logger.Warn("forward to leader failed", "url", target, "error", err)
 		writeError(w, http.StatusServiceUnavailable, codeNotReady, "the leader is unreachable; retry", nil)
 		return
 	}

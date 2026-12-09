@@ -20,7 +20,7 @@ Each node stores `store.db` (FSM), `raft.db` (log and stable store) and `snapsho
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.5.0 \
+  --version 0.5.1 \
   -n argocd \
   --set argocd.enabled=true
 ```
