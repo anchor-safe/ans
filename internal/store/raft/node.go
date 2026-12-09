@@ -330,10 +330,18 @@ func (w raftLogWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// stringAddr keeps a Raft advertise address as its configured DNS name.
+// Raft publishes Addr() as the leader address and the API forwards HTTP
+// requests to it, so resolving once at startup can pin a previous pod IP.
+type stringAddr string
+
+func (a stringAddr) Network() string { return "tcp" }
+func (a stringAddr) String() string  { return string(a) }
+
 type streamLayer struct {
-	listener  net.Listener
-	advertise net.Addr
-	tlsConfig *tls.Config
+	listener      net.Listener
+	advertiseName string
+	tlsConfig     *tls.Config
 }
 
 func newStreamLayer(bind, advertise string, tlsConfig *tls.Config) (*streamLayer, error) {
@@ -344,12 +352,11 @@ func newStreamLayer(bind, advertise string, tlsConfig *tls.Config) (*streamLayer
 	if tlsConfig != nil {
 		listener = tls.NewListener(listener, tlsConfig)
 	}
-	addr, err := net.ResolveTCPAddr("tcp", advertise)
-	if err != nil {
+	if _, err := net.ResolveTCPAddr("tcp", advertise); err != nil {
 		_ = listener.Close()
 		return nil, fmt.Errorf("resolve advertise address %s: %w", advertise, err)
 	}
-	return &streamLayer{listener: listener, advertise: addr, tlsConfig: tlsConfig}, nil
+	return &streamLayer{listener: listener, advertiseName: advertise, tlsConfig: tlsConfig}, nil
 }
 
 func (s *streamLayer) Dial(address hraft.ServerAddress, timeout time.Duration) (net.Conn, error) {
@@ -362,7 +369,7 @@ func (s *streamLayer) Dial(address hraft.ServerAddress, timeout time.Duration) (
 
 func (s *streamLayer) Accept() (net.Conn, error) { return s.listener.Accept() }
 func (s *streamLayer) Close() error              { return s.listener.Close() }
-func (s *streamLayer) Addr() net.Addr            { return s.advertise }
+func (s *streamLayer) Addr() net.Addr            { return stringAddr(s.advertiseName) }
 
 // Member describes one Raft member.
 type Member struct {

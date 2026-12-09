@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "leader-forward-address",
+  "base_sha": "5f01cfce8a2a03bf166b30f5bf96437a1820657f",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-09T09:48:06Z",
+  "head_sha": "5f01cfce8a2a03bf166b30f5bf96437a1820657f",
+  "branch": "feature/leader-forward-address"
+}

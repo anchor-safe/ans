@@ -95,6 +95,17 @@ func TestSingleNodeApplyAndVerify(t *testing.T) {
 	}
 }
 
+func TestStreamLayerKeepsAdvertiseName(t *testing.T) {
+	layer, err := newStreamLayer("127.0.0.1:0", "localhost:8300", nil)
+	if err != nil {
+		t.Fatalf("newStreamLayer: %v", err)
+	}
+	defer layer.Close()
+	if got := layer.Addr().String(); got != "localhost:8300" {
+		t.Fatalf("advertise = %q, want the configured DNS name", got)
+	}
+}
+
 func TestTLSStreamLayerRejectsPlaintext(t *testing.T) {
 	layer, err := newStreamLayer("127.0.0.1:0", "127.0.0.1:0", testTLSConfig(t))
 	if err != nil {
