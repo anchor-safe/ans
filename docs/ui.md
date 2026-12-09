@@ -83,7 +83,7 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - The editor stays in the detail panel. Fields and JSON are two views of one atomic save; values are visible while editing, **Hide values** masks them, and saving returns to the masked view.
 - Removing a field during a save shows a warning and requires confirmation.
 - Saves send the secret revision they loaded; a stale save returns `409` and tells the user to reload.
-- Access is admin-only. It binds an identity to a whole project or to one `project/secret`, shows the token once, and supports edit and revoke.
+- Access is admin-only. It binds an identity to a whole project or to one `project/secret`, opens a non-dismissible token dialog on create or rotate, and supports edit and revoke. Tokens are hash-only: the key action on a row issues a replacement, and an old token can never be shown again. Project and secret inputs suggest existing names; secrets load for the selected project, and free text still works.
 - **Viewer on all projects** is an opt-in identity flag: the identity reads and reveals every project, including future ones, and edits only where a project or secret `editor` binding exists. The list marks such identities with a `viewer by default` badge.
 - **Backups** is admin-only: it shows the S3-compatible destination, schedule, last/next run, history and a **Run now** action. S3 credentials and schedule editing stay in configuration, not the browser.
 - The same page has a **Key escrow** section: age recipient, prefix, last escrow result and keyset fingerprint, with **Escrow now**. The private age identity is never displayed or stored by the server.
@@ -146,9 +146,9 @@ Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows m
 | 12 | Delete a secret: cancel, then confirm | Cancel changes nothing; confirm removes it | pass — Escape cancels; confirm in `TestProjectAndSecretLifecycle` (API) |
 | 13 | Viewer/editor/admin on the same secret | No write controls for viewer; Access only for admin | pass — Bob had no Edit/Delete/New; Alice had no Access |
 | 14 | Open `/access` directly as admin and as a scoped user | Admin sees Access; scoped user is redirected | pass — admin opened it; Alice landed on `/projects` |
-| 15 | Create, edit and revoke an identity | Token shown once; scope chips readable; revoke confirmed | pass — token copied once, role edited, identity removed; [Access](ui/admin-access.png) |
+| 15 | Create, edit and revoke an identity | Token shown in a non-dismissible dialog; New token issues a replacement; scope chips readable; revoke confirmed | pass — token copied once, role edited, identity removed; [Access](ui/admin-access.png) |
 | 16 | Inspect storage, URL and console after flows | No secret value anywhere | pass — only `ans.token` in session storage; absent from local storage, URL and console |
-| 17 | Tab/Enter/Escape through the editor and dialogs | Labels, visible focus, Escape closes dialogs | pass — focus started on the name input and on Cancel |
+| 17 | Tab/Enter/Escape through the editor and dialogs | Labels, visible focus, Escape closes dialogs except the one-time token dialog, which requires acknowledgement | pass — focus started on the name input and on Cancel |
 | 18 | Old syntax, old route, schema-1 store | Parse error, 404, `schema_unsupported` | pass — `parse_test`, `TestOldFieldRouteIsRemoved`, `TestSchemaOneIsRejected` |
 | 19 | Workspace and Access at 375, 768 and 1440 px | No page-level horizontal overflow; detail stacks on mobile | pass — verified in Chromium; [mobile](ui/mobile-workspace.png) |
 | 20 | Create a default viewer; open a new project; add an editor binding; disable the flag | Sees every project without ACL changes, edits only the bound project, then loses all read access after the flag is removed | pass — project `dv-probe` appeared without a binding; edits stayed scoped; disabling revoked access; [Access](ui/admin-access.png) |
