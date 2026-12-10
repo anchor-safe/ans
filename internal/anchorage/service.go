@@ -199,6 +199,21 @@ func (s *Service) CastOff(ctx context.Context, passphrase string) (Status, error
 	return s.Status(), nil
 }
 
+// CastOffInit creates the keyset when the store is empty and then casts off.
+// It is the one-step bootstrap used by a fresh installation.
+func (s *Service) CastOffInit(ctx context.Context, passphrase string) (Status, error) {
+	exists, err := s.store.Exists()
+	if err != nil {
+		return Status{}, err
+	}
+	if !exists {
+		if _, err := s.Init(ctx, passphrase); err != nil {
+			return Status{}, err
+		}
+	}
+	return s.CastOff(ctx, passphrase)
+}
+
 // Moor drops key material from memory.
 func (s *Service) Moor() Status {
 	s.mu.Lock()
@@ -306,6 +321,56 @@ func (s *Service) ReplaceKeyset(ctx context.Context, keyset []byte) (Status, err
 	s.mu.Unlock()
 	s.logger.Info("anchorage keyset replaced", "version", next, "primary_key_id", primary)
 	return s.Status(), nil
+}
+
+// Reload picks up a newer envelope written by a peer. It reports whether the
+// in-memory keyset changed.
+func (s *Service) Reload(ctx context.Context) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.RLock()
+	if s.state != Underway || len(s.kek) == 0 {
+		s.mu.RUnlock()
+		return false, nil
+	}
+	kek := append([]byte(nil), s.kek...)
+	current := s.version
+	s.mu.RUnlock()
+	defer wipe(kek)
+
+	raw, err := s.store.Load()
+	if errors.Is(err, ErrStoreEmpty) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	sealed, err := openEnvelopeWithKEK(raw, kek)
+	if err != nil {
+		return false, err
+	}
+	if sealed.Version <= current {
+		wipe(sealed.Keyset)
+		return false, nil
+	}
+	primary, ids, err := crypto.InspectKeyset(sealed.Keyset)
+	if err != nil {
+		wipe(sealed.Keyset)
+		return false, ErrInvalidKeyset
+	}
+	s.mu.Lock()
+	wipe(s.keyset)
+	s.keyset = sealed.Keyset
+	s.params = sealed.Params
+	s.salt = append([]byte(nil), sealed.Salt...)
+	s.version = sealed.Version
+	s.primaryID = primary
+	s.keyIDs = ids
+	s.updated = s.now().UTC()
+	s.mu.Unlock()
+	s.logger.Info("anchorage keyset reloaded", "version", sealed.Version, "primary_key_id", primary)
+	return true, nil
 }
 
 // Import seals a recovered keyset under a new passphrase and goes underway.

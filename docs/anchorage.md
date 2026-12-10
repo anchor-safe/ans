@@ -66,6 +66,88 @@ TLS is optional on the listener: `--tls-cert`, `--tls-key` and `--tls-ca`; with
 a CA the listener requires a client certificate. Peer calls trust the same CA
 and reuse the listener certificate as the client certificate.
 
+## Kubernetes and Helm
+
+`anchorage.enabled=true` deploys Anchorage next to the backend. The backend
+StatefulSet stops mounting the keyset Secret, skips the drop-anchor Job and the
+copy-key init container, and starts with `--key-source=anchorage`. The envelope
+lives in a Kubernetes Secret; `/keys` is a memory-backed `emptyDir`, so the
+fetched keyset never touches the data PVC.
+
+```yaml
+anchorage:
+  enabled: true
+  replicas: 2
+  port: 8090
+  secretName: ""        # defaults to <fullname>-anchorage-keyset
+  tokenSecretName: ""   # defaults to <fullname>-anchorage-token
+```
+
+First install:
+
+```bash
+helm upgrade --install ans oci://... --set anchorage.enabled=true
+
+POD=$(kubectl -n argocd get pod -l app.kubernetes.io/component=anchorage \
+  -o jsonpath='{.items[0].metadata.name}')
+printf '%s\n' "$PASSPHRASE" | kubectl -n argocd exec -i "$POD" -- \
+  ans --backend http://127.0.0.1:8090 \
+  --token-file /run/secrets/anchorage-token \
+  anchorage cast-off --init
+```
+
+A full step-by-step Kubernetes tour is in [quickstart.md](quickstart.md).
+
+`cast-off` reads the passphrase from stdin; mount a file and use
+`--passphrase-file` if you prefer. The backend retries until Anchorage serves
+the keyset; a fresh install therefore waits for this one command. There is no
+auto-unseal.
+
+The Anchorage ServiceAccount may create Secrets in the namespace and may
+get/update only the envelope Secret. `networkPolicy.enabled=true` restricts
+ingress to backend pods. This package uses a token Secret, not mTLS.
+
+`restore.enabled` works with Anchorage: a `fetch-key` init container downloads
+the keyset from Anchorage into the memory-backed `/keys` before `restore-data`
+runs. Anchorage must be `underway`; cast it off first. For a full-cluster
+restore, make Anchorage serve first: recreate its envelope Secret from the etcd
+backup or import a lifeboat with `ans anchorage recover`, cast off, then let the
+backend `fetch-key` run and import the snapshot. The envelope Secret is not
+owned by Helm, so `helm uninstall` leaves it behind; delete it manually only
+when you intend to lose the keyset.
+
+## Rotation with Anchorage
+
+```bash
+ans --backend ... --token ... anchorage keyset --out keyset.bin
+ans-backend key rotate --key-file keyset.bin
+ans --backend ... --token ... anchorage replace --in keyset.bin
+kubectl -n argocd rollout restart statefulset/ans-anchor-safe
+```
+
+`replace` re-encrypts under the same passphrase and bumps the version. The
+backend fetches the keyset at startup, so restart the pods to load the new
+primary key. `ans-backend key retire` still runs offline on the exported file.
+
+## Kind end-to-end
+
+`test/e2e-kind/anchorage/run.sh` is the full path on a disposable kind cluster:
+
+```bash
+make test-e2e-kind-anchorage   # or: test/e2e-kind/anchorage/run.sh
+KEEP=1 test/e2e-kind/anchorage/run.sh   # keep the cluster for inspection
+```
+
+It creates kind, installs a default local-path StorageClass, builds and loads
+the backend image, installs the chart with `anchorage.enabled=true`, casts off
+one replica, waits for the second to take a tow, reads a value through the
+backend, rotates the keyset, checks the rotated primary key after a backend
+restart, restarts an Anchorage replica and a backend pod, and reads again.
+
+CI runs the same script from `.github/workflows/kind-e2e.yml` for changes to
+`cmd/ans-backend`, `internal/anchorage`, `deploy/backend`, `deploy/helm` or the
+script itself.
+
 ## API
 
 Every `/v1` call requires `Authorization: Bearer <token>`. `/healthz` and
@@ -92,7 +174,8 @@ boundary. In Kubernetes, put it behind mTLS and a per-workload identity.
 What this protects against:
 
 - `get secret` and etcd snapshot readers: the envelope is ciphertext.
-- accidental plaintext copies in the data directory.
+- accidental plaintext copies in the data directory or PVC; in Kubernetes the
+  fetched keyset is written only to a memory-backed volume.
 - untracked access: every keyset read and state change is logged with the
   remote address and operation.
 
@@ -110,8 +193,12 @@ Keep escrow enabled and store the age identity away from the cluster.
 
 ## Limits and next step
 
-This package ships the service, file store, token auth, peer tow and the
-operator CLI. The Kubernetes Secret store, TokenReview identity, Helm wiring,
-`ans-backend --key-source=anchorage`, Compose profile and the end-to-end drill
-land in the integration package. Until then the ans value API still reads
-`--key-file`.
+This package ships the service, file and Kubernetes Secret stores, token auth,
+peer tow, the operator CLI and the Helm integration. Still deferred:
+
+- per-workload TokenReview identity and mTLS between ans and Anchorage;
+- automatic rotation and re-encryption orchestration;
+- cloud KMS/TPM unseal.
+
+Unattended unseal is deliberately absent: a passphrase in the cluster would
+return the keyset to a Secret and defeat the point.

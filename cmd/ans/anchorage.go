@@ -46,6 +46,8 @@ func newAnchorageCommand(g *globals) *cobra.Command {
 		newAnchorageMoorCommand(g),
 		newAnchorageLifeboatCommand(g),
 		newAnchorageRecoverCommand(g),
+		newAnchorageKeysetCommand(g),
+		newAnchorageReplaceCommand(g),
 	)
 	return cmd
 }
@@ -68,6 +70,7 @@ func newAnchorageStatusCommand(g *globals) *cobra.Command {
 
 func newAnchorageCastOffCommand(g *globals) *cobra.Command {
 	passphraseFile := ""
+	initStore := false
 	cmd := &cobra.Command{
 		Use:   "cast-off",
 		Short: "Load the keyset and start serving it",
@@ -77,7 +80,7 @@ func newAnchorageCastOffCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			body := map[string]string{"passphrase": passphrase}
+			body := map[string]any{"passphrase": passphrase, "init": initStore}
 			status, err := anchorageCall(g, http.MethodPost, "/v1/anchorage/cast-off", body)
 			if err != nil {
 				return err
@@ -87,6 +90,63 @@ func newAnchorageCastOffCommand(g *globals) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&passphraseFile, "passphrase-file", "", "passphrase file; omit to read stdin")
+	cmd.Flags().BoolVar(&initStore, "init", false, "create the keyset when the store is empty")
+	return cmd
+}
+
+func newAnchorageKeysetCommand(g *globals) *cobra.Command {
+	out := ""
+	cmd := &cobra.Command{
+		Use:   "keyset",
+		Short: "Export the raw keyset for offline rotation",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			body, err := anchorageRaw(g, http.MethodGet, "/v1/anchorage/keyset", nil)
+			if err != nil {
+				return err
+			}
+			if out == "" {
+				_, err = os.Stdout.Write(body)
+				return err
+			}
+			if err := os.WriteFile(out, body, 0o600); err != nil {
+				return fmt.Errorf("write keyset: %w", err)
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "keyset written to %s\n", out)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&out, "out", "", "output file (default: stdout); mode 0600")
+	return cmd
+}
+
+func newAnchorageReplaceCommand(g *globals) *cobra.Command {
+	in := ""
+	cmd := &cobra.Command{
+		Use:   "replace",
+		Short: "Replace the keyset with a rotated one",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if in == "" {
+				return errors.New("--in is required")
+			}
+			body, err := os.ReadFile(in)
+			if err != nil {
+				return fmt.Errorf("read keyset: %w", err)
+			}
+			raw, err := anchorageRawWithType(g, http.MethodPut, "/v1/anchorage/keyset", bytes.NewReader(body), "application/octet-stream")
+			if err != nil {
+				return err
+			}
+			var status anchorageStatus
+			if err := json.Unmarshal(raw, &status); err != nil {
+				return fmt.Errorf("decode anchorage response: %w", err)
+			}
+			printAnchorageStatus(status)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&in, "in", "", "rotated keyset file")
 	return cmd
 }
 
@@ -217,6 +277,10 @@ func anchorageCall(g *globals, method, path string, body any) (anchorageStatus, 
 }
 
 func anchorageRaw(g *globals, method, path string, body io.Reader) ([]byte, error) {
+	return anchorageRawWithType(g, method, path, body, "application/json")
+}
+
+func anchorageRawWithType(g *globals, method, path string, body io.Reader, contentType string) ([]byte, error) {
 	resolved, err := g.resolve()
 	if err != nil {
 		return nil, err
@@ -228,7 +292,7 @@ func anchorageRaw(g *globals, method, path string, body io.Reader) ([]byte, erro
 	request.Header.Set("Authorization", "Bearer "+resolved.Token)
 	request.Header.Set("Accept", "application/json")
 	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Content-Type", contentType)
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	response, err := client.Do(request)

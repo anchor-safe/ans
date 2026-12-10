@@ -1,4 +1,4 @@
-{{- if .Values.raft.enabled }}
+{{- if and .Values.raft.enabled (not .Values.anchorage.enabled) }}
 {{- $fullname := include "anchor-safe.fullname" . }}
 {{- $keySecret := default (printf "%s-key" $fullname) .Values.keySecret.name }}
 apiVersion: batch/v1

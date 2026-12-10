@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +102,7 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) castOff(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Passphrase string `json:"passphrase"`
+		Init       bool   `json:"init"`
 	}
 	if err := readJSON(w, r, maxPassphraseBody, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_argument", err.Error())
@@ -108,7 +110,13 @@ func (s *Server) castOff(w http.ResponseWriter, r *http.Request) {
 	}
 	// Serialize attempts so parallel callers cannot multiply the Argon2 cost.
 	s.castMu.Lock()
-	status, err := s.service.CastOff(r.Context(), req.Passphrase)
+	var status Status
+	var err error
+	if req.Init {
+		status, err = s.service.CastOffInit(r.Context(), req.Passphrase)
+	} else {
+		status, err = s.service.CastOff(r.Context(), req.Passphrase)
+	}
 	switch {
 	case err == nil:
 		s.castMu.Unlock()
@@ -138,7 +146,7 @@ func (s *Server) moor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) keyset(w http.ResponseWriter, r *http.Request) {
-	keyset, _, err := s.service.Keyset()
+	keyset, version, err := s.service.Keyset()
 	if errors.Is(err, ErrMoored) {
 		s.event(r, "keyset", "deny")
 		writeError(w, http.StatusConflict, "anchorage_moored", "the anchorage is moored")
@@ -150,6 +158,7 @@ func (s *Server) keyset(w http.ResponseWriter, r *http.Request) {
 	}
 	defer wipe(keyset)
 	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Ans-Anchorage-Version", strconv.FormatUint(version, 10))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(keyset)
 	s.event(r, "keyset", "allow")

@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build build-embedded test test-race lint vet verify dev dev-reset dev-raft3 raft3-down raft3-smoke audit-drill helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-raft test-authz test-scopes test-cmp test-refresh e2e-raft clean
+.PHONY: build build-embedded test test-race lint vet verify dev dev-reset dev-raft3 raft3-down raft3-smoke audit-drill helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-e2e-kind-anchorage test-raft test-authz test-scopes test-cmp test-refresh e2e-raft clean
 
 build:
 	$(GO) build ./...
@@ -23,6 +23,7 @@ verify: vet test-race
 
 helm-lint:
 	helm lint deploy/helm
+	bash test/helm/anchorage-render.sh
 
 ui:
 	cd ui && npm ci && npm run build
@@ -41,6 +42,9 @@ test-embedded: ui
 
 test-e2e-kind:
 	test/e2e-kind/run.sh
+
+test-e2e-kind-anchorage:
+	test/e2e-kind/anchorage/run.sh
 
 test-raft:
 	$(GO) test -race ./internal/store/raft/... ./test/raft/...

@@ -1,4 +1,4 @@
-{{- if .Values.raft.enabled }}
+{{- if and .Values.raft.enabled (not .Values.anchorage.enabled) }}
 {{- $name := printf "%s-drop-anchor" (include "anchor-safe.fullname" .) }}
 apiVersion: v1
 kind: ServiceAccount

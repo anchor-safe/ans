@@ -48,6 +48,27 @@ func TestAnchorageCallReturnsErrorEnvelope(t *testing.T) {
 	}
 }
 
+func TestAnchorageCallSendsInit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		if body["init"] != true || body["passphrase"] != "pass" {
+			t.Fatalf("body = %+v", body)
+		}
+		_ = json.NewEncoder(w).Encode(anchorageStatus{State: "underway", Initialized: true, Version: 1})
+	}))
+	defer server.Close()
+	status, err := anchorageCall(&globals{backend: server.URL, token: "test-token"}, http.MethodPost, "/v1/anchorage/cast-off", map[string]any{"passphrase": "pass", "init": true})
+	if err != nil {
+		t.Fatalf("anchorageCall: %v", err)
+	}
+	if status.State != "underway" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
 func TestReadAnchoragePassphrase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "passphrase")
 	if err := os.WriteFile(path, []byte("correct horse battery staple\n"), 0o600); err != nil {

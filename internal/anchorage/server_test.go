@@ -133,6 +133,9 @@ func TestCastOffKeysetReplaceAndMoor(t *testing.T) {
 	if got := resp.Header.Get("Content-Type"); got != "application/octet-stream" {
 		t.Fatalf("Content-Type = %q", got)
 	}
+	if got := resp.Header.Get("X-Ans-Anchorage-Version"); got != "1" {
+		t.Fatalf("version header = %q", got)
+	}
 
 	replacement := testKeyset(t)
 	resp, body = request(t, http.MethodPut, server.URL+"/v1/anchorage/keyset", serverToken, replacement)
@@ -149,6 +152,22 @@ func TestCastOffKeysetReplaceAndMoor(t *testing.T) {
 	resp, _ = request(t, http.MethodGet, server.URL+"/v1/anchorage/keyset", serverToken, nil)
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("keyset after moor = %d", resp.StatusCode)
+	}
+}
+
+func TestCastOffInitEndpoint(t *testing.T) {
+	service, server := testHTTPServer(t, t.TempDir())
+	body, _ := json.Marshal(map[string]any{"passphrase": testPassphrase, "init": true})
+	resp, raw := request(t, http.MethodPost, server.URL+"/v1/anchorage/cast-off", serverToken, body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("cast off init = %d, %s", resp.StatusCode, raw)
+	}
+	var status Status
+	if err := json.Unmarshal(raw, &status); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if status.State != Underway || status.Version != 1 || !service.Underway() {
+		t.Fatalf("status = %+v", status)
 	}
 }
 

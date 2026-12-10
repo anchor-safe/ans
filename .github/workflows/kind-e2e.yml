@@ -1,0 +1,39 @@
+name: kind-e2e
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "cmd/ans-backend/**"
+      - "internal/anchorage/**"
+      - "deploy/backend/**"
+      - "deploy/helm/**"
+      - "test/e2e-kind/anchorage/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kind-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  anchorage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.4
+      - name: Install kind
+        run: |
+          curl -fsSL -o /tmp/kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+          chmod +x /tmp/kind
+          sudo mv /tmp/kind /usr/local/bin/kind
+      - name: Run Anchorage kind e2e
+        run: bash test/e2e-kind/anchorage/run.sh

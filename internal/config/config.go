@@ -96,17 +96,22 @@ type KeyEscrowConfig struct {
 
 // Config is the resolved backend configuration.
 type Config struct {
-	Listen    string
-	BasePath  string
-	DataDir   string
-	KeyFile   string
-	Token     string
-	TokenFile string
-	LogLevel  string
-	Audit     AuditConfig
-	Backup    BackupConfig
-	KeyEscrow KeyEscrowConfig
-	Argo      ArgoConfig
+	Listen             string
+	BasePath           string
+	DataDir            string
+	KeyFile            string
+	KeySource          string
+	AnchorageURL       string
+	AnchorageToken     string
+	AnchorageTokenFile string
+	AnchorageCA        string
+	Token              string
+	TokenFile          string
+	LogLevel           string
+	Audit              AuditConfig
+	Backup             BackupConfig
+	KeyEscrow          KeyEscrowConfig
+	Argo               ArgoConfig
 
 	RaftEnabled   bool
 	RaftID        string
@@ -131,6 +136,11 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("base-path", "", "base path for the UI and API, for example /ans")
 	fs.String("data-dir", "", "directory holding the data store")
 	fs.String("key-file", "", "path to the Tink keyset file")
+	fs.String("key-source", "file", "keyset source: file or anchorage")
+	fs.String("anchorage-url", "", "Anchorage service base URL")
+	fs.String("anchorage-token", "", "Anchorage bearer token")
+	fs.String("anchorage-token-file", "", "file containing the Anchorage bearer token")
+	fs.String("anchorage-ca", "", "CA bundle for the Anchorage service")
 	fs.String("token", "", "bearer token accepted from API clients")
 	fs.String("token-file", "", "file containing the bearer token")
 	fs.String("log-level", "", "log level: debug, info, warn or error")
@@ -197,6 +207,11 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("base_path", "")
 	v.SetDefault("data_dir", "")
 	v.SetDefault("key_file", "")
+	v.SetDefault("key_source", "file")
+	v.SetDefault("anchorage_url", "")
+	v.SetDefault("anchorage_token", "")
+	v.SetDefault("anchorage_token_file", "")
+	v.SetDefault("anchorage_ca", "")
 	v.SetDefault("token", "")
 	v.SetDefault("token_file", "")
 	v.SetDefault("log_level", "info")
@@ -273,6 +288,11 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"base-path", "base_path"},
 		{"data-dir", "data_dir"},
 		{"key-file", "key_file"},
+		{"key-source", "key_source"},
+		{"anchorage-url", "anchorage_url"},
+		{"anchorage-token", "anchorage_token"},
+		{"anchorage-token-file", "anchorage_token_file"},
+		{"anchorage-ca", "anchorage_ca"},
 		{"token", "token"},
 		{"token-file", "token_file"},
 		{"log-level", "log_level"},
@@ -337,13 +357,18 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	}
 
 	cfg := Config{
-		Listen:    v.GetString("listen"),
-		BasePath:  v.GetString("base_path"),
-		DataDir:   v.GetString("data_dir"),
-		KeyFile:   v.GetString("key_file"),
-		Token:     v.GetString("token"),
-		TokenFile: v.GetString("token_file"),
-		LogLevel:  v.GetString("log_level"),
+		Listen:             v.GetString("listen"),
+		BasePath:           v.GetString("base_path"),
+		DataDir:            v.GetString("data_dir"),
+		KeyFile:            v.GetString("key_file"),
+		KeySource:          v.GetString("key_source"),
+		AnchorageURL:       v.GetString("anchorage_url"),
+		AnchorageToken:     v.GetString("anchorage_token"),
+		AnchorageTokenFile: v.GetString("anchorage_token_file"),
+		AnchorageCA:        v.GetString("anchorage_ca"),
+		Token:              v.GetString("token"),
+		TokenFile:          v.GetString("token_file"),
+		LogLevel:           v.GetString("log_level"),
 		Audit: AuditConfig{
 			MaxEvents: v.GetInt("audit.max_events"),
 			MaxAge:    v.GetDuration("audit.max_age"),
@@ -609,6 +634,18 @@ func (c Config) Validate() error {
 	if c.KeyFile == "" {
 		errs = append(errs, errors.New("key-file is required"))
 	}
+	switch c.KeySource {
+	case "", "file":
+	case "anchorage":
+		if c.AnchorageURL == "" {
+			errs = append(errs, errors.New("anchorage-url is required for key-source=anchorage"))
+		}
+		if c.AnchorageToken == "" && c.AnchorageTokenFile == "" {
+			errs = append(errs, errors.New("anchorage-token or anchorage-token-file is required for key-source=anchorage"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("unknown key source %q", c.KeySource))
+	}
 	if len(c.Token) < MinTokenLength {
 		errs = append(errs, fmt.Errorf("token is required and must be at least %d bytes", MinTokenLength))
 	}
@@ -678,11 +715,17 @@ func (c Config) Redacted() map[string]string {
 	if c.Argo.Token != "" {
 		argoToken = "set"
 	}
+	anchorageToken := "unset"
+	if c.AnchorageToken != "" || c.AnchorageTokenFile != "" {
+		anchorageToken = "set"
+	}
 	return map[string]string{
 		"listen":                          c.Listen,
 		"base_path":                       c.BasePath,
 		"data_dir":                        c.DataDir,
 		"key_file":                        c.KeyFile,
+		"key_source":                      c.KeySource,
+		"anchorage_url":                   c.AnchorageURL,
 		"token":                           token,
 		"log_level":                       c.LogLevel,
 		"audit.max_events":                fmt.Sprintf("%d", c.Audit.MaxEvents),
@@ -697,6 +740,7 @@ func (c Config) Redacted() map[string]string {
 		"argocd.timeout":                  c.Argo.Timeout.String(),
 		"argocd.retries":                  fmt.Sprintf("%d", c.Argo.Retries),
 		"argocd.token":                    argoToken,
+		"anchorage_token":                 anchorageToken,
 		"raft_enabled":                    fmt.Sprintf("%t", c.RaftEnabled),
 		"raft_id":                         c.RaftID,
 		"raft_bind":                       c.RaftBind,

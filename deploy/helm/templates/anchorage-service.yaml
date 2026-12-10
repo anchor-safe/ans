@@ -1,0 +1,36 @@
+{{- if .Values.anchorage.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "anchor-safe.anchorageFullname" . }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+    app.kubernetes.io/component: anchorage
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ include "anchor-safe.name" . }}-anchorage
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.anchorage.port }}
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "anchor-safe.anchorageFullname" . }}-headless
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+    app.kubernetes.io/component: anchorage
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: {{ include "anchor-safe.name" . }}-anchorage
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.anchorage.port }}
+      targetPort: http
+{{- end }}

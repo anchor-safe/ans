@@ -87,6 +87,33 @@ keySecret:
   name: ""
   kubectlImage: alpine/k8s:1.31.0
 
+# Optional keyset custody service. When enabled, the backend fetches the
+# keyset from Anchorage instead of mounting keySecret, and the drop-anchor job
+# and copy-key init container are skipped. The envelope lives in a Kubernetes
+# Secret; /keys is a memory-backed emptyDir. A fresh install still needs one
+# manual `ans anchorage cast-off --init`; there is no auto-unseal.
+anchorage:
+  enabled: false
+  replicas: 2
+  port: 8090
+  # Empty names default to <fullname>-anchorage-keyset and
+  # <fullname>-anchorage-token.
+  secretName: ""
+  tokenSecretName: ""
+  # Optional fixed token; when empty Helm generates one and preserves it.
+  token: ""
+  pdb:
+    enabled: true
+    minAvailable: 1
+  # Argon2id uses about 64 MiB during cast off; keep headroom above it.
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+
 service:
   type: ClusterIP
   port: 80

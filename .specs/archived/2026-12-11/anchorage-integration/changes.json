@@ -1,0 +1,483 @@
+{
+  "version": 1,
+  "slug": "anchorage-integration",
+  "base_sha": "275c43bda3dd9546eca50c52a904dd7997c49853",
+  "head_sha": "a2391f4f78c7435ac7e0d98a35df004a71d7b142",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T23:13:39Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "a2391f4f78c7435ac7e0d98a35df004a71d7b142",
+      "subject": "feat: Anchorage integration — Helm and ans key source"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": ".github/workflows/kind-e2e.yml",
+      "status": "A",
+      "additions": 39,
+      "tasks": [
+        "T7.4"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-10-235000-anchorage-integration.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-11-010000-kind-e2e.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 5,
+      "deletions": 1,
+      "tasks": [
+        "T5.3",
+        "T7.4"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T6.3"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/anchorage.go",
+      "status": "M",
+      "additions": 62,
+      "deletions": 3,
+      "tasks": [
+        "T1.1",
+        "T7.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/keysource.go",
+      "status": "A",
+      "additions": 186,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "fetchAnchorageKeyset"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/keysource_test.go",
+      "status": "A",
+      "additions": 127,
+      "tasks": [
+        "T5.2"
+      ],
+      "anchors": [
+        "TestFetchAnchorageKeysetWritesKeyFile"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 8,
+      "deletions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "cmd/ans/anchorage.go",
+      "status": "M",
+      "additions": 66,
+      "deletions": 2,
+      "tasks": [
+        "T1.2",
+        "T2.2"
+      ],
+      "anchors": [
+        "newAnchorageKeysetCommand"
+      ]
+    },
+    {
+      "path": "cmd/ans/anchorage_test.go",
+      "status": "M",
+      "additions": 21,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-10-235000-anchorage-integration.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-11-010000-kind-e2e.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/backend/Dockerfile",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-10-235000-anchorage-integration.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-11-010000-kind-e2e.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 25,
+      "deletions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/_helpers.tpl",
+      "status": "M",
+      "additions": 38,
+      "tasks": [
+        "T3.1",
+        "T7.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-networkpolicy.yaml",
+      "status": "A",
+      "additions": 24,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-pdb.yaml",
+      "status": "A",
+      "additions": 15,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-rbac.yaml",
+      "status": "A",
+      "additions": 43,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-service.yaml",
+      "status": "A",
+      "additions": 36,
+      "tasks": [
+        "T3.1",
+        "T7.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-statefulset.yaml",
+      "status": "A",
+      "additions": 113,
+      "tasks": [
+        "T3.1",
+        "T7.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-token-secret.yaml",
+      "status": "A",
+      "additions": 12,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 54,
+      "deletions": 1,
+      "tasks": [
+        "T3.2",
+        "T3.4"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/drop-anchor-job.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/drop-anchor-rbac.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 27,
+      "tasks": [
+        "T3.1",
+        "T7.1"
+      ]
+    },
+    {
+      "path": "docs/anchorage.md",
+      "status": "M",
+      "additions": 93,
+      "deletions": 6,
+      "tasks": [
+        "T6.1",
+        "T6.3"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "A",
+      "additions": 234,
+      "tasks": [
+        "T6.3"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 3,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/blob.go",
+      "status": "M",
+      "additions": 35,
+      "tasks": [
+        "T7.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/kube.go",
+      "status": "A",
+      "additions": 296,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "KubeStore"
+      ]
+    },
+    {
+      "path": "internal/anchorage/kube_test.go",
+      "status": "A",
+      "additions": 127,
+      "tasks": [
+        "T5.1"
+      ],
+      "anchors": [
+        "TestKubeStoreCreateThenUpdate"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/changelog/2026-12-10-235000-anchorage-integration.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/changelog/2026-12-11-010000-kind-e2e.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/context.md",
+      "status": "M",
+      "additions": 10,
+      "deletions": 4,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server_test.go",
+      "status": "M",
+      "additions": 19,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/service.go",
+      "status": "M",
+      "additions": 65,
+      "tasks": [
+        "T1.2",
+        "T7.2"
+      ],
+      "anchors": [
+        "CastOffInit",
+        "Reload"
+      ]
+    },
+    {
+      "path": "internal/anchorage/service_test.go",
+      "status": "M",
+      "additions": 65,
+      "deletions": 1,
+      "tasks": [
+        "T5.2",
+        "T7.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 62,
+      "deletions": 18,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/changelog/2026-12-10-235000-anchorage-key-source.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-10-235000-anchorage-integration.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/anchorage/run.sh",
+      "status": "A",
+      "additions": 172,
+      "tasks": [
+        "T7.3"
+      ]
+    },
+    {
+      "path": "test/helm/anchorage-render.sh",
+      "status": "A",
+      "additions": 69,
+      "tasks": [
+        "T3.4",
+        "T5.3",
+        "T7.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-11-010000-kind-e2e.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    ".specs/active/anchorage-integration/evidence.md",
+    ".specs/active/anchorage-integration/keysource.log",
+    ".specs/active/anchorage-integration/kind-e2e.log",
+    ".specs/active/anchorage-integration/rotation.log",
+    ".specs/active/anchorage-integration/spec.md",
+    ".specs/active/anchorage-integration/tasks.md"
+  ],
+  "artifacts": [
+    ".specs/active/anchorage-integration/evidence.md",
+    ".specs/active/anchorage-integration/keysource.log",
+    ".specs/active/anchorage-integration/kind-e2e.log",
+    ".specs/active/anchorage-integration/rotation.log",
+    ".specs/active/anchorage-integration/spec.md",
+    ".specs/active/anchorage-integration/tasks.md"
+  ]
+}

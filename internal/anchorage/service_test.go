@@ -20,8 +20,13 @@ const testPassphrase = "correct horse battery staple"
 
 func testService(t *testing.T, dir string, peers []string, token string) *Service {
 	t.Helper()
+	return testServiceWithStore(t, NewFileStore(filepath.Join(dir, "keys", "anchorage-keyset.json")), peers, token)
+}
+
+func testServiceWithStore(t *testing.T, store Store, peers []string, token string) *Service {
+	t.Helper()
 	service, err := New(Options{
-		Store:  NewFileStore(filepath.Join(dir, "keys", "anchorage-keyset.json")),
+		Store:  store,
 		KDF:    testKDF(),
 		Peers:  peers,
 		Token:  token,
@@ -68,6 +73,24 @@ func TestInitCastOffAndMoor(t *testing.T) {
 	}
 	if _, _, err := service.Keyset(); !errors.Is(err, ErrMoored) {
 		t.Fatalf("keyset while moored err = %v", err)
+	}
+}
+
+func TestCastOffInitCreatesKeyset(t *testing.T) {
+	service := testService(t, t.TempDir(), nil, "token")
+	status, err := service.CastOffInit(context.Background(), testPassphrase)
+	if err != nil {
+		t.Fatalf("CastOffInit: %v", err)
+	}
+	if status.State != Underway || !status.Initialized || status.Version != 1 || status.PrimaryKeyID == 0 {
+		t.Fatalf("status = %+v", status)
+	}
+	second, err := service.CastOffInit(context.Background(), testPassphrase)
+	if err != nil {
+		t.Fatalf("second CastOffInit: %v", err)
+	}
+	if second.Version != 1 || second.State != Underway {
+		t.Fatalf("second status = %+v", second)
 	}
 }
 
@@ -207,6 +230,47 @@ func TestTowFromPeer(t *testing.T) {
 	client2 := testService(t, t.TempDir(), []string{mooredHTTP.URL}, token)
 	if took, err := client2.Tow(context.Background()); took || err == nil {
 		t.Fatalf("tow from moored = %v, %v", took, err)
+	}
+}
+
+func TestReloadPicksUpPeerRotation(t *testing.T) {
+	const token = "peer-token"
+	path := filepath.Join(t.TempDir(), "keys", "anchorage-keyset.json")
+	peer := testServiceWithStore(t, NewFileStore(path), nil, token)
+	if _, err := peer.Init(context.Background(), testPassphrase); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	if _, err := peer.CastOff(context.Background(), testPassphrase); err != nil {
+		t.Fatalf("CastOff: %v", err)
+	}
+	server, err := NewServer(peer, token, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	httpServer := httptest.NewServer(server.Handler())
+	defer httpServer.Close()
+
+	client := testServiceWithStore(t, NewFileStore(path), []string{httpServer.URL}, token)
+	if took, err := client.Tow(context.Background()); err != nil || !took {
+		t.Fatalf("Tow = %v, %v", took, err)
+	}
+	replacement := testKeyset(t)
+	if _, err := peer.ReplaceKeyset(context.Background(), replacement); err != nil {
+		t.Fatalf("ReplaceKeyset: %v", err)
+	}
+	changed, err := client.Reload(context.Background())
+	if err != nil || !changed {
+		t.Fatalf("Reload = %v, %v", changed, err)
+	}
+	clientKeyset, version, err := client.Keyset()
+	if err != nil {
+		t.Fatalf("Keyset: %v", err)
+	}
+	if version != 2 || string(clientKeyset) != string(replacement) {
+		t.Fatalf("version = %d, keyset matches = %t", version, string(clientKeyset) == string(replacement))
+	}
+	if changed, err := client.Reload(context.Background()); err != nil || changed {
+		t.Fatalf("second Reload = %v, %v", changed, err)
 	}
 }
 

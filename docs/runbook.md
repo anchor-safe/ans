@@ -390,9 +390,14 @@ age-encrypted `lifeboat` for recovery. Full API, states and threat model:
   needs the passphrase or a lifeboat, by design.
 - Keep key escrow enabled. The lifeboat is a second offline copy, not a
   replacement for escrow.
-- Kubernetes Secret storage, TokenReview identity and Helm wiring are not part
-  of this release; the value API still reads `--key-file` until the integration
-  package lands.
+- Helm: set `anchorage.enabled=true`, then run one
+  `ans anchorage cast-off --init` command from the pod. The backend fetches the
+  keyset and starts without a keyset Secret.
+- With `restore.enabled`, a `fetch-key` init container downloads the keyset
+  before `restore-data`. Restore Anchorage first (envelope Secret or lifeboat),
+  cast it off, then let the backend restore run.
+- Kubernetes Secret storage, per-workload TokenReview identity and mTLS are not
+  part of this release; the in-cluster path uses a token Secret.
 
 ## Upgrades
 

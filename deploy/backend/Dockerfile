@@ -18,6 +18,7 @@ RUN go mod download
 COPY . .
 COPY --from=ui /src/dist ./ui/dist
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -tags ui -trimpath -ldflags "-s -w" -o /out/ans-backend ./cmd/ans-backend
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} go build -trimpath -ldflags "-s -w" -o /out/ans ./cmd/ans
 
 # The CA bundle is architecture-independent; build it once on the host.
 FROM --platform=$BUILDPLATFORM alpine:3.22 AS certs
@@ -26,5 +27,6 @@ RUN apk add --no-cache ca-certificates
 FROM alpine:3.22
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/ans-backend /usr/local/bin/ans-backend
+COPY --from=build /out/ans /usr/local/bin/ans
 USER 65532
 ENTRYPOINT ["ans-backend"]
