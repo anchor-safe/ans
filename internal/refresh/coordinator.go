@@ -164,7 +164,7 @@ func (c *Coordinator) dispatchLoop() {
 				continue
 			}
 			for _, app := range apps {
-				c.schedule(app, change, 0)
+				c.schedule(app, change, c.opts.Debounce)
 			}
 		}
 	}
@@ -195,6 +195,7 @@ func (c *Coordinator) schedule(app store.AppRef, change Change, delay time.Durat
 	if current, ok := c.pending[key]; ok {
 		current.app = app
 		current.change = change
+		current.due = now.Add(delay)
 		c.pending[key] = current
 	} else {
 		c.pending[key] = pendingApp{app: app, change: change, due: now.Add(delay)}
