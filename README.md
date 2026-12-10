@@ -4,6 +4,8 @@ Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret val
 
 > Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 4 stores a project index with environments and one encrypted record per secret; schema 1–3 data is a hard break with no migration path.
 
+> New here? Follow [docs/quickstart.md](docs/quickstart.md) for a guided install on k3s/Kubernetes with the UI, roles and Anchorage.
+
 ## What works today
 
 - Projects hold environments; each environment holds named secrets, and each secret holds named fields. Schema 4 stores an encrypted project index plus one encrypted record per secret.

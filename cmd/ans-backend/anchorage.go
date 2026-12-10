@@ -27,6 +27,10 @@ func runAnchorage(args []string) error {
 	fs := pflag.NewFlagSet("ans-backend anchorage", pflag.ContinueOnError)
 	listen := fs.String("listen", ":8090", "HTTP listen address")
 	dataDir := fs.String("data-dir", "", "directory holding the encrypted keyset envelope")
+	kubeSecret := fs.String("kube-secret", "", "Kubernetes Secret as namespace/name; replaces --data-dir")
+	kubeAPI := fs.String("kube-api", "", "Kubernetes API base URL (default in-cluster)")
+	kubeToken := fs.String("kube-token-file", "", "Kubernetes bearer token file (default service account token)")
+	kubeCA := fs.String("kube-ca", "", "Kubernetes CA bundle file (default service account CA)")
 	token := fs.String("token", "", "bearer token for the /v1 API")
 	tokenFile := fs.String("token-file", "", "file containing the bearer token")
 	passphraseFile := fs.String("passphrase-file", "", "passphrase file; '-' reads stdin")
@@ -39,8 +43,11 @@ func runAnchorage(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if strings.TrimSpace(*dataDir) == "" {
-		return errors.New("--data-dir is required")
+	if strings.TrimSpace(*dataDir) == "" && strings.TrimSpace(*kubeSecret) == "" {
+		return errors.New("--data-dir or --kube-secret is required")
+	}
+	if strings.TrimSpace(*dataDir) != "" && strings.TrimSpace(*kubeSecret) != "" {
+		return errors.New("--data-dir and --kube-secret are mutually exclusive")
 	}
 	if (*tlsCert == "") != (*tlsKey == "") {
 		return errors.New("--tls-cert and --tls-key must be set together")
@@ -55,8 +62,28 @@ func runAnchorage(args []string) error {
 	if err != nil {
 		return err
 	}
+	var store anchorage.Store
+	if *kubeSecret != "" {
+		namespace, name, err := splitKubeSecret(*kubeSecret)
+		if err != nil {
+			return err
+		}
+		kubeStore, err := anchorage.NewKubeStore(anchorage.KubeOptions{
+			Namespace: namespace,
+			Name:      name,
+			BaseURL:   *kubeAPI,
+			TokenFile: *kubeToken,
+			CAFile:    *kubeCA,
+		})
+		if err != nil {
+			return err
+		}
+		store = kubeStore
+	} else {
+		store = anchorage.NewFileStore(anchorageStorePath(*dataDir))
+	}
 	service, err := anchorage.New(anchorage.Options{
-		Store:  anchorage.NewFileStore(anchorageStorePath(*dataDir)),
+		Store:  store,
 		Token:  tokenValue,
 		Peers:  splitList(*peers),
 		Logger: logger,
@@ -101,6 +128,7 @@ func runAnchorage(args []string) error {
 	if len(service.Status().Peers) > 0 && !service.Underway() {
 		go towLoop(ctx, service, logger)
 	}
+	go reloadLoop(ctx, service, logger)
 
 	server, err := anchorage.NewServer(service, tokenValue, logger)
 	if err != nil {
@@ -153,6 +181,25 @@ func runAnchorage(args []string) error {
 	}
 }
 
+func reloadLoop(ctx context.Context, service *anchorage.Service, logger *slog.Logger) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		changed, err := service.Reload(ctx)
+		if err != nil && ctx.Err() == nil {
+			logger.Warn("anchorage reload failed", "error", err)
+		}
+		if changed {
+			logger.Info("anchorage picked up a peer rotation")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 func towLoop(ctx context.Context, service *anchorage.Service, logger *slog.Logger) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -177,6 +224,18 @@ func towLoop(ctx context.Context, service *anchorage.Service, logger *slog.Logge
 
 func anchorageStorePath(dataDir string) string {
 	return filepath.Join(dataDir, "anchorage-keyset.json")
+}
+
+func splitKubeSecret(value string) (namespace, name string, err error) {
+	parts := strings.Split(strings.TrimSpace(value), "/")
+	switch len(parts) {
+	case 1:
+		return "", parts[0], nil
+	case 2:
+		return parts[0], parts[1], nil
+	default:
+		return "", "", errors.New("--kube-secret must be name or namespace/name")
+	}
 }
 
 func resolveAnchorageToken(token, tokenFile string) (string, error) {

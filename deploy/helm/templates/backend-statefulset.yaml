@@ -3,6 +3,7 @@
 {{- $headless := include "anchor-safe.headless" . }}
 {{- $keySecret := default (printf "%s-key" $fullname) .Values.keySecret.name }}
 {{- $tlsSecret := printf "%s-peer-tls" $fullname }}
+{{- $anchorageTokenSecret := include "anchor-safe.anchorageTokenSecret" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -39,7 +40,9 @@ spec:
                   matchLabels:
                     {{- include "anchor-safe.selectorLabels" . | nindent 20 }}
                 topologyKey: kubernetes.io/hostname
+      {{- if or (not .Values.anchorage.enabled) .Values.restore.enabled }}
       initContainers:
+        {{- if not .Values.anchorage.enabled }}
         - name: copy-key
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -58,6 +61,31 @@ spec:
               readOnly: true
             - name: keys
               mountPath: /keys
+        {{- end }}
+        {{- if and .Values.anchorage.enabled .Values.restore.enabled }}
+        - name: fetch-key
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              exec /usr/local/bin/ans                 --backend {{ include "anchor-safe.anchorageURL" . }} \
+                --token-file /run/secrets/anchorage-token \
+                anchorage keyset --out /keys/master.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+            - name: anchorage-token
+              mountPath: /run/secrets
+              readOnly: true
+        {{- end }}
         {{- if .Values.restore.enabled }}
         {{- if not .Values.backup.s3.existingSecret }}
         {{- fail "restore.enabled requires backup.s3.existingSecret" }}
@@ -122,6 +150,7 @@ spec:
               readOnly: true
             {{- end }}
         {{- end }}
+      {{- end }}
       containers:
         - name: backend
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -138,6 +167,11 @@ spec:
                 --listen={{ .Values.listen | quote }} \
                 --data-dir=/data \
                 --key-file=/keys/master.key \
+                {{- if .Values.anchorage.enabled }}
+                --key-source=anchorage \
+                --anchorage-url={{ include "anchor-safe.anchorageURL" . }} \
+                --anchorage-token-file=/run/secrets/anchorage-token \
+                {{- end }}
                 --log-level={{ .Values.logLevel | quote }} \
                 --raft-enabled \
                 --raft-id="$HOSTNAME" \
@@ -305,6 +339,11 @@ spec:
               mountPath: /data
             - name: keys
               mountPath: /keys
+            {{- if .Values.anchorage.enabled }}
+            - name: anchorage-token
+              mountPath: /run/secrets
+              readOnly: true
+            {{- end }}
             {{- if .Values.raft.tls.enabled }}
             - name: raft-tls
               mountPath: /raft-tls
@@ -326,12 +365,26 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- if not .Values.anchorage.enabled }}
         - name: key-src
           secret:
             secretName: {{ $keySecret }}
             defaultMode: 0440
+        {{- end }}
         - name: keys
-          emptyDir: {}
+          emptyDir:
+            {{- if .Values.anchorage.enabled }}
+            medium: Memory
+            {{- end }}
+        {{- if .Values.anchorage.enabled }}
+        - name: anchorage-token
+          secret:
+            secretName: {{ $anchorageTokenSecret }}
+            defaultMode: 0440
+            items:
+              - key: token
+                path: anchorage-token
+        {{- end }}
         {{- if .Values.raft.tls.enabled }}
         - name: raft-tls
           secret:

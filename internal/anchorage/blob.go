@@ -183,6 +183,41 @@ func openEnvelope(raw []byte, passphrase string) (sealedKeyset, error) {
 	}, nil
 }
 
+// openEnvelopeWithKEK decrypts an envelope with an already derived KEK. It is
+// used by a running replica to pick up a rotation written by a peer.
+func openEnvelopeWithKEK(raw, kek []byte) (sealedKeyset, error) {
+	env, err := decodeEnvelope(raw)
+	if err != nil {
+		return sealedKeyset{}, err
+	}
+	if len(kek) != kdfKeyLength {
+		return sealedKeyset{}, errors.New("keyset encryption key is invalid")
+	}
+	if len(env.Salt) != saltLength || len(env.Nonce) != nonceLength {
+		return sealedKeyset{}, errors.New("envelope salt or nonce is invalid")
+	}
+	block, err := aes.NewCipher(kek)
+	if err != nil {
+		return sealedKeyset{}, fmt.Errorf("init cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return sealedKeyset{}, fmt.Errorf("init gcm: %w", err)
+	}
+	plain, err := gcm.Open(nil, env.Nonce, env.Ciphertext, []byte(blobFormat))
+	if err != nil {
+		return sealedKeyset{}, errors.New("envelope does not open with this key")
+	}
+	return sealedKeyset{
+		Keyset:  plain,
+		KEK:     append([]byte(nil), kek...),
+		Params:  env.KDF,
+		Salt:    env.Salt,
+		Version: env.Version,
+		Updated: env.UpdatedAt,
+	}, nil
+}
+
 // inspectEnvelope reads metadata without decrypting.
 func inspectEnvelope(raw []byte) (uint64, time.Time, error) {
 	env, err := decodeEnvelope(raw)

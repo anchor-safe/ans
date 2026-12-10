@@ -8,8 +8,8 @@ operator has cast off. One job: custody, not secret storage.
 ## Responsibilities
 
 - Owns: the `ans-anchorage-1` envelope (Argon2id + AES-256-GCM), the
-  `moored`/`underway` state machine, the file store, the HTTP API, peer tow and
-  the age lifeboat.
+  `moored`/`underway` state machine, the file and Kubernetes Secret stores, the
+  HTTP API, peer tow, one-step `cast-off --init` and the age lifeboat.
 - Does not own: the value API, the Tink keyset format (owned by
   `internal/crypto`), key escrow, Kubernetes Secret storage or Helm wiring.
 
@@ -19,9 +19,13 @@ operator has cast off. One job: custody, not secret storage.
   the envelope so a future default change can still open older blobs. Re-sealing
   on rotation keeps the salt and KEK, so the operator passphrase stays valid.
 - `store.go` writes a 0600 file atomically inside a 0700 directory.
+- `kube.go` stores the envelope in one Kubernetes Secret, creates it when
+  missing and updates it with `resourceVersion`; it uses the pod service account
+  token and is restricted by a Role to the envelope name.
 - `service.go` holds the keyset and KEK only in memory while `underway`;
   `moor` wipes both. `tow` copies keyset + KEK + KDF parameters + salt from a
-  trusted peer.
+  trusted peer. `reload` re-opens a newer envelope with the loaded KEK so a
+  rotation written by one replica reaches the others within seconds.
 - `server.go` exposes `/v1/anchorage/*` behind a bearer token, plus open
   `/healthz` and `/readyz`. Readiness reports `anchorage_moored` until cast off.
 - `cmd/ans-backend/anchorage.go` runs the service; `cmd/ans/anchorage.go` is the
@@ -32,7 +36,9 @@ operator has cast off. One job: custody, not secret storage.
 - Envelope: JSON with `format: ans-anchorage-1`, `version`, `kdf`, `salt`,
   `nonce`, `ciphertext`, `updated_at`.
 - API error envelope: `{"error":{"code":"...","message":"..."}}`.
-- Keyset transport is `application/octet-stream`; no-store on `/v1`.
+- Keyset transport is `application/octet-stream` with
+  `X-Ans-Anchorage-Version`; no-store on `/v1`.
+- Secret key is `keyset`; the envelope is the same JSON as the file store.
 - States are `moored` and `underway`; the readiness reason is
   `anchorage_moored`.
 

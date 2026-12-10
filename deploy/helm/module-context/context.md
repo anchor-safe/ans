@@ -3,14 +3,15 @@
 ## Purpose
 
 Install the backend/Raft StatefulSet, token/key/peer TLS Secrets, optional
-PDB/NetworkPolicy and the CMP ConfigMap/repo-server patch. The backend pod
-disables service-account token automounting; TLS is terminated outside the
-chart.
+PDB/NetworkPolicy, the optional Anchorage keyset custody service and the CMP
+ConfigMap/repo-server patch. The backend pod disables service-account token
+automounting; TLS is terminated outside the chart.
 
 ## Responsibilities
 
-- Owns: chart values, StatefulSet/service/drop-anchor key job, PDB/NetworkPolicy, CMP
-  ConfigMap, repo-server patch, refresh configuration/token/CA wiring.
+- Owns: chart values, StatefulSet/service/drop-anchor key job, optional Anchorage
+  Deployment/Service/token/RBAC/PDB/NetworkPolicy, CMP ConfigMap, repo-server
+  patch, refresh configuration/token/CA wiring.
 - Does not own: the CMP sidecar image contents or Argo CD itself.
 
 ## How it works
@@ -19,7 +20,18 @@ chart.
   retention), escrow and `argocd`: plugin image/helm credentials plus
   `argocd.refresh`.
 - `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh and mounts an
-  optional Argo CA Secret.
+  optional Argo CA Secret. With `anchorage.enabled=true` it skips `copy-key` and
+  `drop-anchor`, uses a memory-backed `/keys`, mounts the token Secret and
+  passes `--key-source=anchorage`, `--anchorage-url` and
+  `--anchorage-token-file`.
+- `anchorage-*.yaml` deploys a two-replica Anchorage StatefulSet, a headless
+  Service for peer tow, a ClusterIP Service for consumers, a generated token
+  Secret, a Role restricted to the envelope Secret, an optional PDB and an
+  ingress-only NetworkPolicy. Replicas receive a `--peers` list built from the
+  headless DNS names so a restarted replica takes a tow.
+- Anchorage runs with `automountServiceAccountToken: false` and a projected
+  token/CA under `/run/secrets`; its container root stays read-only. The memory
+  limit defaults to 512Mi because Argon2id needs about 64MiB plus headroom.
 - `repo-server-patch.yaml` adds the `ans-plugin` sidecar, Helm home, credential
   Secret mount and optional CMP fields.
 - `plugin-token-bootstrap.yaml` optionally creates/rotates a scoped ans identity
@@ -32,11 +44,18 @@ chart.
 - `templates/backend-statefulset.yaml`, `templates/backend-service.yaml`.
 - `templates/ingress.yaml`, `templates/httproute.yaml` — optional exposure.
 - `templates/cmp-configmap.yaml`, `templates/repo-server-patch.yaml`.
+- `templates/anchorage-deployment.yaml`, `anchorage-rbac.yaml`,
+  `anchorage-token-secret.yaml`, `anchorage-service.yaml`,
+  `anchorage-networkpolicy.yaml`, `anchorage-pdb.yaml`.
 - `templates/NOTES.txt`, `_helpers.tpl`.
 
 ## Contracts
 
 - Chart defaults point at `ghcr.io/anchor-safe`.
+- `anchorage.enabled` defaults to `false`; enabling it requires one manual
+  `ans anchorage cast-off --init`, there is no auto-unseal.
+- The envelope Secret is created by Anchorage at runtime and is deliberately not
+  owned by Helm.
 - Refresh is disabled by default; enabling requires `argocd.refresh.url` and
   `argocd.refresh.existingSecret`.
 - The Argo token needs only `applications, get`; CA is optional.

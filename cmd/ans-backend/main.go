@@ -56,6 +56,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "anchorage" {
+		if err := runAnchorage(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "ans-backend anchorage:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ans-backend:", err)
 		os.Exit(1)
@@ -178,7 +185,7 @@ func run() error {
 	logger.Info("starting anchor safe", "config", cfg.Redacted())
 
 	var keyRing *crypto.KeyRing
-	loaded, keyErr := crypto.Load(cfg.KeyFile)
+	loaded, keyErr := loadKeyRing(context.Background(), cfg, logger)
 	if keyErr != nil {
 		return fmt.Errorf("load encryption key: %w", keyErr)
 	}

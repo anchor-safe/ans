@@ -1,0 +1,15 @@
+{{- if and .Values.anchorage.enabled .Values.anchorage.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "anchor-safe.anchorageFullname" . }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+    app.kubernetes.io/component: anchorage
+spec:
+  minAvailable: {{ .Values.anchorage.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "anchor-safe.name" . }}-anchorage
+      app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

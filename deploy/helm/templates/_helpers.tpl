@@ -42,3 +42,41 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- randAlphaNum 32 -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "anchor-safe.anchorageFullname" -}}
+{{- printf "%s-anchorage" (include "anchor-safe.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "anchor-safe.anchorageSecret" -}}
+{{- default (printf "%s-keyset" (include "anchor-safe.anchorageFullname" .)) .Values.anchorage.secretName -}}
+{{- end -}}
+
+{{- define "anchor-safe.anchorageTokenSecret" -}}
+{{- default (printf "%s-token" (include "anchor-safe.anchorageFullname" .)) .Values.anchorage.tokenSecretName -}}
+{{- end -}}
+
+{{- define "anchor-safe.anchorageToken" -}}
+{{- $name := include "anchor-safe.anchorageTokenSecret" . -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name -}}
+{{- if .Values.anchorage.token -}}
+{{- .Values.anchorage.token -}}
+{{- else if $existing -}}
+{{- index $existing.data "token" | b64dec -}}
+{{- else -}}
+{{- randAlphaNum 32 -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "anchor-safe.anchorageURL" -}}
+{{- printf "http://%s:%d" (include "anchor-safe.anchorageFullname" .) (int .Values.anchorage.port) -}}
+{{- end -}}
+
+{{- define "anchor-safe.anchoragePeers" -}}
+{{- $name := include "anchor-safe.anchorageFullname" . -}}
+{{- $headless := printf "%s-headless" $name -}}
+{{- $items := list -}}
+{{- range $i := until (int .Values.anchorage.replicas) -}}
+{{- $items = append $items (printf "http://%s-%d.%s.%s.svc:%d" $name $i $headless $.Release.Namespace (int $.Values.anchorage.port)) -}}
+{{- end -}}
+{{- join "," $items -}}
+{{- end -}}
