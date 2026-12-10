@@ -36,7 +36,7 @@ func base64Candidates(s []byte) []b64Candidate {
 func collectBase64Refs(s []byte) ([]Ref, error) {
 	var refs []Ref
 	for _, candidate := range base64Candidates(s) {
-		tokens, err := scanText([]byte(candidate.decoded), false, "")
+		tokens, err := scanText([]byte(candidate.decoded), false, "", "")
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +54,7 @@ func applyBase64(s []byte, values map[string]string) ([]byte, error) {
 	last := 0
 	for _, candidate := range base64Candidates(s) {
 		out.Write(s[last:candidate.start])
-		substituted, err := applyText([]byte(candidate.decoded), false, "", values)
+		substituted, err := applyText([]byte(candidate.decoded), false, "", "", values)
 		if err != nil {
 			return nil, err
 		}

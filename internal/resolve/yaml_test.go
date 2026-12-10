@@ -24,12 +24,12 @@ func TestSplitDocumentsSkipsEmpty(t *testing.T) {
 }
 
 func TestAnnotationProject(t *testing.T) {
-	raw := []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  annotations:\n    anchor-safe.github.io/project: payments\ndata:\n  a: b\n")
+	raw := []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  annotations:\n    anchor-safe.github.io/project: payments\n    anchor-safe.github.io/env: dev\ndata:\n  a: b\n")
 	doc, err := inspectDocument(raw)
 	if err != nil {
 		t.Fatalf("inspectDocument: %v", err)
 	}
-	if !doc.annotated || doc.project != "payments" {
+	if !doc.annotated || doc.project != "payments" || doc.env != "dev" {
 		t.Fatalf("document = %+v", doc)
 	}
 }
@@ -44,7 +44,7 @@ func TestAnnotationProjectInvalid(t *testing.T) {
 }
 
 func TestCheckKeysRejectsReferences(t *testing.T) {
-	raw := []byte("ans:p/main#f: value\n")
+	raw := []byte("ans:p/dev/main#f: value\n")
 	_, err := inspectDocument(raw)
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeInvalidReference {

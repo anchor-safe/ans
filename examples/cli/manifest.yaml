@@ -1,8 +1,8 @@
 # Anchor Safe CLI substitution demo.
 #
-# The first document uses short secret#field tokens because it carries the
-# project annotation. The second document uses explicit project/secret
-# references, which work in any YAML document.
+# The first document uses short secret#field tokens because it carries both
+# the project and environment annotations. The second document uses explicit
+# project/env/secret references, which work in any YAML document.
 
 apiVersion: v1
 kind: Secret
@@ -10,6 +10,7 @@ metadata:
   name: payments-secrets
   annotations:
     anchor-safe.github.io/project: payments
+    anchor-safe.github.io/env: dev
 type: Opaque
 stringData:
   DB_HOST: <database#host>
@@ -26,8 +27,8 @@ kind: ConfigMap
 metadata:
   name: payments-config
 data:
-  db_host: <ans:payments/config#bundle|jsonPath(.db.host)>
-  db_port: <ans:payments/config#bundle|jsonPath(.db.port)>
-  second_item: <ans:payments/config#list|split(;).1>
+  db_host: <ans:payments/dev/config#bundle|jsonPath(.db.host)>
+  db_port: <ans:payments/dev/config#bundle|jsonPath(.db.port)>
+  second_item: <ans:payments/dev/config#list|split(;).1>
   # Escaping an explicit reference keeps it literal in any document.
-  literal_ref: '\<ans:payments/database#password>'
+  literal_ref: '\<ans:payments/dev/database#password>'

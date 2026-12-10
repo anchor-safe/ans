@@ -26,7 +26,10 @@ func TestAuditReadFiltersAndCursor(t *testing.T) {
 	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects", `{"name":"payments"}`, testToken); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create project: %d %s", resp.StatusCode, body)
 	}
-	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"main"}`, testToken); resp.StatusCode != http.StatusCreated {
+	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/payments/envs", `{"name":"dev"}`, testToken); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", `{"name":"main"}`, testToken); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
 	}
 	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPut, fieldPath("payments", "main", "password"), `{"value":"secret-value"}`, testToken); resp.StatusCode != http.StatusOK {
@@ -65,11 +68,22 @@ func TestAuditReadFiltersAndCursor(t *testing.T) {
 	if err := json.Unmarshal(body, &older); err != nil {
 		t.Fatalf("decode next page: %v", err)
 	}
-	if len(older.Events) != 2 || older.Events[0].Op != "secret_create" || older.Events[1].Op != "project_create" {
+	if len(older.Events) != 2 || older.Events[0].Op != "secret_create" || older.Events[1].Op != "env_create" {
 		t.Fatalf("older page = %+v", older)
 	}
-	if older.NextCursor != nil {
-		t.Fatalf("unexpected cursor after the oldest page: %v", *older.NextCursor)
+	if older.NextCursor == nil {
+		t.Fatal("expected a cursor for the project_create page")
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/audit?limit=2&cursor="+*older.NextCursor, "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("oldest page: %d %s", resp.StatusCode, body)
+	}
+	var oldest auditPage
+	if err := json.Unmarshal(body, &oldest); err != nil {
+		t.Fatalf("decode oldest page: %v", err)
+	}
+	if len(oldest.Events) != 1 || oldest.Events[0].Op != "project_create" || oldest.NextCursor != nil {
+		t.Fatalf("oldest page = %+v", oldest)
 	}
 
 	for query, want := range map[string]string{

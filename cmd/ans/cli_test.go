@@ -17,26 +17,26 @@ func cliServer(t *testing.T) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "payments", "revision": 1})
 		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments":
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/projects/payments/secrets":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/projects/payments/envs/dev/secrets":
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"project": "payments", "secret": "main", "revision": 1, "project_revision": 2})
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/secrets/main":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main":
 			w.WriteHeader(http.StatusNoContent)
-		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/secrets/main/fields/db-password":
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/fields/db-password":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if body["value"] != "s3cr3t" {
 				t.Errorf("value body = %v", body)
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"project_revision": 2, "secret_revision": 1})
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/secrets/main/fields/db-password":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/fields/db-password":
 			_ = json.NewEncoder(w).Encode(map[string]any{"value": "s3cr3t", "revision": 1})
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/secrets/main/fields/db-password":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/fields/db-password":
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"project": "payments", "revision": 2,
-				"secrets": map[string]any{"main": map[string]any{"revision": 1, "fields": []string{"a", "b"}}},
+				"envs": map[string]any{"dev": map[string]any{"secrets": map[string]any{"main": map[string]any{"revision": 1, "fields": []string{"a", "b"}}}}},
 			})
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/cluster":
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -99,21 +99,21 @@ func TestCLISecretReferences(t *testing.T) {
 	srv := cliServer(t)
 	base := []string{"--backend", srv.URL, "--token", "token"}
 
-	out, _, err := execute(t, append(base, "set", "payments/main#db-password", "--value", "s3cr3t"), "")
+	out, _, err := execute(t, append(base, "set", "payments/dev/main#db-password", "--value", "s3cr3t"), "")
 	if err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	if !strings.Contains(out, "secret 1") {
 		t.Fatalf("set output = %q", out)
 	}
-	out, _, err = execute(t, append(base, "get", "payments/main#db-password"), "")
+	out, _, err = execute(t, append(base, "get", "payments/dev/main#db-password"), "")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
 	if out != "s3cr3t" {
 		t.Fatalf("get output = %q", out)
 	}
-	out, _, err = execute(t, append(base, "delete", "payments/main#db-password"), "")
+	out, _, err = execute(t, append(base, "delete", "payments/dev/main#db-password"), "")
 	if err != nil {
 		t.Fatalf("delete: %v", err)
 	}
@@ -131,8 +131,8 @@ func TestCLIProjectAndSecretCommands(t *testing.T) {
 		want string
 	}{
 		{[]string{"project", "create", "payments"}, "created payments"},
-		{[]string{"secret", "create", "payments/main"}, "created payments/main"},
-		{[]string{"secret", "delete", "payments/main"}, "deleted payments/main"},
+		{[]string{"secret", "create", "payments/dev/main"}, "created payments/dev/main"},
+		{[]string{"secret", "delete", "payments/dev/main"}, "deleted payments/dev/main"},
 		{[]string{"project", "delete", "payments"}, "deleted payments"},
 	} {
 		out, _, err := execute(t, append(base, tc.args...), "")
@@ -144,14 +144,14 @@ func TestCLIProjectAndSecretCommands(t *testing.T) {
 		}
 	}
 
-	out, _, err := execute(t, append(base, "secrets", "payments"), "")
+	out, _, err := execute(t, append(base, "secrets", "payments/dev"), "")
 	if err != nil {
 		t.Fatalf("secrets: %v", err)
 	}
 	if !strings.Contains(out, "main\t2\t1") {
 		t.Fatalf("secrets output = %q", out)
 	}
-	out, _, err = execute(t, append(base, "fields", "payments/main"), "")
+	out, _, err = execute(t, append(base, "fields", "payments/dev/main"), "")
 	if err != nil {
 		t.Fatalf("fields: %v", err)
 	}
@@ -164,6 +164,9 @@ func TestCLIRejectsOldReference(t *testing.T) {
 	srv := cliServer(t)
 	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "token", "set", "payments#db-password", "--value", "x"}, ""); err == nil {
 		t.Fatal("expected an error for the old reference form")
+	}
+	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "token", "set", "payments/main#db-password", "--value", "x"}, ""); err == nil {
+		t.Fatal("expected an error for the two-segment reference form")
 	}
 	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "token", "get", "payments"}, ""); err == nil {
 		t.Fatal("expected an error for a missing field")

@@ -19,7 +19,7 @@ func TestStreamDocument(t *testing.T) {
 	applyRaw(t, source, command{Op: opAppendAudit, Audit: []audit.Event{{
 		Time: time.Unix(1, 0).UTC().Format(time.RFC3339Nano), Op: "reveal", Decision: "allow",
 	}}})
-	app := store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/id-1#password"}}
+	app := store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/dev/id-1#password"}}
 	applyRaw(t, source, command{Op: opPutAppRefs, AppRef: &app})
 
 	var buf bytes.Buffer

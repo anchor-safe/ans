@@ -70,11 +70,14 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create project: %d %s", resp.StatusCode, body)
 	}
+	if resp, body := doAuthRequest(t, hs.URL, http.MethodPost, "/v1/projects/payments/envs", `{"name":"dev"}`, testToken); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env: %d %s", resp.StatusCode, body)
+	}
 	page, err := base.ListAudit(context.Background(), audit.ListOptions{})
-	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "project_create" {
+	if err != nil || len(page.Records) != 2 || page.Records[0].Op != "env_create" || page.Records[1].Op != "project_create" {
 		t.Fatalf("audit after create = %+v, %v", page, err)
 	}
-	resp, body = doAuthRequest(t, hs.URL, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"main"}`, testToken)
+	resp, body = doAuthRequest(t, hs.URL, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", `{"name":"main"}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
 	}
@@ -115,7 +118,7 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 		body   string
 	}{
 		{"reveal", http.MethodGet, fieldPath("payments", "main", "password"), ""},
-		{"resolve", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","secret":"main","field":"password"}]}`},
+		{"resolve", http.MethodPost, "/v1/resolve", `{"refs":[{"project":"payments","env":"dev","secret":"main","field":"password"}]}`},
 		{"delete", http.MethodDelete, fieldPath("payments", "main", "password"), ""},
 	} {
 		resp, body := doAuthRequest(t, hs.URL, tc.method, tc.path, tc.body, testToken)
@@ -130,7 +133,7 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 		body   string
 		status int
 	}{
-		{"secret", "/v1/projects/payments/secrets", `{"name":"other"}`, http.StatusServiceUnavailable},
+		{"secret", "/v1/projects/payments/envs/dev/secrets", `{"name":"other"}`, http.StatusServiceUnavailable},
 		{"identity", "/v1/identities", `{"name":"blocked"}`, http.StatusServiceUnavailable},
 		{"backup", "/v1/backups/run", "", http.StatusAccepted},
 		{"escrow", "/v1/key-escrow/run", "", http.StatusAccepted},
@@ -152,7 +155,7 @@ func TestAuditFailClosedAllowAndDeny(t *testing.T) {
 		}
 	}
 	page, err = base.ListAudit(context.Background(), audit.ListOptions{})
-	if err != nil || len(page.Records) != 3 {
+	if err != nil || len(page.Records) != 4 {
 		t.Fatalf("failed appends reached the store: %+v, %v", page, err)
 	}
 }

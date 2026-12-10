@@ -68,8 +68,8 @@ func Put(tx *bolt.Tx, app store.AppRef) error {
 		return err
 	}
 	for _, ref := range refs {
-		project, secret, field := splitRef(ref)
-		link := []byte(store.FieldRefKey(project, secret, field, app.Key()))
+		project, env, secret, field := splitRef(ref)
+		link := []byte(store.FieldRefKey(project, env, secret, field, app.Key()))
 		if err := fields.Put(link, nil); err != nil {
 			return err
 		}
@@ -100,8 +100,8 @@ func Delete(tx *bolt.Tx, appKey string) error {
 
 func removeLinks(fields *bolt.Bucket, app store.AppRef) error {
 	for _, ref := range app.Refs {
-		project, secret, field := splitRef(ref)
-		if err := fields.Delete([]byte(store.FieldRefKey(project, secret, field, app.Key()))); err != nil {
+		project, env, secret, field := splitRef(ref)
+		if err := fields.Delete([]byte(store.FieldRefKey(project, env, secret, field, app.Key()))); err != nil {
 			return err
 		}
 	}
@@ -109,13 +109,18 @@ func removeLinks(fields *bolt.Bucket, app store.AppRef) error {
 }
 
 // AppsForField returns all application sources linked to one field.
-func AppsForField(tx *bolt.Tx, project, secret, field string) ([]store.AppRef, error) {
-	return appsWithPrefix(tx, store.FieldRefPrefix(project, secret, field))
+func AppsForField(tx *bolt.Tx, project, env, secret, field string) ([]store.AppRef, error) {
+	return appsWithPrefix(tx, store.FieldRefPrefix(project, env, secret, field))
 }
 
 // AppsForSecret returns all application sources linked to any field of a secret.
-func AppsForSecret(tx *bolt.Tx, project, secret string) ([]store.AppRef, error) {
-	return appsWithPrefix(tx, strings.Join([]string{project, secret, ""}, "\x00"))
+func AppsForSecret(tx *bolt.Tx, project, env, secret string) ([]store.AppRef, error) {
+	return appsWithPrefix(tx, strings.Join([]string{project, env, secret, ""}, "\x00"))
+}
+
+// AppsForEnv returns all application sources linked to any secret in an environment.
+func AppsForEnv(tx *bolt.Tx, project, env string) ([]store.AppRef, error) {
+	return appsWithPrefix(tx, store.EnvRefPrefix(project, env))
 }
 
 // AppsForProject returns all application sources linked to any secret of a project.
@@ -132,11 +137,11 @@ func appsWithPrefix(tx *bolt.Tx, prefix string) ([]store.AppRef, error) {
 	keys := make(map[string]struct{})
 	cursor := fields.Cursor()
 	for k, _ := cursor.Seek([]byte(prefix)); k != nil && strings.HasPrefix(string(k), prefix); k, _ = cursor.Next() {
-		parts := strings.SplitN(string(k), "\x00", 4)
-		if len(parts) != 4 {
+		parts := strings.SplitN(string(k), "\x00", 5)
+		if len(parts) != 5 {
 			continue
 		}
-		keys[parts[3]] = struct{}{}
+		keys[parts[4]] = struct{}{}
 	}
 	out := make([]store.AppRef, 0, len(keys))
 	for key := range keys {
@@ -205,8 +210,9 @@ func Clear(tx *bolt.Tx) error {
 	return nil
 }
 
-func splitRef(ref string) (string, string, string) {
+func splitRef(ref string) (string, string, string, string) {
 	project, rest, _ := strings.Cut(ref, "/")
+	env, rest, _ := strings.Cut(rest, "/")
 	secret, field, _ := strings.Cut(rest, "#")
-	return project, secret, field
+	return project, env, secret, field
 }

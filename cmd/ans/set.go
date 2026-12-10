@@ -12,11 +12,11 @@ import (
 func newSetCommand(g *globals) *cobra.Command {
 	var value string
 	cmd := &cobra.Command{
-		Use:   "set <project>/<secret>#<field>",
+		Use:   "set <project>/<env>/<secret>#<field>",
 		Short: "Create or replace a secret field",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			project, secret, field, err := parseFieldRef(args[0])
+			project, env, secret, field, err := parseFieldRef(args[0])
 			if err != nil {
 				return err
 			}
@@ -28,7 +28,7 @@ func newSetCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRevision, secretRevision, err := c.PutField(cmd.Context(), project, secret, field, v)
+			projectRevision, secretRevision, err := c.PutField(cmd.Context(), project, env, secret, field, v)
 			if err != nil {
 				return err
 			}

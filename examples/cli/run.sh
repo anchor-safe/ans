@@ -17,14 +17,15 @@ if [[ ! -x "$ANS_BIN" ]]; then
   go build -o "$ANS_BIN" ./cmd/ans
 fi
 
-# Creating an existing project/secret is fine on a rerun.
+# Creating an existing project, environment or secret is fine on a rerun.
 "$ANS_BIN" project create payments >/dev/null 2>&1 || true
-"$ANS_BIN" secret create payments/database >/dev/null 2>&1 || true
-"$ANS_BIN" secret create payments/config >/dev/null 2>&1 || true
+"$ANS_BIN" env create payments dev >/dev/null 2>&1 || true
+"$ANS_BIN" secret create payments/dev/database >/dev/null 2>&1 || true
+"$ANS_BIN" secret create payments/dev/config >/dev/null 2>&1 || true
 
 set_field() {
-  "$ANS_BIN" set "payments/$1#$2" --value "$3" >/dev/null
-  printf 'seeded payments/%s#%s\n' "$1" "$2"
+  "$ANS_BIN" set "payments/dev/$1#$2" --value "$3" >/dev/null
+  printf 'seeded payments/dev/%s#%s\n' "$1" "$2"
 }
 
 set_field database host 'db.internal'

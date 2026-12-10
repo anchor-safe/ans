@@ -88,10 +88,13 @@ export function describeError(error: unknown): ErrorDescription {
       case 401:
         return { code: error.code, message: 'Your token is missing, invalid or revoked.', action: 'Sign in again.' }
       case 403:
-        return { code: error.code, message: 'You do not have access to this secret.', action: 'Ask an administrator for a binding.' }
+        return { code: error.code, message: 'You do not have access to this resource.', action: 'Ask an administrator for a binding.' }
       case 404:
         return { code: error.code, message: 'The resource does not exist.', action: 'Refresh the list.' }
       case 409:
+        if (error.code === 'env_not_empty') {
+          return { code: error.code, message: 'The environment still has secrets.', action: 'Delete its secrets first.' }
+        }
         return { code: error.code, message: 'The secret changed since you loaded it.', action: 'Reload the secret and try again.' }
       case 413:
         return { code: error.code, message: 'The value or document is too large.', action: 'Use a smaller value.' }
@@ -114,10 +117,17 @@ export interface Me {
   bindings: Record<string, string>
 }
 
+export interface ProjectEnvSummary {
+  name: string
+  secret_count: number
+}
+
 export interface ProjectSummary {
   name: string
   revision: number
+  env_count: number
   secret_count: number
+  envs: ProjectEnvSummary[]
 }
 
 export interface SecretSummary {
@@ -126,14 +136,21 @@ export interface SecretSummary {
   fields: string[]
 }
 
+export interface Env {
+  description?: string
+  created_at: string
+  secrets: Record<string, SecretSummary>
+}
+
 export interface Project {
   project: string
   revision: number
-  secrets: Record<string, SecretSummary>
+  envs: Record<string, Env>
 }
 
 export interface Secret {
   project: string
+  env: string
   secret: string
   revision: number
   project_revision: number
@@ -211,6 +228,7 @@ export interface AuditEvent {
   caller?: string
   caller_id?: string
   project?: string
+  env?: string
   secret?: string
   secrets?: string[]
   field?: string
@@ -240,23 +258,34 @@ export const api = {
   createProject: (name: string) =>
     request<{ name: string; revision: number }>('/v1/projects', { method: 'POST', body: { name } }),
 
-  createSecret: (project: string, name: string, fields: Record<string, string> = {}) =>
-    request<{ project: string; secret: string; revision: number; project_revision: number }>(
-      `/v1/projects/${encodeURIComponent(project)}/secrets`,
+  createEnv: (project: string, name: string, description = '') =>
+    request<{ project: string; env: string; revision: number }>(
+      `/v1/projects/${encodeURIComponent(project)}/envs`,
+      { method: 'POST', body: description === '' ? { name } : { name, description } },
+    ),
+
+  deleteEnv: (project: string, env: string) =>
+    request<void>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}`, {
+      method: 'DELETE',
+    }),
+
+  createSecret: (project: string, env: string, name: string, fields: Record<string, string> = {}) =>
+    request<{ project: string; env: string; secret: string; revision: number; project_revision: number }>(
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets`,
       { method: 'POST', body: Object.keys(fields).length === 0 ? { name } : { name, fields } },
     ),
 
-  secret: (project: string, secret: string) =>
-    request<Secret>(`/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`),
+  secret: (project: string, env: string, secret: string) =>
+    request<Secret>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`),
 
-  putSecret: (project: string, secret: string, ifRevision: number, fields: Record<string, string>) =>
+  putSecret: (project: string, env: string, secret: string, ifRevision: number, fields: Record<string, string>) =>
     request<{ project_revision: number; secret_revision: number }>(
-      `/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`,
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`,
       { method: 'PUT', body: { if_revision: ifRevision, fields } },
     ),
 
-  deleteSecret: (project: string, secret: string) =>
-    request<void>(`/v1/projects/${encodeURIComponent(project)}/secrets/${encodeURIComponent(secret)}`, {
+  deleteSecret: (project: string, env: string, secret: string) =>
+    request<void>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`, {
       method: 'DELETE',
     }),
 

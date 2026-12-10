@@ -351,8 +351,8 @@ func (m *Memory) UpsertAppRefs(_ context.Context, app store.AppRef) error {
 	}
 	m.appRefs[key] = app
 	for _, ref := range refs {
-		project, secret, field := splitRef(ref)
-		fieldKey := store.FieldRefPrefix(project, secret, field)
+		project, env, secret, field := splitRef(ref)
+		fieldKey := store.FieldRefPrefix(project, env, secret, field)
 		if m.fieldApps[fieldKey] == nil {
 			m.fieldApps[fieldKey] = map[string]struct{}{}
 		}
@@ -372,10 +372,10 @@ func (m *Memory) DeleteAppRefs(_ context.Context, appKey string) error {
 	return nil
 }
 
-func (m *Memory) AppsForField(_ context.Context, project, secret, field string) ([]store.AppRef, error) {
+func (m *Memory) AppsForField(_ context.Context, project, env, secret, field string) ([]store.AppRef, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	keys := m.fieldApps[store.FieldRefPrefix(project, secret, field)]
+	keys := m.fieldApps[store.FieldRefPrefix(project, env, secret, field)]
 	out := make([]store.AppRef, 0, len(keys))
 	for key := range keys {
 		if app, ok := m.appRefs[key]; ok {
@@ -386,8 +386,13 @@ func (m *Memory) AppsForField(_ context.Context, project, secret, field string) 
 	return out, nil
 }
 
-func (m *Memory) AppsForSecret(_ context.Context, project, secret string) ([]store.AppRef, error) {
-	prefix := project + "/" + secret + "#"
+func (m *Memory) AppsForSecret(_ context.Context, project, env, secret string) ([]store.AppRef, error) {
+	prefix := project + "/" + env + "/" + secret + "#"
+	return m.appsMatching(func(ref string) bool { return strings.HasPrefix(ref, prefix) })
+}
+
+func (m *Memory) AppsForEnv(_ context.Context, project, env string) ([]store.AppRef, error) {
+	prefix := project + "/" + env + "/"
 	return m.appsMatching(func(ref string) bool { return strings.HasPrefix(ref, prefix) })
 }
 
@@ -425,8 +430,8 @@ func (m *Memory) appsMatching(match func(string) bool) ([]store.AppRef, error) {
 
 func (m *Memory) removeFieldLinksLocked(app store.AppRef) {
 	for _, ref := range app.Refs {
-		project, secret, field := splitRef(ref)
-		fieldKey := store.FieldRefPrefix(project, secret, field)
+		project, env, secret, field := splitRef(ref)
+		fieldKey := store.FieldRefPrefix(project, env, secret, field)
 		links := m.fieldApps[fieldKey]
 		delete(links, app.Key())
 		if len(links) == 0 {
@@ -435,10 +440,11 @@ func (m *Memory) removeFieldLinksLocked(app store.AppRef) {
 	}
 }
 
-func splitRef(ref string) (string, string, string) {
+func splitRef(ref string) (string, string, string, string) {
 	project, rest, _ := strings.Cut(ref, "/")
+	env, rest, _ := strings.Cut(rest, "/")
 	secret, field, _ := strings.Cut(rest, "#")
-	return project, secret, field
+	return project, env, secret, field
 }
 
 func cloneAppRef(app store.AppRef) store.AppRef {

@@ -1,17 +1,17 @@
 # Anchor Safe
 
-Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, and resolves `<ans:<project>/<secret>#<field>>` placeholders at render time for Argo CD.
+Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret values encrypted at rest, owns the only decryption boundary, and resolves `<ans:<project>/<env>/<secret>#<field>>` placeholders at render time for Argo CD.
 
-> Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 3 splits a project into an encrypted index and one encrypted record per secret; schema 1/2 data is a hard break with no migration path.
+> Status: early. The tree includes the encrypted store, Raft replication, scoped identities, the CLI, the Argo CD plugin, Helm packaging and the embedded web UI. Schema 4 stores a project index with environments and one encrypted record per secret; schema 1–3 data is a hard break with no migration path.
 
 ## What works today
 
-- Projects hold named secrets; each secret holds named fields. Schema 3 stores an encrypted project index plus one encrypted record per secret.
+- Projects hold environments; each environment holds named secrets, and each secret holds named fields. Schema 4 stores an encrypted project index plus one encrypted record per secret.
 - A Tink AES-256-GCM keyset is generated on first start and reused afterwards.
 - The Helm chart runs a three-node Raft cluster: one leader, automatic failover, shared key, ciphertext-only log. Compose stays single-node.
-- `ans project create`, `ans secret create`, `ans set`, `ans get`, `ans delete`, `ans projects`, `ans secrets` and `ans fields` over HTTP.
-- `POST /v1/resolve` returns many values in one all-or-nothing call; references are `project/secret#field`.
-- Every value operation requires a bearer token with a viewer/editor role on a project or a `project/secret`.
+- `ans project create`, `ans env create`, `ans secret create`, `ans set`, `ans get`, `ans delete`, `ans projects`, `ans secrets` and `ans fields` over HTTP.
+- `POST /v1/resolve` returns many values in one all-or-nothing call; references are `project/env/secret#field`.
+- Every value operation requires a bearer token with a viewer/editor role on a project, a `project/env`, or a `project/env/secret`.
 - One JSON audit event per operation on stdout; values never appear in logs or audit.
 - The embedded React UI edits a secret as a whole: masked by default, one Reveal, Fields/JSON, atomic save.
 - Secret changes can hard-refresh only the Argo CD applications registered for the changed field (opt-in, audited).
@@ -28,14 +28,17 @@ go build -o bin/ans ./cmd/ans
 
 export ANS_TOKEN=dev-token-0123456789
 ./bin/ans project create payments
-./bin/ans secret create payments/database
-./bin/ans set payments/database#db-password --value 's3cr3t-value'
-./bin/ans get payments/database#db-password; echo
+./bin/ans env create payments dev
+./bin/ans secret create payments/dev/database
+./bin/ans set payments/dev/database#db-password --value 's3cr3t-value'
+./bin/ans get payments/dev/database#db-password; echo
 ```
 
-The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
+The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`; a one-shot `init-key` Compose service makes a fresh checkout work without a manual key step. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
 
-This release does not migrate schema-1 data. If `data/` comes from an older build, back it up, stop the stack, remove `data/` and `devkeys/`, and recreate the projects and secrets. GitOps manifests must use `<ans:<project>/<secret>#<field>>`; the old `ans:<project>#<field>` form fails the render.
+If `data/` was created by a pre-0.6 build, run `make dev-reset`: it stops the stack, moves the old dev store to `data.bak.<timestamp>`, and starts again on an empty schema-4 store. `data/raft3` and `devkeys` are preserved.
+
+This release does not migrate schema-1–3 data. If `data/` comes from an older build, back it up, stop the stack, remove `data/` and `devkeys/`, and recreate projects, environments and secrets. GitOps manifests must use `<ans:<project>/<env>/<secret>#<field>>`; the old `ans:<project>/<secret>#<field>` and `ans:<project>#<field>` forms fail the render.
 
 ## Quickstart without Docker
 
@@ -52,9 +55,10 @@ go build -o bin/ans ./cmd/ans
 # in another terminal
 export ANS_TOKEN=dev-token-0123456789
 ./bin/ans project create payments
-./bin/ans secret create payments/database
-./bin/ans set payments/database#db-password --value 's3cr3t-value'
-./bin/ans get payments/database#db-password
+./bin/ans env create payments dev
+./bin/ans secret create payments/dev/database
+./bin/ans set payments/dev/database#db-password --value 's3cr3t-value'
+./bin/ans get payments/dev/database#db-password
 ```
 
 ## Prove nothing leaked
@@ -82,7 +86,7 @@ Argo CD namespace when the plugin is enabled:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.5.4 \
+  --version 0.6.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -118,16 +122,17 @@ or service:
 
 ```bash
 ans --token "$ROOT" token create --name alice --project payments:editor
-ans --token "$ROOT" token create --name bob --secret payments/database:viewer
+ans --token "$ROOT" token create --name bob --env payments/dev:viewer
+ans --token "$ROOT" token create --name carol --secret payments/dev/database:viewer
 ans --token "$ROOT" token list
 ans --token "$ROOT" token revoke <id>
 ```
 
-`viewer` can list, reveal and resolve a bound project or secret; `editor` can also create, replace and delete secrets and fields; admins manage identities. A project without a binding is invisible; a secret binding exposes only that secret. Project and secret grants are additive. See [docs/auth.md](docs/auth.md).
+`viewer` can list, reveal and resolve a bound project, environment or secret; `editor` can also create, replace and delete secrets and fields; a project editor creates environments, and admins manage identities. A project without a binding is invisible; an environment binding exposes only that environment, and a secret binding only that secret. Project, environment and secret grants are additive: the strongest role wins. See [docs/auth.md](docs/auth.md).
 
 ## Web UI
 
-The backend also serves a browser interface under the configured base path (`/` by default, `/ans/` with `basePath: /ans`). Sign in by pasting a token; there is no username or password. The UI lists only the projects and secrets that token can access, reveals a whole secret on demand, and lets editors switch between field rows and a JSON object before saving atomically. Project and secret lists are searchable and paginated, and in-app changes refresh them without a reload. Admins get an Access screen for project and secret bindings, with each new token shown once. See [docs/ui.md#signing-in](docs/ui.md#signing-in) for the port-forward and token steps.
+The backend also serves a browser interface under the configured base path (`/` by default, `/ans/` with `basePath: /ans`). Sign in by pasting a token; there is no username or password. The UI lists only the projects, environments and secrets that token can access, reveals a whole secret on demand, and lets editors switch between field rows and a JSON object before saving atomically. The sidebar shows the project → environment tree, projects open on an environment overview, each environment opens its own secret workspace, project and secret lists are searchable and paginated, and in-app changes refresh them without a reload. Admins get an Access screen for project, environment and secret bindings, with each new token shown once. See [docs/ui.md#signing-in](docs/ui.md#signing-in) for the port-forward and token steps.
 
 ```bash
 make build-embedded  # build ui/dist and embed it (-tags ui)
@@ -139,13 +144,13 @@ make ui-check        # rebuild ui/dist and run the UI tests
 
 ## Upgrading from the field model
 
-Schema 1 (`project → fields`) and schema 2 (one project document) are not readable by this build and there is no migration command. Back up `data/` and `devkeys/`, stop the old stack, start with a fresh data directory, and recreate projects and secrets. Update every manifest from `ans:<project>#<field>` to `<ans:<project>/<secret>#<field>>`; the resolver rejects the old form.
+Schema 1 (`project → fields`), schema 2 (one project document) and schema 3 (two-level project/secret) are not readable by this build and there is no migration command. Back up `data/` and `devkeys/`, stop the old stack, start with a fresh data directory, and recreate projects, environments and secrets. Update every manifest from `ans:<project>#<field>` or `ans:<project>/<secret>#<field>` to `<ans:<project>/<env>/<secret>#<field>>`; the resolver rejects the old forms.
 
 ## Security notes
 
 - **Losing the key loses the data.** Back up `devkeys/master.key` separately from `data/store.db`; either alone is useless, both together are the secret store.
 - The keyset file must not be readable by group or others. The backend refuses to start with a looser mode.
-- Scoped identities use viewer/editor roles on a project or a `project/secret`; the root token remains the break-glass admin.
+- Scoped identities use viewer/editor roles on a project, a `project/env`, or a `project/env/secret`; the root token remains the break-glass admin.
 - The backend never writes plaintext Kubernetes Secrets; values exist in memory only.
 
 ## Backup and restore
@@ -180,7 +185,7 @@ Select the plugin with `plugin.name: ans` in the Application source; it fails th
 | `0` | success |
 | `1` | other error |
 | `2` | usage error |
-| `4` | project or field not found |
+| `4` | project, environment, secret or field not found |
 | `5` | unauthenticated |
 
 ## Troubleshooting

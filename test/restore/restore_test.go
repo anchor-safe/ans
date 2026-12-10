@@ -67,12 +67,27 @@ func createProject(t *testing.T, base string) {
 		raw, _ := io.ReadAll(resp.Body)
 		t.Fatalf("create project status = %d: %s", resp.StatusCode, raw)
 	}
+	envReq, err := http.NewRequest(http.MethodPost, base+"/v1/projects/payments/envs", strings.NewReader(`{"name":"dev"}`))
+	if err != nil {
+		t.Fatalf("build env: %v", err)
+	}
+	envReq.Header.Set("Authorization", "Bearer "+token)
+	envReq.Header.Set("Content-Type", "application/json")
+	envResp, err := http.DefaultClient.Do(envReq)
+	if err != nil {
+		t.Fatalf("create env: %v", err)
+	}
+	defer envResp.Body.Close()
+	if envResp.StatusCode != http.StatusCreated {
+		raw, _ := io.ReadAll(envResp.Body)
+		t.Fatalf("create env status = %d: %s", envResp.StatusCode, raw)
+	}
 }
 
 func put(t *testing.T, base, field, value string) {
 	t.Helper()
 	body := `{"value":` + quote(value) + `}`
-	req, err := http.NewRequest(http.MethodPut, base+"/v1/projects/payments/secrets/main/fields/"+field, strings.NewReader(body))
+	req, err := http.NewRequest(http.MethodPut, base+"/v1/projects/payments/envs/dev/secrets/main/fields/"+field, strings.NewReader(body))
 	if err != nil {
 		t.Fatalf("build PUT: %v", err)
 	}
@@ -91,7 +106,7 @@ func put(t *testing.T, base, field, value string) {
 
 func get(t *testing.T, base, field string) (int, []byte) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, base+"/v1/projects/payments/secrets/main/fields/"+field, nil)
+	req, err := http.NewRequest(http.MethodGet, base+"/v1/projects/payments/envs/dev/secrets/main/fields/"+field, nil)
 	if err != nil {
 		t.Fatalf("build GET: %v", err)
 	}
@@ -138,6 +153,101 @@ func copyFile(t *testing.T, src, dst string) {
 	}
 	if err := os.WriteFile(dst, raw, 0o600); err != nil {
 		t.Fatalf("write %s: %v", dst, err)
+	}
+}
+
+func createEnv(t *testing.T, base, env string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, base+"/v1/projects/payments/envs", strings.NewReader(`{"name":"`+env+`"}`))
+	if err != nil {
+		t.Fatalf("build env: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("create env: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("create env status = %d: %s", resp.StatusCode, raw)
+	}
+}
+
+func putEnv(t *testing.T, base, env, field, value string) {
+	t.Helper()
+	body := `{"value":` + quote(value) + `}`
+	req, err := http.NewRequest(http.MethodPut, base+"/v1/projects/payments/envs/"+env+"/secrets/main/fields/"+field, strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("build PUT: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("PUT status = %d: %s", resp.StatusCode, raw)
+	}
+}
+
+func getEnv(t *testing.T, base, env, field string) (int, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, base+"/v1/projects/payments/envs/"+env+"/secrets/main/fields/"+field, nil)
+	if err != nil {
+		t.Fatalf("build GET: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read GET: %v", err)
+	}
+	return resp.StatusCode, raw
+}
+
+// TestRestoreKeepsEnvironmentsSeparate proves that a backup/restore round trip
+// preserves two environments and does not mix their values.
+func TestRestoreKeepsEnvironmentsSeparate(t *testing.T) {
+	srcData := t.TempDir()
+	srcKey := filepath.Join(t.TempDir(), "master.key")
+
+	source := start(t, srcData, srcKey)
+	createProject(t, source.srv.URL)
+	createEnv(t, source.srv.URL, "prod")
+	putEnv(t, source.srv.URL, "dev", "shared", "dev-value")
+	putEnv(t, source.srv.URL, "prod", "shared", "prod-value")
+	source.Close()
+
+	dstData := t.TempDir()
+	dstKey := filepath.Join(t.TempDir(), "master.key")
+	copyTree(t, srcData, dstData)
+	copyFile(t, srcKey, dstKey)
+
+	restored := start(t, dstData, dstKey)
+	defer restored.Close()
+	for env, want := range map[string]string{"dev": "dev-value", "prod": "prod-value"} {
+		status, body := getEnv(t, restored.srv.URL, env, "shared")
+		if status != http.StatusOK {
+			t.Fatalf("GET %s after restore = %d: %s", env, status, body)
+		}
+		var got struct {
+			Value string `json:"value"`
+		}
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatalf("decode %s: %v", env, err)
+		}
+		if got.Value != want {
+			t.Fatalf("%s value = %q, want %q", env, got.Value, want)
+		}
 	}
 }
 

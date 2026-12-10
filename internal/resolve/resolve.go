@@ -130,7 +130,7 @@ func (r *Resolver) Process(ctx context.Context, input []byte) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("document %d: %w", i+1, err)
 		}
-		substituted, err = applyText(substituted, doc.annotated, doc.project, values)
+		substituted, err = applyText(substituted, doc.annotated, doc.project, doc.env, values)
 		if err != nil {
 			return nil, fmt.Errorf("document %d: %w", i+1, err)
 		}
@@ -156,11 +156,11 @@ func collectRefs(docs []document) ([]Ref, error) {
 	seen := make(map[string]Ref)
 	add := func(ref Ref) {
 		if _, ok := seen[ref.Key()]; !ok {
-			seen[ref.Key()] = Ref{Project: ref.Project, Secret: ref.Secret, Field: ref.Field}
+			seen[ref.Key()] = Ref{Project: ref.Project, Env: ref.Env, Secret: ref.Secret, Field: ref.Field}
 		}
 	}
 	for _, doc := range docs {
-		tokens, err := scanText(doc.raw, doc.annotated, doc.project)
+		tokens, err := scanText(doc.raw, doc.annotated, doc.project, doc.env)
 		if err != nil {
 			return nil, err
 		}
@@ -189,8 +189,8 @@ func collectRefs(docs []document) ([]Ref, error) {
 	return refs, nil
 }
 
-func applyText(s []byte, annotated bool, project string, values map[string]string) ([]byte, error) {
-	tokens, err := scanText(s, annotated, project)
+func applyText(s []byte, annotated bool, project, env string, values map[string]string) ([]byte, error) {
+	tokens, err := scanText(s, annotated, project, env)
 	if err != nil {
 		return nil, err
 	}

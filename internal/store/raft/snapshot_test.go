@@ -38,7 +38,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 		Project:      "default",
 		SourceRepo:   "https://git.example/apps.git",
 		SourcePath:   "helm/blackbox",
-		Refs:         []string{"payments/database#password"},
+		Refs:         []string{"payments/dev/database#password"},
 	}
 	applyRaw(t, source, command{Op: opPutAppRefs, AppRef: &app})
 
@@ -93,7 +93,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
 		t.Fatalf("audit after restore = %+v, %v", page, err)
 	}
-	apps, err := target.AppsForField("payments", "database", "password")
+	apps, err := target.AppsForField("payments", "dev", "database", "password")
 	if err != nil || len(apps) != 1 || apps[0].AppName != "blackbox" {
 		t.Fatalf("app refs after restore = %+v, %v", apps, err)
 	}

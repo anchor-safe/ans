@@ -5,6 +5,7 @@ import { Button } from './ui'
 
 export interface SecretFormProps {
   project: string
+  env: string
   secret: string
   revision: number
   initialFields: Record<string, string>
@@ -14,6 +15,7 @@ export interface SecretFormProps {
 
 export default function SecretForm({
   project,
+  env,
   secret,
   revision,
   initialFields,
@@ -38,7 +40,7 @@ export default function SecretForm({
     }
     setBusy(true)
     try {
-      const result = await api.putSecret(project, secret, revision, fields)
+      const result = await api.putSecret(project, env, secret, revision, fields)
       onSaved(result.project_revision, result.secret_revision)
     } catch (reason) {
       const described = describeError(reason)

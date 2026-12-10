@@ -34,18 +34,20 @@ func testIndex(t *testing.T, project string, revision uint64) (model.Index, stri
 	id := testID(t)
 	index := model.NewIndex(project)
 	index.Revision = revision
-	index.Secrets["database"] = model.SecretMeta{
+	env := model.NewEnvMeta("", time.Unix(1, 0))
+	env.Secrets["database"] = model.SecretMeta{
 		ID:        id,
 		Revision:  1,
 		UpdatedAt: time.Unix(1, 0).UTC(),
 		Fields:    []string{"password"},
 	}
+	index.Envs["dev"] = env
 	return index, id
 }
 
-func testSecret(t *testing.T, project, id string, revision uint64) model.SecretDocument {
+func testSecret(t *testing.T, project, env, id string, revision uint64) model.SecretDocument {
 	t.Helper()
-	doc := model.NewSecretDocument(project, id, time.Unix(1, 0))
+	doc := model.NewSecretDocument(project, env, id, time.Unix(1, 0))
 	doc.Revision = revision
 	doc.Fields["password"] = model.FieldEntry{Value: "s3cr3t-value", UpdatedAt: time.Unix(1, 0).UTC()}
 	return doc
@@ -70,21 +72,21 @@ func TestIndexRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecryptIndex: %v", err)
 	}
-	if got.Secrets["database"].ID == "" {
-		t.Fatalf("metadata lost: %+v", got.Secrets)
+	if got.Envs["dev"].Secrets["database"].ID == "" {
+		t.Fatalf("metadata lost: %+v", got.Envs)
 	}
 }
 
 func TestSecretRoundTrip(t *testing.T) {
 	kr := testKeyRing(t)
 	id := testID(t)
-	doc := testSecret(t, "payments", id, 2)
+	doc := testSecret(t, "payments", "dev", id, 2)
 
 	rec, err := kr.EncryptSecret("store-1", "payments", doc)
 	if err != nil {
 		t.Fatalf("EncryptSecret: %v", err)
 	}
-	got, err := kr.DecryptSecret("store-1", "payments", id, rec)
+	got, err := kr.DecryptSecret("store-1", "payments", "dev", id, rec)
 	if err != nil {
 		t.Fatalf("DecryptSecret: %v", err)
 	}
@@ -126,23 +128,23 @@ func TestIndexDecryptRejectsRebinding(t *testing.T) {
 func TestSecretDecryptRejectsRebinding(t *testing.T) {
 	kr := testKeyRing(t)
 	id := testID(t)
-	rec, err := kr.EncryptSecret("store-1", "payments", testSecret(t, "payments", id, 2))
+	rec, err := kr.EncryptSecret("store-1", "payments", testSecret(t, "payments", "dev", id, 2))
 	if err != nil {
 		t.Fatalf("EncryptSecret: %v", err)
 	}
 
-	if _, err := kr.DecryptSecret("store-2", "payments", id, rec); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-2", "payments", "dev", id, rec); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("other store: %v", err)
 	}
-	if _, err := kr.DecryptSecret("store-1", "billing", id, rec); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-1", "billing", "dev", id, rec); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("other project: %v", err)
 	}
-	if _, err := kr.DecryptSecret("store-1", "payments", testID(t), rec); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-1", "payments", "dev", testID(t), rec); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("other id: %v", err)
 	}
 	stale := rec
 	stale.Revision++
-	if _, err := kr.DecryptSecret("store-1", "payments", id, stale); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-1", "payments", "dev", id, stale); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("other revision: %v", err)
 	}
 }
@@ -154,11 +156,11 @@ func TestIndexAndSecretAreNotInterchangeable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EncryptIndex: %v", err)
 	}
-	secretRecord, err := kr.EncryptSecret("store-1", "payments", testSecret(t, "payments", id, 1))
+	secretRecord, err := kr.EncryptSecret("store-1", "payments", testSecret(t, "payments", "dev", id, 1))
 	if err != nil {
 		t.Fatalf("EncryptSecret: %v", err)
 	}
-	if _, err := kr.DecryptSecret("store-1", "payments", id, indexRecord); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-1", "payments", "dev", id, indexRecord); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("index opened as secret: %v", err)
 	}
 	if _, err := kr.DecryptIndex("store-1", "payments", secretRecord); !errors.Is(err, ErrDecrypt) {
@@ -172,7 +174,7 @@ func TestDecryptRejectsCorruptCiphertext(t *testing.T) {
 	if _, err := kr.DecryptIndex("store-1", "payments", rec); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("index: got %v, want ErrDecrypt", err)
 	}
-	if _, err := kr.DecryptSecret("store-1", "payments", testID(t), rec); !errors.Is(err, ErrDecrypt) {
+	if _, err := kr.DecryptSecret("store-1", "payments", "dev", testID(t), rec); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("secret: got %v, want ErrDecrypt", err)
 	}
 }
@@ -183,7 +185,7 @@ func TestDecryptRejectsUnknownRecordVersion(t *testing.T) {
 	if _, err := kr.DecryptIndex("store-1", "payments", rec); !errors.Is(err, model.ErrCorrupt) {
 		t.Fatalf("index: got %v, want ErrCorrupt", err)
 	}
-	if _, err := kr.DecryptSecret("store-1", "payments", testID(t), rec); !errors.Is(err, model.ErrCorrupt) {
+	if _, err := kr.DecryptSecret("store-1", "payments", "dev", testID(t), rec); !errors.Is(err, model.ErrCorrupt) {
 		t.Fatalf("secret: got %v, want ErrCorrupt", err)
 	}
 }
@@ -235,13 +237,15 @@ func TestLoadOrCreateIsStable(t *testing.T) {
 func TestEncryptRejectsOversizedDocuments(t *testing.T) {
 	keys := testKeyRing(t)
 	index := model.NewIndex("payments")
-	index.Secrets["huge"] = model.SecretMeta{ID: strings.Repeat("a", 32), Revision: 1, Fields: []string{strings.Repeat("f", model.MaxDocumentBytes)}}
+	env := model.NewEnvMeta("", time.Unix(1, 0))
+	env.Secrets["huge"] = model.SecretMeta{ID: strings.Repeat("a", 32), Revision: 1, Fields: []string{strings.Repeat("f", model.MaxDocumentBytes)}}
+	index.Envs["dev"] = env
 	if _, err := keys.EncryptIndex("store-1", "payments", index); !errors.Is(err, model.ErrDocumentTooLarge) {
 		t.Fatalf("index: got %v, want ErrDocumentTooLarge", err)
 	}
 
 	id := testID(t)
-	doc := model.NewSecretDocument("payments", id, time.Unix(0, 0))
+	doc := model.NewSecretDocument("payments", "dev", id, time.Unix(0, 0))
 	doc.Fields["big"] = model.FieldEntry{Value: strings.Repeat("x", model.MaxDocumentBytes+1)}
 	if _, err := keys.EncryptSecret("store-1", "payments", doc); !errors.Is(err, model.ErrDocumentTooLarge) {
 		t.Fatalf("secret: got %v, want ErrDocumentTooLarge", err)

@@ -83,7 +83,7 @@ func TestChangeDetection(t *testing.T) {
 		t.Fatalf("deleted field = %+v", change)
 	}
 
-	resp, body = e.request(t, "POST", "/v1/projects/payments/secrets", `{"name":"other"}`, testToken)
+	resp, body = e.request(t, "POST", "/v1/projects/payments/envs/dev/secrets", `{"name":"other"}`, testToken)
 	if resp.StatusCode != 201 {
 		t.Fatalf("create secret = %d %s", resp.StatusCode, body)
 	}

@@ -14,10 +14,17 @@ import (
 	"github.com/anchor-safe/ans/internal/store"
 )
 
-type projectSummary struct {
+type projectEnvSummary struct {
 	Name        string `json:"name"`
-	Revision    uint64 `json:"revision"`
 	SecretCount int    `json:"secret_count"`
+}
+
+type projectSummary struct {
+	Name        string              `json:"name"`
+	Revision    uint64              `json:"revision"`
+	EnvCount    int                 `json:"env_count"`
+	SecretCount int                 `json:"secret_count"`
+	Envs        []projectEnvSummary `json:"envs"`
 }
 
 type listProjectsResponse struct {
@@ -30,10 +37,16 @@ type projectSecretView struct {
 	Fields    []string  `json:"fields"`
 }
 
+type projectEnvView struct {
+	Description string                       `json:"description,omitempty"`
+	CreatedAt   time.Time                    `json:"created_at"`
+	Secrets     map[string]projectSecretView `json:"secrets"`
+}
+
 type projectResponse struct {
-	Project  string                       `json:"project"`
-	Revision uint64                       `json:"revision"`
-	Secrets  map[string]projectSecretView `json:"secrets"`
+	Project  string                    `json:"project"`
+	Revision uint64                    `json:"revision"`
+	Envs     map[string]projectEnvView `json:"envs"`
 }
 
 type createProjectRequest struct {
@@ -42,6 +55,17 @@ type createProjectRequest struct {
 
 type createProjectResponse struct {
 	Name     string `json:"name"`
+	Revision uint64 `json:"revision"`
+}
+
+type createEnvRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+type createEnvResponse struct {
+	Project  string `json:"project"`
+	Env      string `json:"env"`
 	Revision uint64 `json:"revision"`
 }
 
@@ -80,6 +104,118 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, createProjectResponse{Name: req.Name, Revision: rec.Revision})
 }
 
+func (s *Server) createEnv(w http.ResponseWriter, r *http.Request) {
+	start := s.now()
+	project := chi.URLParam(r, "project")
+	if !requireProject(w, project) {
+		return
+	}
+	if !s.requireEditProject(w, r, "env_create", project) {
+		return
+	}
+	var req createEnvRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeDecodeError(w, err)
+		return
+	}
+	if !requireEnv(w, req.Name) {
+		return
+	}
+	if len(req.Description) > 256 {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "environment description is too long", nil)
+		return
+	}
+
+	ctx := r.Context()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
+
+	index, indexRevision, err := s.readIndex(ctx, project)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
+		return
+	}
+	if err != nil {
+		s.failDecrypt(w, err)
+		return
+	}
+	if _, ok := index.Envs[req.Name]; ok {
+		writeError(w, http.StatusConflict, codeConflict, "environment already exists", nil)
+		return
+	}
+	now := s.now().UTC()
+	index.Envs[req.Name] = model.NewEnvMeta(req.Description, now)
+	index.Revision++
+	rec, err := s.putProject(ctx, project, index, indexRevision, nil, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:         "env_create",
+			Project:    project,
+			Env:        req.Name,
+			Decision:   "allow",
+			Revision:   committed.Revision,
+			DurationMS: time.Since(start).Milliseconds(),
+		}
+	})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, createEnvResponse{Project: project, Env: req.Name, Revision: rec.Revision})
+}
+
+func (s *Server) deleteEnv(w http.ResponseWriter, r *http.Request) {
+	start := s.now()
+	project := chi.URLParam(r, "project")
+	env := chi.URLParam(r, "env")
+	if !requireProjectEnv(w, project, env) {
+		return
+	}
+	if !s.requireEditProject(w, r, "env_delete", project) {
+		return
+	}
+
+	ctx := r.Context()
+	unlock := s.projectLocks.lock(project)
+	defer unlock()
+
+	index, indexRevision, err := s.readIndex(ctx, project)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
+		return
+	}
+	if err != nil {
+		s.failDecrypt(w, err)
+		return
+	}
+	envMeta, ok := index.Envs[env]
+	if !ok {
+		writeError(w, http.StatusNotFound, codeNotFound, "environment not found", nil)
+		return
+	}
+	if len(envMeta.Secrets) > 0 {
+		writeError(w, http.StatusConflict, codeEnvNotEmpty, "environment is not empty", nil)
+		return
+	}
+	delete(index.Envs, env)
+	index.Revision++
+	_, err = s.putProject(ctx, project, index, indexRevision, nil, nil, func(committed model.Record) audit.Event {
+		return audit.Event{
+			Op:         "env_delete",
+			Project:    project,
+			Env:        env,
+			Decision:   "allow",
+			Revision:   committed.Revision,
+			DurationMS: time.Since(start).Milliseconds(),
+		}
+	})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindEnvDelete, Project: project, Env: env})
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	principal := principalFrom(r.Context())
@@ -99,13 +235,29 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 			s.failDecrypt(w, err)
 			return
 		}
-		count := 0
-		for name := range index.Secrets {
-			if principal.CanViewSecret(item.Name, name) {
-				count++
+		envs := make([]projectEnvSummary, 0, len(index.Envs))
+		secretCount := 0
+		for env, envMeta := range index.Envs {
+			envWide := principal.IsAdmin() || principal.Identity.RoleForEnv(item.Name, env) != ""
+			visible := 0
+			for name := range envMeta.Secrets {
+				if envWide || principal.CanViewSecret(item.Name, env, name) {
+					visible++
+				}
+			}
+			if visible > 0 || envWide {
+				envs = append(envs, projectEnvSummary{Name: env, SecretCount: visible})
+				secretCount += visible
 			}
 		}
-		out = append(out, projectSummary{Name: item.Name, Revision: index.Revision, SecretCount: count})
+		sort.Slice(envs, func(i, j int) bool { return envs[i].Name < envs[j].Name })
+		out = append(out, projectSummary{
+			Name:        item.Name,
+			Revision:    index.Revision,
+			EnvCount:    len(envs),
+			SecretCount: secretCount,
+			Envs:        envs,
+		})
 	}
 	if err := s.emitCritical(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()}); err != nil {
 		s.auditUnavailable(w)
@@ -139,20 +291,27 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 
 	principal := principalFrom(r.Context())
 	projectWide := principal.IsAdmin() || principal.Identity.RoleFor(project) != ""
-	secrets := make(map[string]projectSecretView)
-	names := make([]string, 0, len(index.Secrets))
-	for name, meta := range index.Secrets {
-		if !principal.CanViewSecret(project, name) {
-			continue
+	envs := make(map[string]projectEnvView)
+	names := make([]string, 0)
+	for env, envMeta := range index.Envs {
+		envWide := projectWide || principal.Identity.RoleForEnv(project, env) != ""
+		secrets := make(map[string]projectSecretView)
+		for name, meta := range envMeta.Secrets {
+			if !envWide && !principal.CanViewSecret(project, env, name) {
+				continue
+			}
+			fields := append([]string{}, meta.Fields...)
+			sort.Strings(fields)
+			secrets[name] = projectSecretView{Revision: meta.Revision, UpdatedAt: meta.UpdatedAt, Fields: fields}
+			names = append(names, env+"/"+name)
 		}
-		fields := append([]string{}, meta.Fields...)
-		sort.Strings(fields)
-		secrets[name] = projectSecretView{Revision: meta.Revision, UpdatedAt: meta.UpdatedAt, Fields: fields}
-		names = append(names, name)
+		if envWide || len(secrets) > 0 {
+			envs[env] = projectEnvView{Description: envMeta.Description, CreatedAt: envMeta.CreatedAt, Secrets: secrets}
+		}
 	}
-	if !projectWide && len(secrets) == 0 {
+	if !projectWide && len(envs) == 0 {
 		s.emit(ctx, audit.Event{Op: "list_secrets", Project: project, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
-		writeError(w, http.StatusForbidden, codeForbidden, "no secret in this project is visible", nil)
+		writeError(w, http.StatusForbidden, codeForbidden, "no environment in this project is visible", nil)
 		return
 	}
 	sort.Strings(names)
@@ -168,7 +327,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		s.auditUnavailable(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: index.Revision, Secrets: secrets})
+	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: index.Revision, Envs: envs})
 }
 
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {

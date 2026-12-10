@@ -24,22 +24,33 @@ func (s *Store) DeleteAppRefs(_ context.Context, appKey string) error {
 }
 
 // AppsForField returns applications using one field.
-func (s *Store) AppsForField(_ context.Context, project, secret, field string) ([]store.AppRef, error) {
+func (s *Store) AppsForField(_ context.Context, project, env, secret, field string) ([]store.AppRef, error) {
 	var out []store.AppRef
 	err := s.db.View(func(tx *bolt.Tx) error {
 		var err error
-		out, err = refindex.AppsForField(tx, project, secret, field)
+		out, err = refindex.AppsForField(tx, project, env, secret, field)
 		return err
 	})
 	return out, err
 }
 
 // AppsForSecret returns applications using any field of a secret.
-func (s *Store) AppsForSecret(_ context.Context, project, secret string) ([]store.AppRef, error) {
+func (s *Store) AppsForSecret(_ context.Context, project, env, secret string) ([]store.AppRef, error) {
 	var out []store.AppRef
 	err := s.db.View(func(tx *bolt.Tx) error {
 		var err error
-		out, err = refindex.AppsForSecret(tx, project, secret)
+		out, err = refindex.AppsForSecret(tx, project, env, secret)
+		return err
+	})
+	return out, err
+}
+
+// AppsForEnv returns applications using any secret in an environment.
+func (s *Store) AppsForEnv(_ context.Context, project, env string) ([]store.AppRef, error) {
+	var out []store.AppRef
+	err := s.db.View(func(tx *bolt.Tx) error {
+		var err error
+		out, err = refindex.AppsForEnv(tx, project, env)
 		return err
 	})
 	return out, err

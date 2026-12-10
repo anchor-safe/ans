@@ -25,6 +25,7 @@ type putRequest struct {
 
 type fieldPutResponse struct {
 	Project         string `json:"project"`
+	Env             string `json:"env"`
 	Secret          string `json:"secret"`
 	Field           string `json:"field"`
 	ProjectRevision uint64 `json:"project_revision"`
@@ -33,6 +34,7 @@ type fieldPutResponse struct {
 
 type fieldResponse struct {
 	Project         string `json:"project"`
+	Env             string `json:"env"`
 	Secret          string `json:"secret"`
 	Field           string `json:"field"`
 	Value           string `json:"value"`
@@ -42,6 +44,7 @@ type fieldResponse struct {
 
 type resolveRef struct {
 	Project string `json:"project"`
+	Env     string `json:"env"`
 	Secret  string `json:"secret"`
 	Field   string `json:"field"`
 }
@@ -124,7 +127,7 @@ func (s *Server) readIndex(ctx context.Context, project string) (model.Index, ui
 }
 
 // readSecret returns the index, optional secret document and index revision.
-func (s *Server) readSecret(ctx context.Context, project, name string) (model.Index, *model.SecretDocument, uint64, error) {
+func (s *Server) readSecret(ctx context.Context, project, env, name string) (model.Index, *model.SecretDocument, uint64, error) {
 	storeID, err := s.store.StoreID(ctx)
 	if err != nil {
 		return model.Index{}, nil, 0, err
@@ -142,7 +145,11 @@ func (s *Server) readSecret(ctx context.Context, project, name string) (model.In
 		if err != nil {
 			return err
 		}
-		meta, ok := index.Secrets[name]
+		envMeta, ok := index.Envs[env]
+		if !ok {
+			return nil
+		}
+		meta, ok := envMeta.Secrets[name]
 		if !ok {
 			return nil
 		}
@@ -150,11 +157,11 @@ func (s *Server) readSecret(ctx context.Context, project, name string) (model.In
 		if err != nil {
 			return err
 		}
-		decoded, err := s.keys.DecryptSecret(storeID, project, meta.ID, secretRec)
+		decoded, err := s.keys.DecryptSecret(storeID, project, env, meta.ID, secretRec)
 		if err != nil {
 			return err
 		}
-		if err := validateSecretMeta(index, name, decoded); err != nil {
+		if err := validateSecretMeta(index, env, name, decoded); err != nil {
 			return err
 		}
 		doc = &decoded
@@ -171,12 +178,16 @@ func (s *Server) decryptIndex(ctx context.Context, project string, rec model.Rec
 	return s.keys.DecryptIndex(storeID, project, rec)
 }
 
-func validateSecretMeta(index model.Index, name string, doc model.SecretDocument) error {
-	meta, ok := index.Secrets[name]
+func validateSecretMeta(index model.Index, env, name string, doc model.SecretDocument) error {
+	envMeta, ok := index.Envs[env]
 	if !ok {
 		return model.ErrCorrupt
 	}
-	if doc.Project != index.Project || doc.ID != meta.ID || doc.Revision != meta.Revision {
+	meta, ok := envMeta.Secrets[name]
+	if !ok {
+		return model.ErrCorrupt
+	}
+	if doc.Project != index.Project || doc.Env != env || doc.ID != meta.ID || doc.Revision != meta.Revision {
 		return model.ErrCorrupt
 	}
 	fields := secretFieldNames(doc.Fields)
@@ -235,12 +246,13 @@ func (s *Server) putProject(ctx context.Context, project string, index model.Ind
 func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
+	env := chi.URLParam(r, "env")
 	secretName := chi.URLParam(r, "secret")
 	field := chi.URLParam(r, "field")
-	if !requireProjectSecretField(w, project, secretName, field) {
+	if !requireProjectEnvSecretField(w, project, env, secretName, field) {
 		return
 	}
-	if !s.requireEditSecret(w, r, "put", project, secretName) {
+	if !s.requireEditSecret(w, r, "put", project, env, secretName) {
 		return
 	}
 
@@ -257,13 +269,17 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	unlock := s.projectLocks.lock(project)
 	defer unlock()
 
-	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
+	index, doc, indexRevision, err := s.readSecret(ctx, project, env, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
 	}
 	if err != nil {
 		s.failDecrypt(w, err)
+		return
+	}
+	if _, ok := index.Envs[env]; !ok {
+		writeError(w, http.StatusNotFound, codeNotFound, "environment not found", nil)
 		return
 	}
 
@@ -280,19 +296,22 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		created := model.NewSecretDocument(project, id, now)
+		created := model.NewSecretDocument(project, env, id, now)
 		doc = &created
 	} else {
 		doc.Revision++
 	}
 	doc.UpdatedAt = now
 	doc.Fields[field] = model.FieldEntry{Value: req.Value, UpdatedAt: now}
-	index.Secrets[secretName] = secretMeta(*doc)
+	envMeta := index.Envs[env]
+	envMeta.Secrets[secretName] = secretMeta(*doc)
+	index.Envs[env] = envMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
 		return audit.Event{
 			Op:               "put",
 			Project:          project,
+			Env:              env,
 			Secret:           secretName,
 			Field:            field,
 			Decision:         "allow",
@@ -306,10 +325,11 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if changed {
-		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldSet, Project: project, Secret: secretName, Field: field})
+		s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldSet, Project: project, Env: env, Secret: secretName, Field: field})
 	}
 	writeJSON(w, http.StatusOK, fieldPutResponse{
 		Project:         project,
+		Env:             env,
 		Secret:          secretName,
 		Field:           field,
 		ProjectRevision: rec.Revision,
@@ -320,18 +340,19 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
+	env := chi.URLParam(r, "env")
 	secretName := chi.URLParam(r, "secret")
 	field := chi.URLParam(r, "field")
-	if !requireProjectSecretField(w, project, secretName, field) {
+	if !requireProjectEnvSecretField(w, project, env, secretName, field) {
 		return
 	}
-	if !s.requireViewSecret(w, r, "reveal", project, secretName) {
+	if !s.requireViewSecret(w, r, "reveal", project, env, secretName) {
 		return
 	}
 
 	ctx := r.Context()
 
-	index, doc, _, err := s.readSecret(ctx, project, secretName)
+	index, doc, _, err := s.readSecret(ctx, project, env, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -341,19 +362,20 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if doc == nil {
-		s.emit(ctx, audit.Event{Op: "reveal", Project: project, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
+		s.emit(ctx, audit.Event{Op: "reveal", Project: project, Env: env, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "secret not found", nil)
 		return
 	}
 	entry, ok := doc.Fields[field]
 	if !ok {
-		s.emit(ctx, audit.Event{Op: "reveal", Project: project, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
+		s.emit(ctx, audit.Event{Op: "reveal", Project: project, Env: env, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "field not found", nil)
 		return
 	}
 	if err := s.emitCritical(ctx, audit.Event{
 		Op:         "reveal",
 		Project:    project,
+		Env:        env,
 		Secret:     secretName,
 		Field:      field,
 		Decision:   "allow",
@@ -365,6 +387,7 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, fieldResponse{
 		Project:         project,
+		Env:             env,
 		Secret:          secretName,
 		Field:           field,
 		Value:           entry.Value,
@@ -376,12 +399,13 @@ func (s *Server) getField(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	start := s.now()
 	project := chi.URLParam(r, "project")
+	env := chi.URLParam(r, "env")
 	secretName := chi.URLParam(r, "secret")
 	field := chi.URLParam(r, "field")
-	if !requireProjectSecretField(w, project, secretName, field) {
+	if !requireProjectEnvSecretField(w, project, env, secretName, field) {
 		return
 	}
-	if !s.requireEditSecret(w, r, "delete", project, secretName) {
+	if !s.requireEditSecret(w, r, "delete", project, env, secretName) {
 		return
 	}
 
@@ -389,7 +413,7 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	unlock := s.projectLocks.lock(project)
 	defer unlock()
 
-	index, doc, indexRevision, err := s.readSecret(ctx, project, secretName)
+	index, doc, indexRevision, err := s.readSecret(ctx, project, env, secretName)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeNotFound, "project not found", nil)
 		return
@@ -398,25 +422,32 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		s.failDecrypt(w, err)
 		return
 	}
+	if _, ok := index.Envs[env]; !ok {
+		writeError(w, http.StatusNotFound, codeNotFound, "environment not found", nil)
+		return
+	}
 	if doc == nil {
-		s.emit(ctx, audit.Event{Op: "delete", Project: project, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
+		s.emit(ctx, audit.Event{Op: "delete", Project: project, Env: env, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "secret not found", nil)
 		return
 	}
 	if _, ok := doc.Fields[field]; !ok {
-		s.emit(ctx, audit.Event{Op: "delete", Project: project, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
+		s.emit(ctx, audit.Event{Op: "delete", Project: project, Env: env, Secret: secretName, Field: field, Decision: "deny", DurationMS: time.Since(start).Milliseconds()})
 		writeError(w, http.StatusNotFound, codeNotFound, "field not found", nil)
 		return
 	}
 	delete(doc.Fields, field)
 	doc.Revision++
 	doc.UpdatedAt = s.now().UTC()
-	index.Secrets[secretName] = secretMeta(*doc)
+	envMeta := index.Envs[env]
+	envMeta.Secrets[secretName] = secretMeta(*doc)
+	index.Envs[env] = envMeta
 	index.Revision++
 	_, err = s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
 		return audit.Event{
 			Op:               "delete",
 			Project:          project,
+			Env:              env,
 			Secret:           secretName,
 			Field:            field,
 			Decision:         "allow",
@@ -429,7 +460,7 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldDelete, Project: project, Secret: secretName, Field: field})
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindFieldDelete, Project: project, Env: env, Secret: secretName, Field: field})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -452,11 +483,11 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 	seen := make(map[string]resolveRef, len(req.Refs))
 	order := make([]string, 0, len(req.Refs))
 	for _, ref := range req.Refs {
-		if !model.ValidProject(ref.Project) || !model.ValidSecret(ref.Secret) || !model.ValidField(ref.Field) {
+		if !model.ValidProject(ref.Project) || !model.ValidEnv(ref.Env) || !model.ValidSecret(ref.Secret) || !model.ValidField(ref.Field) {
 			writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid reference", nil)
 			return
 		}
-		key := resolveKey(ref.Project, ref.Secret, ref.Field)
+		key := resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field)
 		if _, ok := seen[key]; !ok {
 			seen[key] = ref
 			order = append(order, key)
@@ -467,7 +498,7 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 	forbidden := make([]string, 0)
 	for _, key := range order {
 		ref := seen[key]
-		if !principal.CanViewSecret(ref.Project, ref.Secret) {
+		if !principal.CanViewSecret(ref.Project, ref.Env, ref.Secret) {
 			forbidden = append(forbidden, key)
 		}
 	}
@@ -512,12 +543,17 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 			ids := make([]string, 0, len(groups[project]))
 			metas := make(map[string]model.SecretMeta)
 			for _, ref := range groups[project] {
-				meta, ok := index.Secrets[ref.Secret]
+				envMeta, ok := index.Envs[ref.Env]
 				if !ok {
-					missing = append(missing, resolveKey(ref.Project, ref.Secret, ref.Field))
+					missing = append(missing, resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field))
 					continue
 				}
-				metas[ref.Secret] = meta
+				meta, ok := envMeta.Secrets[ref.Secret]
+				if !ok {
+					missing = append(missing, resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field))
+					continue
+				}
+				metas[ref.Env+"/"+ref.Secret] = meta
 				ids = append(ids, meta.ID)
 			}
 			records, err := reader.Secrets(ids)
@@ -525,30 +561,30 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			for _, ref := range groups[project] {
-				meta, ok := metas[ref.Secret]
+				meta, ok := metas[ref.Env+"/"+ref.Secret]
 				if !ok {
 					continue
 				}
-				doc, err := s.keys.DecryptSecret(storeID, project, meta.ID, records[meta.ID])
+				doc, err := s.keys.DecryptSecret(storeID, project, ref.Env, meta.ID, records[meta.ID])
 				if err != nil {
 					return err
 				}
-				if err := validateSecretMeta(index, ref.Secret, doc); err != nil {
+				if err := validateSecretMeta(index, ref.Env, ref.Secret, doc); err != nil {
 					return err
 				}
-				revisions[project+"/"+ref.Secret] = meta.Revision
+				revisions[project+"/"+ref.Env+"/"+ref.Secret] = meta.Revision
 				entry, ok := doc.Fields[ref.Field]
 				if !ok {
-					missing = append(missing, resolveKey(ref.Project, ref.Secret, ref.Field))
+					missing = append(missing, resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field))
 					continue
 				}
-				values[resolveKey(ref.Project, ref.Secret, ref.Field)] = entry.Value
+				values[resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field)] = entry.Value
 			}
 			return nil
 		})
 		if errors.Is(err, store.ErrNotFound) {
 			for _, ref := range groups[project] {
-				missing = append(missing, resolveKey(ref.Project, ref.Secret, ref.Field))
+				missing = append(missing, resolveKey(ref.Project, ref.Env, ref.Secret, ref.Field))
 			}
 			continue
 		}
@@ -571,8 +607,8 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resolveResponse{Revisions: revisions, Values: values})
 }
 
-func resolveKey(project, secret, field string) string {
-	return project + "/" + secret + "#" + field
+func resolveKey(project, env, secret, field string) string {
+	return project + "/" + env + "/" + secret + "#" + field
 }
 
 func secretFieldNames(fields map[string]model.FieldEntry) []string {

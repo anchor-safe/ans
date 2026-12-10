@@ -67,7 +67,18 @@ func TestMarkerNeverReachesDiskLogsOrAudit(t *testing.T) {
 		t.Fatalf("create project status = %d", created.StatusCode)
 	}
 
-	put, err := http.NewRequest(http.MethodPut, hs.URL+"/v1/projects/payments/secrets/main/fields/db-password",
+	envReq, _ := http.NewRequest(http.MethodPost, hs.URL+"/v1/projects/payments/envs", strings.NewReader(`{"name":"dev"}`))
+	envReq.Header.Set("Authorization", "Bearer "+token)
+	envResp, err := hs.Client().Do(envReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = envResp.Body.Close()
+	if envResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env status = %d", envResp.StatusCode)
+	}
+
+	put, err := http.NewRequest(http.MethodPut, hs.URL+"/v1/projects/payments/envs/dev/secrets/main/fields/db-password",
 		strings.NewReader(`{"value":"`+marker+`"}`))
 	if err != nil {
 		t.Fatalf("build PUT: %v", err)
@@ -83,7 +94,7 @@ func TestMarkerNeverReachesDiskLogsOrAudit(t *testing.T) {
 		t.Fatalf("PUT status = %d", resp.StatusCode)
 	}
 
-	get, err := http.NewRequest(http.MethodGet, hs.URL+"/v1/projects/payments/secrets/main/fields/db-password", nil)
+	get, err := http.NewRequest(http.MethodGet, hs.URL+"/v1/projects/payments/envs/dev/secrets/main/fields/db-password", nil)
 	if err != nil {
 		t.Fatalf("build GET: %v", err)
 	}

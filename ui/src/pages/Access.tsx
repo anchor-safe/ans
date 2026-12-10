@@ -20,11 +20,12 @@ import { expiresSoon, expiryLabel, initials, plural } from '../format'
 import { useApi } from '../hooks/useApi'
 import { invalidate } from '../refresh'
 
-type Scope = 'project' | 'secret'
+type Scope = 'project' | 'env' | 'secret'
 
 interface BindingRow {
   scope: Scope
   project: string
+  env: string
   secret: string
   role: 'viewer' | 'editor'
 }
@@ -39,21 +40,15 @@ function rowsFromBindings(bindings: Record<string, string>): BindingRow[] {
   return Object.entries(bindings)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([scope, role]) => {
-      const slash = scope.indexOf('/')
-      if (slash >= 0) {
-        return {
-          scope: 'secret' as const,
-          project: scope.slice(0, slash),
-          secret: scope.slice(slash + 1),
-          role: role === 'editor' ? ('editor' as const) : ('viewer' as const),
-        }
+      const parts = scope.split('/')
+      const normalized = role === 'editor' ? ('editor' as const) : ('viewer' as const)
+      if (parts.length === 3) {
+        return { scope: 'secret' as const, project: parts[0], env: parts[1], secret: parts[2], role: normalized }
       }
-      return {
-        scope: 'project' as const,
-        project: scope,
-        secret: '',
-        role: role === 'editor' ? ('editor' as const) : ('viewer' as const),
+      if (parts.length === 2) {
+        return { scope: 'env' as const, project: parts[0], env: parts[1], secret: '', role: normalized }
       }
+      return { scope: 'project' as const, project: parts[0], env: '', secret: '', role: normalized }
     })
 }
 
@@ -72,12 +67,14 @@ function BindingChip({ scope, role }: { scope: string; role: string }) {
 function SecretInput({
   id,
   project,
+  env,
   value,
   onChange,
   disabled,
 }: {
   id: string
   project: string
+  env: string
   value: string
   onChange: (value: string) => void
   disabled: boolean
@@ -87,7 +84,8 @@ function SecretInput({
 
   useEffect(() => {
     const trimmed = project.trim()
-    if (trimmed === '') {
+    const trimmedEnv = env.trim()
+    if (trimmed === '' || trimmedEnv === '') {
       setSecrets([])
       return
     }
@@ -97,7 +95,8 @@ function SecretInput({
         .project(trimmed)
         .then((detail) => {
           if (!cancelled) {
-            setSecrets(Object.keys(detail.secrets).sort((a, b) => a.localeCompare(b)))
+            const secrets = detail.envs[trimmedEnv]?.secrets ?? {}
+            setSecrets(Object.keys(secrets).sort((a, b) => a.localeCompare(b)))
           }
         })
         .catch(() => {
@@ -110,7 +109,7 @@ function SecretInput({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [project])
+  }, [project, env])
 
   return (
     <>
@@ -128,6 +127,71 @@ function SecretInput({
       <datalist id={listId}>
         {secrets.map((secret) => (
           <option key={secret} value={secret} />
+        ))}
+      </datalist>
+    </>
+  )
+}
+
+function EnvInput({
+  id,
+  project,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string
+  project: string
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+}) {
+  const listId = useId()
+  const [envs, setEnvs] = useState<string[]>([])
+
+  useEffect(() => {
+    const trimmed = project.trim()
+    if (trimmed === '') {
+      setEnvs([])
+      return
+    }
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      api
+        .project(trimmed)
+        .then((detail) => {
+          if (!cancelled) {
+            setEnvs(Object.keys(detail.envs).sort((a, b) => a.localeCompare(b)))
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setEnvs([])
+          }
+        })
+    }, 200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [project])
+
+  return (
+    <>
+      <Input
+        id={id}
+        list={listId}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="dev"
+        autoComplete="off"
+        spellCheck={false}
+        disabled={disabled}
+        className="font-mono text-xs"
+      />
+      <datalist id={listId}>
+        {envs.map((env) => (
+          <option key={env} value={env} />
         ))}
       </datalist>
     </>
@@ -157,7 +221,7 @@ export default function Access() {
   const adminCount = data === null ? 0 : data.filter((identity) => identity.admin).length
 
   function addRow() {
-    setRows((current) => [...current, { scope: 'project', project: '', secret: '', role: 'viewer' }])
+    setRows((current) => [...current, { scope: 'project', project: '', env: '', secret: '', role: 'viewer' }])
   }
 
   function updateRow(index: number, patch: Partial<BindingRow>) {
@@ -206,17 +270,23 @@ export default function Access() {
     const out: Record<string, string> = {}
     for (const row of rows) {
       const project = row.project.trim()
+      const env = row.env.trim()
       const secret = row.secret.trim()
-      if (project === '' && secret === '') {
-        continue
-      }
       if (project === '') {
         throw new Error('Every binding needs a project.')
       }
-      if (row.scope === 'secret' && secret === '') {
-        throw new Error(`Binding ${project} needs a secret name.`)
+      if (row.scope !== 'project' && env === '') {
+        throw new Error(`Binding ${project} needs an environment name.`)
       }
-      const key = row.scope === 'secret' ? `${project}/${secret}` : project
+      if (row.scope === 'secret' && secret === '') {
+        throw new Error(`Binding ${project}/${env} needs a secret name.`)
+      }
+      const key =
+        row.scope === 'secret'
+          ? `${project}/${env}/${secret}`
+          : row.scope === 'env'
+            ? `${project}/${env}`
+            : project
       if (Object.prototype.hasOwnProperty.call(out, key)) {
         throw new Error(`Binding ${key} is duplicated.`)
       }
@@ -478,7 +548,7 @@ export default function Access() {
         }
         onClose={closeForm}
         busy={busy}
-        width="lg"
+        width="xl"
         footer={
           <>
             <Button onClick={closeForm} disabled={busy}>
@@ -605,8 +675,10 @@ export default function Access() {
                   className={cx(
                     'grid gap-2',
                     row.scope === 'secret'
-                      ? 'sm:grid-cols-[112px_minmax(0,1fr)_minmax(0,1fr)_104px_auto]'
-                      : 'sm:grid-cols-[112px_minmax(0,1fr)_104px_auto]',
+                      ? 'sm:grid-cols-[112px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_104px_auto]'
+                      : row.scope === 'env'
+                        ? 'sm:grid-cols-[112px_minmax(0,1fr)_minmax(0,1fr)_104px_auto]'
+                        : 'sm:grid-cols-[112px_minmax(0,1fr)_104px_auto]',
                   )}
                 >
                   <label htmlFor={`binding-scope-${index}`} className="sr-only">
@@ -615,12 +687,15 @@ export default function Access() {
                   <Select
                     id={`binding-scope-${index}`}
                     value={row.scope}
-                    onChange={(event) =>
-                      updateRow(index, { scope: event.target.value === 'secret' ? 'secret' : 'project' })
-                    }
+                    onChange={(event) => {
+                      const scope: Scope =
+                        event.target.value === 'secret' ? 'secret' : event.target.value === 'env' ? 'env' : 'project'
+                      updateRow(index, { scope })
+                    }}
                     disabled={busy}
                   >
                     <option value="project">project</option>
+                    <option value="env">environment</option>
                     <option value="secret">secret</option>
                   </Select>
                   <label htmlFor={`binding-project-${index}`} className="sr-only">
@@ -637,6 +712,20 @@ export default function Access() {
                     disabled={busy}
                     className="font-mono text-xs"
                   />
+                  {row.scope !== 'project' && (
+                    <>
+                      <label htmlFor={`binding-env-${index}`} className="sr-only">
+                        Environment
+                      </label>
+                      <EnvInput
+                        id={`binding-env-${index}`}
+                        project={row.project}
+                        value={row.env}
+                        onChange={(next) => updateRow(index, { env: next })}
+                        disabled={busy}
+                      />
+                    </>
+                  )}
                   {row.scope === 'secret' && (
                     <>
                       <label htmlFor={`binding-secret-${index}`} className="sr-only">
@@ -645,6 +734,7 @@ export default function Access() {
                       <SecretInput
                         id={`binding-secret-${index}`}
                         project={row.project}
+                        env={row.env}
                         value={row.secret}
                         onChange={(next) => updateRow(index, { secret: next })}
                         disabled={busy}
@@ -683,7 +773,7 @@ export default function Access() {
               ))}
             </datalist>
             <p className="mt-2 text-2xs text-muted-2">
-              Start typing to pick an existing project or secret; a new name can still be entered.
+              Start typing to pick an existing project, environment or secret; a new name can still be entered.
             </p>
           </div>
 

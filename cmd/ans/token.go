@@ -26,18 +26,19 @@ func newTokenCreateCommand(g *globals) *cobra.Command {
 	var admin bool
 	var canRegisterApps bool
 	var projects []string
+	var envs []string
 	var secrets []string
 	var expiresIn time.Duration
 	var noExpiry bool
 	cmd := &cobra.Command{
-		Use:   "create --name <name> [--project <project>:viewer|editor]... [--secret <project>/<secret>:viewer|editor]... [--admin] [--can-register-apps] [--expires-in <duration> | --no-expiry]",
+		Use:   "create --name <name> [--project <project>:viewer|editor]... [--env <project>/<env>:viewer|editor]... [--secret <project>/<env>/<secret>:viewer|editor]... [--admin] [--can-register-apps] [--expires-in <duration> | --no-expiry]",
 		Short: "Create an identity and print its token once",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(name) == "" {
 				return usageError{errors.New("--name is required")}
 			}
-			bindings, err := parseBindings(append(append([]string(nil), projects...), secrets...))
+			bindings, err := parseBindings(append(append(append([]string(nil), projects...), envs...), secrets...))
 			if err != nil {
 				return usageError{err}
 			}
@@ -62,7 +63,8 @@ func newTokenCreateCommand(g *globals) *cobra.Command {
 	cmd.Flags().BoolVar(&admin, "admin", false, "grant the global admin role")
 	cmd.Flags().BoolVar(&canRegisterApps, "can-register-apps", false, "allow registering Argo application references")
 	cmd.Flags().StringArrayVar(&projects, "project", nil, "binding as project:viewer or project:editor (repeatable)")
-	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "binding as project/secret:viewer or project/secret:editor (repeatable)")
+	cmd.Flags().StringArrayVar(&envs, "env", nil, "binding as project/env:viewer or project/env:editor (repeatable)")
+	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "binding as project/env/secret:viewer or project/env/secret:editor (repeatable)")
 	cmd.Flags().DurationVar(&expiresIn, "expires-in", 0, "token lifetime, e.g. 720h; omitted uses the server default")
 	cmd.Flags().BoolVar(&noExpiry, "no-expiry", false, "create a token that never expires")
 	return cmd
@@ -190,11 +192,17 @@ func parseBindings(values []string) (map[string]string, error) {
 }
 
 func validBindingScope(scope string) bool {
-	if strings.Contains(scope, "/") {
-		project, secret, ok := strings.Cut(scope, "/")
-		return ok && !strings.Contains(secret, "/") && model.ValidProject(project) && model.ValidSecret(secret)
+	parts := strings.Split(scope, "/")
+	switch len(parts) {
+	case 1:
+		return model.ValidProject(parts[0])
+	case 2:
+		return model.ValidProject(parts[0]) && model.ValidEnv(parts[1])
+	case 3:
+		return model.ValidProject(parts[0]) && model.ValidEnv(parts[1]) && model.ValidSecret(parts[2])
+	default:
+		return false
 	}
-	return model.ValidProject(scope)
 }
 
 func formatBindings(bindings map[string]string) string {

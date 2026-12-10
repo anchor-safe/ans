@@ -81,7 +81,7 @@ func TestIdentityCRUD(t *testing.T) {
 		t.Fatalf("invalid bindings: %d %s", resp.StatusCode, body)
 	}
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/identities",
-		`{"name":"bad-scope","bindings":{"payments/db/extra":"viewer"}}`, testToken)
+		`{"name":"bad-scope","bindings":{"payments/dev/db/extra":"viewer"}}`, testToken)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid scope: %d %s", resp.StatusCode, body)
 	}

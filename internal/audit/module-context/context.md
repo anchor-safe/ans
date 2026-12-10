@@ -12,7 +12,7 @@ Emit one JSON event per operation and persist the replicated, bounded audit log.
 
 ## How it works
 
-- Events carry time, request/caller, op, project/secret/field, decision,
+- Events carry time, request/caller, op, project/env/secret/field, decision,
   revision/digest and duration; never a value.
 - `argo_refresh` adds `application` and `app_namespace` for refresh results.
 - The store appends/prunes events with the configured retention.

@@ -13,17 +13,18 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/embed.go` (`//go:build ui`) embeds `ui/dist`; `ui/handler.go` serves hashed assets with immutable caching and returns `index.html` for unknown non-API `GET`/`HEAD` paths. Without the tag, `ui/stub.go` makes `New`/`NewWithBase` return `ErrNotBuilt`.
 - `NewHandlerWithBase` strips the configured base path for asset/client routes and injects `<base href="<basePath>/">`; assets are built relative by Vite so they resolve under the same prefix.
 - `cmd/ans-backend/main.go` calls `ui.NewWithBase(cfg.BasePath)` and passes the handler to `api.Options.UI`; `internal/api/router.go` registers it with `r.NotFound`, so `<base>/v1`, `/healthz` and `/readyz` are never shadowed.
-- `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project`, `/projects/:project/secrets/:secret` and admin-only `/access`.
+- `src/components/Layout.tsx` renders the sidebar project → environment tree from the project summaries; the active project auto-expands and env rows link to their workspace.
+- `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project` (environment overview), `/projects/:project/envs/:env` (environment workspace), `/projects/:project/envs/:env/secrets/:secret` and admin-only `/access`.
 - `src/base.ts` reads the runtime `<base>`; `src/api.ts` prefixes requests with it, so `/ans` produces `/ans/v1/...`.
 - `src/theme.ts` owns the light/dark store: it reads `ans.theme` from `localStorage`, falls back to `prefers-color-scheme`, and `initTheme()` applies `data-theme` and `color-scheme` before React renders. `ThemeToggle` appears on login and in the sidebar.
 - `src/index.css` defines every `--color-*` token; `:root[data-theme="dark"]` overrides them, so components consume tokens instead of hardcoded palette values.
 - `src/components/Brand.tsx` holds `HarborMark` (mint mark for the sidebar) and `HarborBadge` (navy badge for login and the favicon); `ui/public/favicon.svg` mirrors the badge and is copied to `dist/`.
 - `src/auth.ts` keeps the token in `sessionStorage` only; `src/api.ts` sends it as a bearer token, maps errors to a message plus action, and clears the session on `401` (except when validating a token at login).
-- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` lists permitted secrets and creates a secret with its fields in one dialog. `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. A field that parses as an object/array shows a compact JSON summary and opens `JsonFieldEditor`, which edits the value as a typed tree or raw JSON without switching the whole form. `useApi` and `States.tsx` standardize loading/error/reload.
+- `src/pages/Projects.tsx` creates projects (admin) and lists permitted ones; `Project.tsx` is the environment overview (cards with description, counts and role; create/delete empty environments); `Environment.tsx` is the environment workspace (environment switcher, permitted secrets and secret creation). `src/components/SecretDetail.tsx` masks values and performs one whole-secret reveal; `SecretForm` and the create dialog share `SecretFieldsEditor`. A field that parses as an object/array shows a compact JSON summary and opens `JsonFieldEditor`, which edits the value as a typed tree or raw JSON without switching the whole form. `useApi` and `States.tsx` standardize loading/error/reload.
 - Project and secret lists have case-insensitive search and client-side pagination (`src/pagination.ts`, `src/components/Pager.tsx`); search resets the page and a shrinking result clamps to the last page.
 - `src/progress.ts` counts in-flight `useApi` requests; `RouteProgress` shows a thin bar on navigation and `RoutePreloader` shows the Harbor mark only when a route is still pending after 350ms.
 - `src/refresh.ts` is a small subscription bus. `useApi` subscribes to it, and mutations (project, secret, identity) call `invalidate()` so every mounted list, counter and detail panel refetches without a browser reload.
-- `src/permissions.ts` derives project and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
+- `src/permissions.ts` derives project, environment and secret roles from `/v1/me`, including the optional `default_viewer` viewer baseline; editor bindings override it, controls are hidden for denied actions, and the backend remains the boundary.
 - Tests: Vitest for session, API, role, refresh and pagination helpers; Go handler tests for embed, fallback, headers and route isolation; the manual checklist lives in `docs/ui.md`.
 
 ## Key files
@@ -39,7 +40,8 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `ui/src/components/ThemeToggle.tsx` — login/sidebar theme switch.
 - `ui/public/favicon.svg` — local badge favicon.
 - `ui/src/App.tsx` — routes, login gate, unauthorized bridge.
-- `ui/src/pages/Project.tsx` — secret list and creation, search/pagination, role gating.
+- `ui/src/pages/Project.tsx` — project environment overview, environment create/delete and role gating.
+- `ui/src/pages/Environment.tsx` — environment workspace, secret list/detail, environment switcher, search/pagination and role gating.
 - `ui/src/components/SecretDetail.tsx` — masked fields, one whole-secret reveal, delete.
 - `ui/src/components/SecretFieldsEditor.tsx` — shared Fields/JSON editor, validation, add/remove rows and a JSON tree preview.
 - `ui/src/components/TokenDialog.tsx` — non-dismissible one-time token display with Copy and acknowledgement.
@@ -59,7 +61,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - Client routes live under `/` or `<basePath>/` (`/ans/`, `/ans/projects`, ...); the server returns the shell for unknown non-API paths.
 - Theme: `localStorage["ans.theme"]` is `light` or `dark`; `<html data-theme=...>` and `color-scheme` drive the CSS tokens. Without a saved value the store follows `prefers-color-scheme`.
 - Brand: `HarborBadge` names itself “Anchor Safe”; `HarborMark` is decorative unless a `label` is passed. The favicon is `./favicon.svg`, so it resolves under the active base path.
-- API usage: `/v1/me`, `/v1/projects`, `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/secrets`, `/v1/projects/{p}/secrets/{s}`, `/v1/projects/{p}/secrets/{s}/fields/{f}`, `/v1/identities`.
+- API usage: `/v1/me`, `/v1/projects` (project summaries with visible `envs`), `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/envs`, `/v1/projects/{p}/envs/{e}/secrets`, `/v1/projects/{p}/envs/{e}/secrets/{s}`, `/v1/projects/{p}/envs/{e}/secrets/{s}/fields/{f}`, `/v1/identities`.
 - UI responses carry `Content-Security-Policy` (`default-src 'self'`, no inline), `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 
 ## Dependencies
@@ -81,7 +83,7 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - `initTheme()` must stay before `createRoot`; otherwise a saved dark choice flashes light on load.
 - `SecretDetail` keeps revealed values until the hide animation ends, then masks; a re-reveal cancels the pending timer.
 - The overlay must stay behind a delay threshold; showing it for every fast fetch makes navigation feel slower.
-- The page-fade key is the project path, not the full secret path, so project→secret selection neither remounts nor refetches the project.
+- The page-fade key is the project path, not the full secret path, so environment and secret selection neither remounts nor refetches the project.
 - The boot splash lives in `index.html`; remove it in `main.tsx` after mount and keep it free of inline scripts/styles under the CSP.
 - Lists come from `/v1/projects` and `/v1/projects/{p}` in full; search and pagination are client-side. Server-side paging would need an API contract change, not a UI-only one.
 - JSON fields are still strings on the wire: the JSON tab serializes nested values, `structuredJson` only treats object/array text as a tree, and `JsonFieldEditor` stores compact JSON from Tree while Raw preserves the text as typed.
@@ -90,6 +92,6 @@ React, React Router, Vite, TypeScript, Tailwind CSS, Vitest; the backend `/v1` c
 - Creating a secret must be one POST with its fields; the shared editor owns validation and the create button stays disabled while the field set is invalid.
 - After a successful mutation call `invalidate()`; otherwise the sidebar counts and the other mounted pages keep their old data until a manual Refresh or reload.
 - Secret values are rendered only as React text nodes; never inject them as HTML or persist them (storage, URL, history, console). `SecretForm` works on a draft and the page clears values after a save.
-- Create secret: `POST /v1/projects/{p}/secrets` sends `{name, fields}`; the UI must not follow with a `PUT`, or the secret starts at revision 2. `fields` is omitted when empty. Field names accept mixed case; secret/project names stay lowercase.
-- `GET /v1/projects/{p}` returns secret/field names only. `POST`/`PUT` use `project/secret`; a reveal calls `GET /v1/projects/{p}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
-- Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs an editor binding to write. Hiding a control is UX, not security.
+- Create secret: `POST /v1/projects/{p}/envs/{e}/secrets` sends `{name, fields}`; the UI must not follow with a `PUT`, or the secret starts at revision 2. `fields` is omitted when empty. Field names accept mixed case; secret/project names stay lowercase.
+- `GET /v1/projects/{p}` returns environments with secret/field names only. `POST`/`PUT` use `project/env/secret`; a reveal calls `GET /v1/projects/{p}/envs/{e}/secrets/{s}` and audits one `reveal_secret`. A save sends `if_revision`; a stale revision is a 409.
+- Role checks come from `/v1/me`; unknown roles grant nothing, root/admin grant editor everywhere. A `default_viewer` identity reads every project but needs a project or environment editor binding to write. Hiding a control is UX, not security.

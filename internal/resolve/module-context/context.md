@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Parse and substitute `<ans:project/secret#field>` and annotation-scoped
+Parse and substitute `<ans:project/env/secret#field>` and annotation-scoped
 `<secret#field>` tokens in YAML streams.
 
 ## Responsibilities

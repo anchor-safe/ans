@@ -71,23 +71,26 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 ## UI model
 
 - The app shell keeps the identity, permitted projects and Projects/Access navigation in a sidebar; the top bar shows breadcrumbs and the current scope. On narrow screens the sidebar becomes a compact header.
-- `/projects` lists only the projects the token can access, with revision and secret count. Admins create projects from a dialog.
-- Both project and secret lists have a case-insensitive name filter and client-side pagination; a new query resets to page 1, and a shrinking result clamps to the last page.
-- Creating, saving or deleting a project or secret invalidates the mounted lists, so the sidebar counts and the detail metadata refresh without a browser reload.
-- `/projects/{project}` is the project workspace: the visible secret list sits beside the selected secret, with a local name filter and no cross-project search.
+- The sidebar renders a project → environment tree from `GET /v1/projects`: the active project is expanded, other projects stay collapsed until their chevron is clicked, and every env row links directly to its workspace. Only environments with visible secrets or environment-wide access appear.
+- `/projects` lists only the projects the token can access, with revision, environment count and secret count. Admins create projects from a dialog.
+- Project and secret lists have a case-insensitive name filter and client-side pagination; a new query resets to page 1, and a shrinking result clamps to the last page.
+- Creating, saving or deleting a project, environment or secret invalidates the mounted lists, so the sidebar counts and the detail metadata refresh without a browser reload.
+- `/projects/{project}` is the environment overview: it shows each visible environment with its description, secret count, last update and role. Editors create environments here.
+- `/projects/{project}/envs/{env}` is the environment workspace: its secret list sits beside the selected secret, with a local name filter, no cross-project search and a compact environment switcher for projects with several environments.
+- An environment card exposes **Delete** only for a project editor and only while the environment is empty; the environment workspace never mixes that destructive action into the secret header.
 - **New secret** collects the name and fields (Fields or JSON) in one dialog. The create request sends both, so the secret starts at revision 1 with its data and no follow-up save is needed. Field names use letters (any case), digits, dots, dashes or underscores; project and secret names remain lowercase.
 - The JSON tab accepts nested objects, arrays, numbers, booleans and null; non-strings are stored as their JSON text. In the reveal and Fields views an object or array value renders as a collapsible tree, with **Raw** showing the exact string.
-- `/projects/{project}/secrets/{secret}` renders the same workspace with that secret selected, so every selection is deep-linkable and reload-safe.
+- `/projects/{project}/envs/{env}/secrets/{secret}` renders the same workspace with that environment and secret selected, so every selection is deep-linkable and reload-safe.
 - A secret row shows its effective role, field count, revision and relative update time. The list only carries names and metadata, never values.
 - The secret detail is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event. Revealed fields can be copied individually; **Hide** masks them again.
 - The editor stays in the detail panel. Fields and JSON are two views of one atomic save; values are visible while editing, **Hide values** masks them, and saving returns to the masked view.
 - Removing a field during a save shows a warning and requires confirmation.
 - Saves send the secret revision they loaded; a stale save returns `409` and tells the user to reload.
-- Access is admin-only. It binds an identity to a whole project or to one `project/secret`, opens a non-dismissible token dialog on create or rotate, and supports edit and revoke. Tokens are hash-only: the key action on a row issues a replacement, and an old token can never be shown again. Project and secret inputs suggest existing names; secrets load for the selected project, and free text still works.
-- **Viewer on all projects** is an opt-in identity flag: the identity reads and reveals every project, including future ones, and edits only where a project or secret `editor` binding exists. The list marks such identities with a `viewer by default` badge.
+- Access is admin-only. It binds an identity to a whole project, one `project/env` or one `project/env/secret`, opens a non-dismissible token dialog on create or rotate, and supports edit and revoke. Tokens are hash-only: the key action on a row issues a replacement, and an old token can never be shown again. Project, environment and secret inputs suggest existing names; environments load for the selected project and secrets for the selected environment, and free text still works.
+- **Viewer on all projects** is an opt-in identity flag: the identity reads and reveals every project, including future ones, and edits only where a project, environment or secret `editor` binding exists. The list marks such identities with a `viewer by default` badge.
 - **Backups** is admin-only: it shows the S3-compatible destination, schedule, last/next run, history and a **Run now** action. S3 credentials and schedule editing stay in configuration, not the browser.
 - The same page has a **Key escrow** section: age recipient, prefix, last escrow result and keyset fingerprint, with **Escrow now**. The private age identity is never displayed or stored by the server.
-- **Audit** is admin-only: it lists retained value-free events newest-first, filters by operation, decision, caller, project, secret and time, pages with **Load older**, and opens a detail dialog. It never shows values or tokens.
+- **Audit** is admin-only: it lists retained value-free events newest-first, filters by operation, decision, caller, project, environment, secret and time, pages with **Load older**, and opens a detail dialog. It never shows values or tokens.
 - Admin-only routes wait for `/v1/me` before deciding; a direct `/access` or `/audit` opens for an admin and redirects a scoped user to `/projects`.
 
 ## Local development
@@ -109,7 +112,7 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 - Responses from the UI handler carry `Content-Security-Policy: default-src 'self'` (no inline script or style), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`.
 - Secret values are rendered as React text nodes inside a `<pre>` block; the UI never builds HTML from a value and never writes one to storage, history or the console.
 - Editor values live in component state only. Hiding, cancelling or saving clears the revealed view; a navigation to another secret resets it.
-- Project and secret listings contain names, field counts and revisions only. Values are available exclusively through `GET /v1/projects/{project}/secrets/{secret}`, which is audited as `reveal_secret`.
+- Project and secret listings contain names, field counts and revisions only. Values are available exclusively through `GET /v1/projects/{project}/envs/{env}/secrets/{secret}`, which is audited as `reveal_secret`.
 - Authorization stays in the backend. The UI reads `/v1/me` to hide controls it knows will be denied, but every request is enforced server-side; hiding a button is not a security boundary.
 - A default viewer can reveal every secret in the workspace. Enabling the flag shows that warning in the dialog; reveals stay audited, and only editor bindings grant writes.
 - Backups contain ciphertext, identities and token hashes; they never contain the keyset. The Backups page warns that the key must live in a separate KMS, secret manager or offline escrow.
@@ -126,18 +129,18 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 
 ## Manual browser checklist
 
-Run against a schema-3 backend with a root token and at least one project, one editor identity, one secret-only viewer, one default viewer and an age recipient for escrow. Record the date and result; a failed row blocks the release.
+Run against a schema-4 backend with a root token and at least one project with an environment, one editor identity, one environment-scoped viewer, one secret-only viewer, one default viewer and an age recipient for escrow. Record the date and result; a failed row blocks the release.
 
 Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows marked `API`/`Vitest` are covered by automated suites rather than this browser pass. Screenshots are in `docs/ui/`.
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| 1 | Open `/` and a deep link `/projects/payments/secrets/database` | App shell and workspace both times; all requests same-origin | pass — shell served; deep link selected the secret |
+| 1 | Open `/` and a deep link `/projects/payments/envs/dev/secrets/database` | App shell and workspace both times; all requests same-origin | pass — shell served; deep link selected the environment and secret |
 | 2 | Sign in with a wrong token, then a valid one | Error with no data, then the project list | pass — login exercised; wrong-token path in `api.test.ts` |
 | 3 | Reload the page | Session kept, values masked again | pass — masked on load |
 | 4 | Sign out | Login screen; `sessionStorage` empty | pass — `auth.test.ts`; unchanged |
 | 5 | Admin opens New project, validates and cancels | Dialog focuses the name field, Escape cancels, no request | pass — create path covered by `TestProjectAndSecretLifecycle` (API) |
-| 6 | Secret-only viewer opens the project | Only the bound secret; no values in the payload | pass — Bob saw `database`, not `config` |
+| 6 | Secret-only viewer opens the project | Only the bound environment and secret; no values in the payload | pass — Bob saw `dev/database`, not `dev/config` |
 | 7 | Reveal a secret | All fields shown; one `reveal_secret` audit line | pass — 5 fields in one action; audit checked in API tests |
 | 8 | Save field rows | Revision advances; values masked again | pass — saved at revision 8; `••••••••` restored |
 | 9 | Switch to JSON, paste an object, save | Fields replaced in one revision | pass — JSON helpers in `json.test.ts`; prior browser pass |
@@ -149,23 +152,25 @@ Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows m
 | 15 | Create, edit and revoke an identity | Token shown in a non-dismissible dialog; New token issues a replacement; scope chips readable; revoke confirmed | pass — token copied once, role edited, identity removed; [Access](ui/admin-access.png) |
 | 16 | Inspect storage, URL and console after flows | No secret value anywhere | pass — only `ans.token` in session storage; absent from local storage, URL and console |
 | 17 | Tab/Enter/Escape through the editor and dialogs | Labels, visible focus, Escape closes dialogs except the one-time token dialog, which requires acknowledgement | pass — focus started on the name input and on Cancel |
-| 18 | Old syntax, old route, schema-1 store | Parse error, 404, `schema_unsupported` | pass — `parse_test`, `TestOldFieldRouteIsRemoved`, `TestSchemaOneIsRejected` |
+| 18 | Old two-segment syntax, old route, schema-3 store | Parse error, 404, `schema_unsupported` | pass — `parse_test`, `TestOldFieldRouteIsRemoved`, `TestSchemaThreeIsRejected` |
 | 19 | Workspace and Access at 375, 768 and 1440 px | No page-level horizontal overflow; detail stacks on mobile | pass — verified in Chromium; [mobile](ui/mobile-workspace.png) |
 | 20 | Create a default viewer; open a new project; add an editor binding; disable the flag | Sees every project without ACL changes, edits only the bound project, then loses all read access after the flag is removed | pass — project `dv-probe` appeared without a binding; edits stayed scoped; disabling revoked access; [Access](ui/admin-access.png) |
 | 21 | Open `/backups` as admin and as a scoped user; run a backup | Admin sees destination, schedule, last/next and history; non-admin is redirected; the object appears after Run now; no key or credentials are shown | pass — MinIO received snapshot+manifest; [Backups](ui/backups.png) |
 | 22 | Enable key escrow with an age recipient; press Escrow now; restore with `--key-escrow` | Escrow object+manifest appear in the separate bucket; status shows recipient/fingerprint; wrong identity is refused; no private identity appears in UI/API | pass — MinIO escrow object and restore drill; [Backups](ui/backups.png) |
 | 23 | Open `/audit` as admin and as a scoped user; filter, page and open an event | Admin sees the retained log and detail; non-admin is redirected; no values or tokens appear | pass — Chromium/Playwright: filtered reveal rows, detail dialog, viewer redirect; [Audit](ui/audit.png) |
+| 24 | Open a project with `dev` and `test`, then open `test` | Project shows environment cards; `test` opens its own workspace; delete is offered only on the empty environment card | pass — `EnvironmentFlow.test.ts`; production build |
+| 25 | Open a nested env route and expand another project in the sidebar | Active project is expanded, siblings start collapsed, chevrons toggle, env rows deep-link to their workspace | pass — `Layout.test.ts` |
 
 Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [Audit](ui/audit.png), [mobile workspace](ui/mobile-workspace.png).
 
-Automated evidence: `make ui-check` runs the TypeScript build and 51 Vitest tests for the session, error mapping, JSON, formatting, role rules, expiry labels and the audit query builder. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/secret contract.
+Automated evidence: `make ui-check` runs the TypeScript build and the Vitest suite for the session, error mapping, JSON, formatting, role rules, environment navigation, expiry labels, permissions and the audit query builder. `go test -race ./ui/ ./internal/api/` covers the handler, SPA fallback, headers, untouched API routes and the project/environment/secret contract.
 
 ## Troubleshooting
 
 - **Blank page**: the browser blocked an asset. Check that every URL is under `/assets/` and that the CSP header matches; the build emits no inline script.
 - **The backend logs `ui: run make ui and build with -tags ui`**: the binary was compiled without the `ui` tag. Use `make build-embedded` or the Docker image; a plain `go build` is API-only by design.
 - **Deep link returns JSON 404**: the path starts with `/v1`, `/healthz` or `/readyz` and is intentionally not handled by the SPA.
-- **`schema_unsupported`**: the backend found a schema-1 project. Start with a fresh data directory; this release does not migrate old stores.
+- **`schema_unsupported`**: the backend found a pre-schema-4 store. Start with a fresh data directory; this release does not migrate old stores.
 - **`409 conflict` on save**: another writer changed the secret. Reload it and reapply the edit.
 - **401 after a while**: the token was revoked. Sign in again with a new token.
 - **503 with `not_ready`**: the cluster is electing a leader; the UI shows a retry banner and the request can be repeated.

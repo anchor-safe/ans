@@ -27,7 +27,7 @@ func tokenServer(t *testing.T) *httptest.Server {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/identities":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"identities": []map[string]any{
-					{"id": "id-1", "name": "alice", "admin": false, "bindings": map[string]string{"payments": "viewer", "payments/database": "editor"}},
+					{"id": "id-1", "name": "alice", "admin": false, "bindings": map[string]string{"payments": "viewer", "payments/dev": "viewer", "payments/dev/database": "editor"}},
 					{"id": "id-2", "name": "root2", "admin": true, "bindings": map[string]string{}},
 				},
 			})
@@ -45,7 +45,7 @@ func tokenServer(t *testing.T) *httptest.Server {
 func TestTokenCreate(t *testing.T) {
 	srv := tokenServer(t)
 	out, errOut, err := execute(t, []string{"--backend", srv.URL, "--token", "admin-token", "token", "create",
-		"--name", "alice", "--project", "payments:viewer", "--secret", "payments/database:editor"}, "")
+		"--name", "alice", "--project", "payments:viewer", "--env", "payments/dev:viewer", "--secret", "payments/dev/database:editor"}, "")
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestTokenCreateRejectsBadBinding(t *testing.T) {
 		t.Fatal("expected an error for a missing name")
 	}
 	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "admin-token", "token", "create",
-		"--name", "alice", "--secret", "payments/db/extra:viewer"}, ""); err == nil {
+		"--name", "alice", "--secret", "payments/dev/db/extra:viewer"}, ""); err == nil {
 		t.Fatal("expected an error for an invalid secret scope")
 	}
 }
@@ -79,7 +79,7 @@ func TestTokenList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if !strings.Contains(out, "id-1\talice\tfalse\tpayments/database:editor,payments:viewer") {
+	if !strings.Contains(out, "id-1\talice\tfalse\tpayments/dev/database:editor,payments/dev:viewer,payments:viewer") {
 		t.Fatalf("output = %q", out)
 	}
 	if !strings.Contains(out, "id-2\troot2\ttrue\t") {

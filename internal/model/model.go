@@ -18,7 +18,7 @@ const (
 	// RecordVersion is the on-disk envelope format version.
 	RecordVersion = 1
 	// SchemaVersion is the plaintext index/secret schema version.
-	SchemaVersion = 3
+	SchemaVersion = 4
 	// AlgTinkAES256GCM identifies the only encryption algorithm used today.
 	AlgTinkAES256GCM = "TINK_AES256_GCM"
 
@@ -30,6 +30,7 @@ const (
 
 var (
 	ErrInvalidProject    = errors.New("invalid project name")
+	ErrInvalidEnv        = errors.New("invalid environment name")
 	ErrInvalidSecret     = errors.New("invalid secret name")
 	ErrInvalidField      = errors.New("invalid field name")
 	ErrInvalidSecretID   = errors.New("invalid secret id")
@@ -42,6 +43,7 @@ var (
 
 var (
 	projectPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
+	envPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
 	namePattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 	fieldPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	secretIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -49,6 +51,9 @@ var (
 
 // ValidProject reports whether name is an acceptable project identifier.
 func ValidProject(name string) bool { return projectPattern.MatchString(name) }
+
+// ValidEnv reports whether name is an acceptable environment identifier.
+func ValidEnv(name string) bool { return envPattern.MatchString(name) }
 
 // ValidSecret reports whether name is an acceptable secret identifier.
 func ValidSecret(name string) bool { return namePattern.MatchString(name) }
@@ -73,18 +78,26 @@ type SecretMeta struct {
 	Fields    []string  `json:"fields"`
 }
 
+// EnvMeta is one environment in the project index.
+type EnvMeta struct {
+	Description string                `json:"description,omitempty"`
+	CreatedAt   time.Time             `json:"created_at"`
+	Secrets     map[string]SecretMeta `json:"secrets"`
+}
+
 // Index is the plaintext project index. It never contains field values.
 type Index struct {
-	Schema   int                   `json:"schema"`
-	Project  string                `json:"project"`
-	Revision uint64                `json:"revision"`
-	Secrets  map[string]SecretMeta `json:"secrets"`
+	Schema   int                `json:"schema"`
+	Project  string             `json:"project"`
+	Revision uint64             `json:"revision"`
+	Envs     map[string]EnvMeta `json:"envs"`
 }
 
 // SecretDocument is the plaintext content of one secret. It never reaches disk.
 type SecretDocument struct {
 	Schema    int                   `json:"schema"`
 	Project   string                `json:"project"`
+	Env       string                `json:"env"`
 	ID        string                `json:"id"`
 	Revision  uint64                `json:"revision"`
 	UpdatedAt time.Time             `json:"updated_at"`
@@ -106,15 +119,25 @@ func NewIndex(project string) Index {
 		Schema:   SchemaVersion,
 		Project:  project,
 		Revision: 1,
-		Secrets:  map[string]SecretMeta{},
+		Envs:     map[string]EnvMeta{},
+	}
+}
+
+// NewEnvMeta returns an empty environment record.
+func NewEnvMeta(description string, now time.Time) EnvMeta {
+	return EnvMeta{
+		Description: description,
+		CreatedAt:   now.UTC(),
+		Secrets:     map[string]SecretMeta{},
 	}
 }
 
 // NewSecretDocument returns an empty secret document at revision 1.
-func NewSecretDocument(project, id string, now time.Time) SecretDocument {
+func NewSecretDocument(project, env, id string, now time.Time) SecretDocument {
 	return SecretDocument{
 		Schema:    SchemaVersion,
 		Project:   project,
+		Env:       env,
 		ID:        id,
 		Revision:  1,
 		UpdatedAt: now.UTC(),
@@ -133,14 +156,20 @@ func NewSecretID() (string, error) {
 
 // Marshal serializes the index and enforces the record size limit.
 func (i Index) Marshal() ([]byte, error) {
-	if i.Secrets == nil {
-		i.Secrets = map[string]SecretMeta{}
+	if i.Envs == nil {
+		i.Envs = map[string]EnvMeta{}
 	}
-	for name, meta := range i.Secrets {
-		if meta.Fields == nil {
-			meta.Fields = []string{}
-			i.Secrets[name] = meta
+	for envName, env := range i.Envs {
+		if env.Secrets == nil {
+			env.Secrets = map[string]SecretMeta{}
 		}
+		for name, meta := range env.Secrets {
+			if meta.Fields == nil {
+				meta.Fields = []string{}
+				env.Secrets[name] = meta
+			}
+		}
+		i.Envs[envName] = env
 	}
 	b, err := json.Marshal(i)
 	if err != nil {
@@ -158,14 +187,20 @@ func ParseIndex(b []byte) (Index, error) {
 	if err := json.Unmarshal(b, &i); err != nil {
 		return Index{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
 	}
-	if i.Secrets == nil {
-		i.Secrets = map[string]SecretMeta{}
+	if i.Envs == nil {
+		i.Envs = map[string]EnvMeta{}
 	}
-	for name, meta := range i.Secrets {
-		if meta.Fields == nil {
-			meta.Fields = []string{}
-			i.Secrets[name] = meta
+	for envName, env := range i.Envs {
+		if env.Secrets == nil {
+			env.Secrets = map[string]SecretMeta{}
 		}
+		for name, meta := range env.Secrets {
+			if meta.Fields == nil {
+				meta.Fields = []string{}
+				env.Secrets[name] = meta
+			}
+		}
+		i.Envs[envName] = env
 	}
 	return i, nil
 }
@@ -181,30 +216,38 @@ func (i Index) Validate(project string, revision uint64) error {
 	if i.Revision != revision {
 		return fmt.Errorf("%w: index revision %d does not match %d", ErrCorrupt, i.Revision, revision)
 	}
-	ids := make(map[string]string, len(i.Secrets))
-	for name, meta := range i.Secrets {
-		if !ValidSecret(name) {
-			return fmt.Errorf("%w: invalid secret name %q", ErrCorrupt, name)
+	ids := make(map[string]string)
+	for envName, env := range i.Envs {
+		if !ValidEnv(envName) {
+			return fmt.Errorf("%w: invalid environment name %q", ErrCorrupt, envName)
 		}
-		if !ValidSecretID(meta.ID) {
-			return fmt.Errorf("%w: invalid secret id %q for %q", ErrCorrupt, meta.ID, name)
+		if len(env.Description) > 256 {
+			return fmt.Errorf("%w: environment %q description is too long", ErrCorrupt, envName)
 		}
-		if other, ok := ids[meta.ID]; ok {
-			return fmt.Errorf("%w: secret id %q is shared by %q and %q", ErrCorrupt, meta.ID, other, name)
-		}
-		ids[meta.ID] = name
-		if meta.Revision == 0 || meta.Revision > i.Revision {
-			return fmt.Errorf("%w: secret %q revision %d for index revision %d", ErrCorrupt, name, meta.Revision, i.Revision)
-		}
-		if !sort.StringsAreSorted(meta.Fields) {
-			return fmt.Errorf("%w: secret %q field names are not sorted", ErrCorrupt, name)
-		}
-		for index, field := range meta.Fields {
-			if !ValidField(field) {
-				return fmt.Errorf("%w: invalid field name %q in secret %q", ErrCorrupt, field, name)
+		for name, meta := range env.Secrets {
+			if !ValidSecret(name) {
+				return fmt.Errorf("%w: invalid secret name %q in environment %q", ErrCorrupt, name, envName)
 			}
-			if index > 0 && meta.Fields[index-1] == field {
-				return fmt.Errorf("%w: duplicate field %q in secret %q", ErrCorrupt, field, name)
+			if !ValidSecretID(meta.ID) {
+				return fmt.Errorf("%w: invalid secret id %q for %q", ErrCorrupt, meta.ID, name)
+			}
+			if other, ok := ids[meta.ID]; ok {
+				return fmt.Errorf("%w: secret id %q is shared by %q and %q", ErrCorrupt, meta.ID, other, name)
+			}
+			ids[meta.ID] = name
+			if meta.Revision == 0 || meta.Revision > i.Revision {
+				return fmt.Errorf("%w: secret %q revision %d for index revision %d", ErrCorrupt, name, meta.Revision, i.Revision)
+			}
+			if !sort.StringsAreSorted(meta.Fields) {
+				return fmt.Errorf("%w: secret %q field names are not sorted", ErrCorrupt, name)
+			}
+			for index, field := range meta.Fields {
+				if !ValidField(field) {
+					return fmt.Errorf("%w: invalid field name %q in secret %q", ErrCorrupt, field, name)
+				}
+				if index > 0 && meta.Fields[index-1] == field {
+					return fmt.Errorf("%w: duplicate field %q in secret %q", ErrCorrupt, field, name)
+				}
 			}
 		}
 	}
@@ -238,13 +281,16 @@ func ParseSecretDocument(b []byte) (SecretDocument, error) {
 	return d, nil
 }
 
-// Validate checks the secret against the project/id key and record revision.
-func (d SecretDocument) Validate(project, id string, revision uint64) error {
+// Validate checks the secret against the project/env/id key and record revision.
+func (d SecretDocument) Validate(project, env, id string, revision uint64) error {
 	if d.Schema != SchemaVersion {
 		return fmt.Errorf("%w: %d", ErrSchemaUnsupported, d.Schema)
 	}
 	if d.Project != project {
 		return fmt.Errorf("%w: project %q does not match %q", ErrCorrupt, d.Project, project)
+	}
+	if !ValidEnv(d.Env) || d.Env != env {
+		return fmt.Errorf("%w: environment %q does not match %q", ErrCorrupt, d.Env, env)
 	}
 	if d.ID != id {
 		return fmt.Errorf("%w: secret id %q does not match %q", ErrCorrupt, d.ID, id)
@@ -279,7 +325,7 @@ func AADIndex(storeID, project string, revision uint64) []byte {
 	return []byte(fmt.Sprintf("ans:v1|%s|project|%s|index|%d", storeID, project, revision))
 }
 
-// AADSecret binds a secret ciphertext to the store, project, secret id and revision.
-func AADSecret(storeID, project, id string, revision uint64) []byte {
-	return []byte(fmt.Sprintf("ans:v1|%s|project|%s|secret|%s|%d", storeID, project, id, revision))
+// AADSecret binds a secret ciphertext to the store, project, environment, secret id and revision.
+func AADSecret(storeID, project, env, id string, revision uint64) []byte {
+	return []byte(fmt.Sprintf("ans:v1|%s|project|%s|env|%s|secret|%s|%d", storeID, project, env, id, revision))
 }

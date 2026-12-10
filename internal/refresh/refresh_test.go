@@ -95,8 +95,8 @@ func TestCoordinatorRefreshesOnlyAffected(t *testing.T) {
 	c.Start(context.Background())
 	defer c.Close()
 
-	password := testApp("blackbox", "helm/blackbox", "payments/database#password")
-	host := testApp("blackbox-extra", "helm/extra", "payments/database#host")
+	password := testApp("blackbox", "helm/blackbox", "payments/dev/database#password")
+	host := testApp("blackbox-extra", "helm/extra", "payments/dev/database#host")
 	if err := st.UpsertAppRefs(context.Background(), password); err != nil {
 		t.Fatalf("upsert password: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestCoordinatorRefreshesOnlyAffected(t *testing.T) {
 		t.Fatalf("upsert host: %v", err)
 	}
 
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password", Actor: "alice"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password", Actor: "alice"})
 	waitFor(t, func() bool { return len(argo.apps()) == 1 })
 	apps := argo.apps()
 	if len(apps) != 1 || apps[0].Key() != password.Key() {
@@ -131,12 +131,12 @@ func TestCoordinatorDebouncesRepeatedChanges(t *testing.T) {
 	c := testCoordinator(t, st, argo, 50*time.Millisecond)
 	c.Start(context.Background())
 	defer c.Close()
-	if err := st.UpsertAppRefs(context.Background(), testApp("blackbox", "helm/blackbox", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("blackbox", "helm/blackbox", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password"})
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
 	time.Sleep(150 * time.Millisecond)
 	if got := len(argo.apps()); got != 1 {
 		t.Fatalf("refresh calls = %d, want 1", got)
@@ -149,11 +149,11 @@ func TestCoordinatorRemovesMissingApplication(t *testing.T) {
 	c := testCoordinator(t, st, argo, 10*time.Millisecond)
 	c.Start(context.Background())
 	defer c.Close()
-	if err := st.UpsertAppRefs(context.Background(), testApp("missing", "helm/missing", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("missing", "helm/missing", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
 	waitFor(t, func() bool {
 		apps, err := st.ListAppRefs(context.Background())
 		return err == nil && len(apps) == 0
@@ -166,7 +166,7 @@ func TestCoordinatorRemovesMissingApplication(t *testing.T) {
 
 func TestCoordinatorStartupReconciliation(t *testing.T) {
 	st := storetest.NewMemory()
-	if err := st.UpsertAppRefs(context.Background(), testApp("existing", "helm/existing", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("existing", "helm/existing", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 	argo := &fakeRefresher{}
@@ -182,7 +182,7 @@ func TestCoordinatorStartupReconciliation(t *testing.T) {
 
 func TestCoordinatorReconciliationWaitsForLeader(t *testing.T) {
 	st := storetest.NewMemory()
-	if err := st.UpsertAppRefs(context.Background(), testApp("waiting", "helm/waiting", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("waiting", "helm/waiting", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 	var leader atomic.Bool
@@ -203,7 +203,7 @@ func TestCoordinatorReconciliationWaitsForLeader(t *testing.T) {
 
 func TestCoordinatorReconcilesAfterLeadershipRegain(t *testing.T) {
 	st := storetest.NewMemory()
-	if err := st.UpsertAppRefs(context.Background(), testApp("regain", "helm/regain", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("regain", "helm/regain", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 	var leader atomic.Bool
@@ -225,7 +225,7 @@ func TestCoordinatorReconcilesAfterLeadershipRegain(t *testing.T) {
 
 func TestCoordinatorSkipsRefreshWhileFollower(t *testing.T) {
 	st := storetest.NewMemory()
-	if err := st.UpsertAppRefs(context.Background(), testApp("follower", "helm/follower", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("follower", "helm/follower", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
 	var leader atomic.Bool
@@ -234,7 +234,7 @@ func TestCoordinatorSkipsRefreshWhileFollower(t *testing.T) {
 	c.opts.LeaderCheck = leader.Load
 	c.Start(context.Background())
 	defer c.Close()
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
 	time.Sleep(200 * time.Millisecond)
 	if got := len(argo.apps()); got != 0 {
 		t.Fatalf("follower refreshed %d apps", got)
@@ -298,10 +298,10 @@ func TestCoordinatorRetriesServerErrors(t *testing.T) {
 	c.opts.Retries = 1
 	c.Start(context.Background())
 	defer c.Close()
-	if err := st.UpsertAppRefs(context.Background(), testApp("retry", "helm/retry", "payments/database#password")); err != nil {
+	if err := st.UpsertAppRefs(context.Background(), testApp("retry", "helm/retry", "payments/dev/database#password")); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
-	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Secret: "database", Field: "password"})
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
 	waitFor(t, func() bool { return len(argo.apps()) == 2 })
 	if len(argo.apps()) != 2 {
 		t.Fatalf("calls = %d", len(argo.apps()))

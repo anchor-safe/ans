@@ -176,9 +176,11 @@ func (c *Coordinator) appsFor(change Change) ([]store.AppRef, error) {
 	}
 	switch change.Kind {
 	case KindFieldSet, KindFieldDelete:
-		return c.opts.Store.AppsForField(c.ctx, change.Project, change.Secret, change.Field)
+		return c.opts.Store.AppsForField(c.ctx, change.Project, change.Env, change.Secret, change.Field)
 	case KindSecretChange, KindSecretDelete:
-		return c.opts.Store.AppsForSecret(c.ctx, change.Project, change.Secret)
+		return c.opts.Store.AppsForSecret(c.ctx, change.Project, change.Env, change.Secret)
+	case KindEnvDelete:
+		return c.opts.Store.AppsForEnv(c.ctx, change.Project, change.Env)
 	case KindProjectDelete:
 		return c.opts.Store.AppsForProject(c.ctx, change.Project)
 	default:

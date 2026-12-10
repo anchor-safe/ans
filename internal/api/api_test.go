@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anchor-safe/ans/internal/api"
 	"github.com/anchor-safe/ans/internal/audit"
@@ -24,6 +25,7 @@ import (
 const (
 	testToken  = "test-token-0123456789"
 	testSecret = "main"
+	testEnv    = "dev"
 )
 
 type env struct {
@@ -106,10 +108,19 @@ func (e *env) createProject(t *testing.T, name string) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create project %s: %d %s", name, resp.StatusCode, body)
 	}
+	e.createEnv(t, name, testEnv)
+}
+
+func (e *env) createEnv(t *testing.T, project, env string) {
+	t.Helper()
+	resp, body := e.request(t, http.MethodPost, "/v1/projects/"+project+"/envs", mustJSON(t, map[string]string{"name": env}), testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env %s/%s: %d %s", project, env, resp.StatusCode, body)
+	}
 }
 
 func secretPath(project, secret string) string {
-	return "/v1/projects/" + project + "/secrets/" + secret
+	return "/v1/projects/" + project + "/envs/" + testEnv + "/secrets/" + secret
 }
 
 func fieldPath(project, secret, field string) string {
@@ -156,8 +167,8 @@ func TestPutGetAndAudit(t *testing.T) {
 	}
 
 	lines := strings.Split(strings.TrimSpace(e.audit.String()), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("expected 3 audit events, got %d: %q", len(lines), e.audit.String())
+	if len(lines) != 4 {
+		t.Fatalf("expected 4 audit events, got %d: %q", len(lines), e.audit.String())
 	}
 	for _, line := range lines {
 		var event map[string]any
@@ -186,9 +197,9 @@ func TestValidation(t *testing.T) {
 		body string
 		code string
 	}{
-		{"uppercase project", "/v1/projects/Payments/secrets/main/fields/x", `{"value":"x"}`, "invalid_argument"},
-		{"bad secret", "/v1/projects/payments/secrets/DB/fields/x", `{"value":"x"}`, "invalid_argument"},
-		{"bad field", "/v1/projects/payments/secrets/main/fields/-bad", `{"value":"x"}`, "invalid_argument"},
+		{"uppercase project", "/v1/projects/Payments/envs/dev/secrets/main/fields/x", `{"value":"x"}`, "invalid_argument"},
+		{"bad secret", "/v1/projects/payments/envs/dev/secrets/DB/fields/x", `{"value":"x"}`, "invalid_argument"},
+		{"bad field", "/v1/projects/payments/envs/dev/secrets/main/fields/-bad", `{"value":"x"}`, "invalid_argument"},
 		{"empty value", fieldPath("payments", testSecret, "x"), `{"value":""}`, "invalid_argument"},
 		{"unknown json field", fieldPath("payments", testSecret, "x"), `{"value":"x","extra":true}`, "invalid_argument"},
 		{"broken json", fieldPath("payments", testSecret, "x"), `{`, "invalid_argument"},
@@ -237,7 +248,7 @@ func TestResolveIsAllOrNothing(t *testing.T) {
 	}
 
 	resp, body := e.request(t, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"payments","secret":"main","field":"b"},{"project":"payments","secret":"main","field":"missing"}]}`, testToken)
+		`{"refs":[{"project":"payments","env":"dev","secret":"main","field":"a"},{"project":"payments","env":"dev","secret":"main","field":"b"},{"project":"payments","env":"dev","secret":"main","field":"missing"}]}`, testToken)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -257,12 +268,12 @@ func TestResolveIsAllOrNothing(t *testing.T) {
 		t.Fatalf("code = %q", errBody.Error.Code)
 	}
 	missing, _ := errBody.Error.Details["missing"].([]any)
-	if len(missing) != 1 || missing[0] != "payments/main#missing" {
+	if len(missing) != 1 || missing[0] != "payments/dev/main#missing" {
 		t.Fatalf("missing = %v", errBody.Error.Details["missing"])
 	}
 
 	resp, body = e.request(t, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"payments","secret":"main","field":"b"},{"project":"payments","secret":"main","field":"a"}]}`, testToken)
+		`{"refs":[{"project":"payments","env":"dev","secret":"main","field":"a"},{"project":"payments","env":"dev","secret":"main","field":"b"},{"project":"payments","env":"dev","secret":"main","field":"a"}]}`, testToken)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", resp.StatusCode, body)
 	}
@@ -273,10 +284,10 @@ func TestResolveIsAllOrNothing(t *testing.T) {
 	if err := json.Unmarshal(body, &ok); err != nil {
 		t.Fatalf("decode resolve: %v", err)
 	}
-	if ok.Values["payments/main#a"] != "one" || ok.Values["payments/main#b"] != "two" {
+	if ok.Values["payments/dev/main#a"] != "one" || ok.Values["payments/dev/main#b"] != "two" {
 		t.Fatalf("values = %v", ok.Values)
 	}
-	if ok.Revisions["payments/main"] != 2 {
+	if ok.Revisions["payments/dev/main"] != 2 {
 		t.Fatalf("revisions = %v", ok.Revisions)
 	}
 }
@@ -285,7 +296,7 @@ func TestResolveRefLimit(t *testing.T) {
 	e := newEnv(t, t.TempDir(), filepath.Join(t.TempDir(), "keys", "master.key"))
 	refs := make([]string, 0, 257)
 	for i := 0; i < 257; i++ {
-		refs = append(refs, fmt.Sprintf(`{"project":"payments","secret":"main","field":"f%d"}`, i))
+		refs = append(refs, fmt.Sprintf(`{"project":"payments","env":"dev","secret":"main","field":"f%d"}`, i))
 	}
 	body := `{"refs":[` + strings.Join(refs, ",") + `]}`
 	resp, raw := e.request(t, http.MethodPost, "/v1/resolve", body, testToken)
@@ -419,13 +430,20 @@ func TestDeleteListAndRevealProject(t *testing.T) {
 			Name        string `json:"name"`
 			Revision    uint64 `json:"revision"`
 			SecretCount int    `json:"secret_count"`
+			Envs        []struct {
+				Name        string `json:"name"`
+				SecretCount int    `json:"secret_count"`
+			} `json:"envs"`
 		} `json:"projects"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
 		t.Fatalf("decode list: %v", err)
 	}
-	if len(list.Projects) != 1 || list.Projects[0].Name != "payments" || list.Projects[0].Revision != 3 || list.Projects[0].SecretCount != 1 {
+	if len(list.Projects) != 1 || list.Projects[0].Name != "payments" || list.Projects[0].Revision != 4 || list.Projects[0].SecretCount != 1 {
 		t.Fatalf("projects = %+v", list.Projects)
+	}
+	if len(list.Projects[0].Envs) != 1 || list.Projects[0].Envs[0].Name != "dev" || list.Projects[0].Envs[0].SecretCount != 1 {
+		t.Fatalf("project envs = %+v", list.Projects[0].Envs)
 	}
 
 	resp, body = e.request(t, http.MethodGet, "/v1/projects/payments", "", testToken)
@@ -434,15 +452,17 @@ func TestDeleteListAndRevealProject(t *testing.T) {
 	}
 	var project struct {
 		Revision uint64 `json:"revision"`
-		Secrets  map[string]struct {
-			Revision uint64   `json:"revision"`
-			Fields   []string `json:"fields"`
-		} `json:"secrets"`
+		Envs     map[string]struct {
+			Secrets map[string]struct {
+				Revision uint64   `json:"revision"`
+				Fields   []string `json:"fields"`
+			} `json:"secrets"`
+		} `json:"envs"`
 	}
 	if err := json.Unmarshal(body, &project); err != nil {
 		t.Fatalf("decode project: %v", err)
 	}
-	if project.Revision != 3 || project.Secrets[testSecret].Revision != 2 || strings.Join(project.Secrets[testSecret].Fields, ",") != "alpha,beta" {
+	if project.Revision != 4 || project.Envs["dev"].Secrets[testSecret].Revision != 2 || strings.Join(project.Envs["dev"].Secrets[testSecret].Fields, ",") != "alpha,beta" {
 		t.Fatalf("project = %+v", project)
 	}
 	if strings.Contains(string(body), `"one"`) || strings.Contains(string(body), `"two"`) {
@@ -481,15 +501,17 @@ func TestDeleteListAndRevealProject(t *testing.T) {
 	}
 	var after struct {
 		Revision uint64 `json:"revision"`
-		Secrets  map[string]struct {
-			Revision uint64   `json:"revision"`
-			Fields   []string `json:"fields"`
-		} `json:"secrets"`
+		Envs     map[string]struct {
+			Secrets map[string]struct {
+				Revision uint64   `json:"revision"`
+				Fields   []string `json:"fields"`
+			} `json:"secrets"`
+		} `json:"envs"`
 	}
 	if err := json.Unmarshal(body, &after); err != nil {
 		t.Fatalf("decode project after delete: %v", err)
 	}
-	if after.Revision != 4 || after.Secrets[testSecret].Revision != 3 || strings.Join(after.Secrets[testSecret].Fields, ",") != "beta" {
+	if after.Revision != 5 || after.Envs["dev"].Secrets[testSecret].Revision != 3 || strings.Join(after.Envs["dev"].Secrets[testSecret].Fields, ",") != "beta" {
 		t.Fatalf("project after delete = %+v", after)
 	}
 }
@@ -506,11 +528,16 @@ func TestProjectAndSecretLifecycle(t *testing.T) {
 		t.Fatalf("duplicate project: %d %s", resp.StatusCode, body)
 	}
 
-	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"database"}`, testToken)
+	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/envs", `{"name":"dev"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env: %d %s", resp.StatusCode, body)
+	}
+
+	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", `{"name":"database"}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
 	}
-	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"database"}`, testToken)
+	resp, body = e.request(t, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", `{"name":"database"}`, testToken)
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("duplicate secret: %d %s", resp.StatusCode, body)
 	}
@@ -557,7 +584,7 @@ func TestSecretAtomicReplace(t *testing.T) {
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.ProjectRevision != 2 || created.SecretRevision != 1 {
+	if created.ProjectRevision != 3 || created.SecretRevision != 1 {
 		t.Fatalf("created revisions = %+v", created)
 	}
 
@@ -573,7 +600,7 @@ func TestSecretAtomicReplace(t *testing.T) {
 	if err := json.Unmarshal(body, &replaced); err != nil {
 		t.Fatalf("decode replace: %v", err)
 	}
-	if replaced.ProjectRevision != 3 || replaced.SecretRevision != 2 {
+	if replaced.ProjectRevision != 4 || replaced.SecretRevision != 2 {
 		t.Fatalf("replace revisions = %+v", replaced)
 	}
 
@@ -610,7 +637,7 @@ func TestSecretAtomicReplace(t *testing.T) {
 	}
 }
 
-func TestSchemaOneIsRejected(t *testing.T) {
+func TestSchemaThreeIsRejected(t *testing.T) {
 	dir := t.TempDir()
 	keyPath := testKeyPath(t)
 	keys, err := crypto.LoadOrCreate(keyPath)
@@ -627,7 +654,7 @@ func TestSchemaOneIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StoreID: %v", err)
 	}
-	legacy := model.Index{Schema: 2, Project: "legacy", Revision: 1, Secrets: map[string]model.SecretMeta{}}
+	legacy := model.Index{Schema: 3, Project: "legacy", Revision: 1, Envs: map[string]model.EnvMeta{}}
 	rec, err := keys.EncryptIndex(storeID, "legacy", legacy)
 	if err != nil {
 		t.Fatalf("encrypt legacy: %v", err)
@@ -649,6 +676,25 @@ func TestOldFieldRouteIsRemoved(t *testing.T) {
 	resp, body := e.request(t, http.MethodGet, "/v1/projects/payments/fields/db-password", "", testToken)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("old route status = %d, body = %s", resp.StatusCode, body)
+	}
+}
+
+func TestOldEnvlessSecretRouteIsRemoved(t *testing.T) {
+	e := newEnv(t, t.TempDir(), testKeyPath(t))
+	e.createProject(t, "payments")
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/v1/projects/payments/secrets", `{"name":"main"}`},
+		{http.MethodGet, "/v1/projects/payments/secrets/main", ""},
+		{http.MethodPut, "/v1/projects/payments/secrets/main", `{"if_revision":0,"fields":{}}`},
+	} {
+		resp, body := e.request(t, tc.method, tc.path, tc.body, testToken)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s %s status = %d, body = %s", tc.method, tc.path, resp.StatusCode, body)
+		}
 	}
 }
 
@@ -689,7 +735,9 @@ func TestMissingSecretRecordFailsClosed(t *testing.T) {
 		t.Fatalf("NewSecretID: %v", err)
 	}
 	index := model.NewIndex("payments")
-	index.Secrets["database"] = model.SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+	env := model.NewEnvMeta("", time.Now().UTC())
+	env.Secrets["database"] = model.SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+	index.Envs["dev"] = env
 	rec, err := keys.EncryptIndex(storeID, "payments", index)
 	if err != nil {
 		t.Fatalf("EncryptIndex: %v", err)

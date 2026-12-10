@@ -30,7 +30,7 @@ func TestStreamDocument(t *testing.T) {
 	if err := st.AppendAudit(ctx, []audit.Event{{Time: time.Now().UTC().Format(time.RFC3339Nano), Op: "reveal", Decision: "allow"}}, audit.Retention{}); err != nil {
 		t.Fatalf("AppendAudit: %v", err)
 	}
-	if err := st.UpsertAppRefs(ctx, store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/id-1#password"}}); err != nil {
+	if err := st.UpsertAppRefs(ctx, store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/dev/id-1#password"}}); err != nil {
 		t.Fatalf("UpsertAppRefs: %v", err)
 	}
 

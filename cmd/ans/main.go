@@ -70,6 +70,7 @@ func newRootCommand() *cobra.Command {
 		newDeleteCommand(g),
 		newProjectsCommand(g),
 		newSecretsCommand(g),
+		newEnvCommand(g),
 		newFieldsCommand(g),
 		newResolveCommand(g),
 		newGenerateCommand(g),
@@ -93,35 +94,53 @@ type usageError struct{ err error }
 func (u usageError) Error() string { return u.err.Error() }
 func (u usageError) Unwrap() error { return u.err }
 
-// parseFieldRef parses project/secret#field.
-func parseFieldRef(arg string) (project, secret, field string, err error) {
+// parseFieldRef parses project/env/secret#field.
+func parseFieldRef(arg string) (project, env, secret, field string, err error) {
 	scope, field, ok := strings.Cut(arg, "#")
 	if !ok || field == "" || strings.Contains(field, "/") || !model.ValidField(field) {
-		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+		return "", "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret#field", arg)}
 	}
-	project, secret, ok = strings.Cut(scope, "/")
-	if !ok || project == "" || secret == "" || strings.Contains(secret, "/") {
-		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+	parts := strings.Split(scope, "/")
+	if len(parts) != 3 {
+		return "", "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret#field", arg)}
 	}
-	if !model.ValidProject(project) || !model.ValidSecret(secret) {
-		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret#field", arg)}
+	project, env, secret = parts[0], parts[1], parts[2]
+	if !model.ValidProject(project) || !model.ValidEnv(env) || !model.ValidSecret(secret) {
+		return "", "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret#field", arg)}
 	}
-	return project, secret, field, nil
+	return project, env, secret, field, nil
 }
 
-// parseSecretRef parses project/secret without a field.
-func parseSecretRef(arg string) (project, secret string, err error) {
+// parseSecretRef parses project/env/secret without a field.
+func parseSecretRef(arg string) (project, env, secret string, err error) {
 	if strings.Contains(arg, "#") {
-		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret", arg)}
 	}
-	project, secret, ok := strings.Cut(arg, "/")
-	if !ok || project == "" || secret == "" || strings.Contains(secret, "/") {
-		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+	parts := strings.Split(arg, "/")
+	if len(parts) != 3 {
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret", arg)}
 	}
-	if !model.ValidProject(project) || !model.ValidSecret(secret) {
-		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/secret", arg)}
+	project, env, secret = parts[0], parts[1], parts[2]
+	if !model.ValidProject(project) || !model.ValidEnv(env) || !model.ValidSecret(secret) {
+		return "", "", "", usageError{fmt.Errorf("invalid reference %q, want project/env/secret", arg)}
 	}
-	return project, secret, nil
+	return project, env, secret, nil
+}
+
+// parseEnvRef parses project/env.
+func parseEnvRef(arg string) (project, env string, err error) {
+	if strings.Contains(arg, "#") {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/env", arg)}
+	}
+	parts := strings.Split(arg, "/")
+	if len(parts) != 2 {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/env", arg)}
+	}
+	project, env = parts[0], parts[1]
+	if !model.ValidProject(project) || !model.ValidEnv(env) {
+		return "", "", usageError{fmt.Errorf("invalid reference %q, want project/env", arg)}
+	}
+	return project, env, nil
 }
 
 func exactArgs(n int) cobra.PositionalArgs {

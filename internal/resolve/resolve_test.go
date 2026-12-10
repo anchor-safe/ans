@@ -10,11 +10,11 @@ import (
 
 func TestProcessResolvesOneBatch(t *testing.T) {
 	backend := &stubBackend{values: map[string]string{
-		"payments/main#db-password": "s3cr3t",
-		"payments/main#db-host":     "db.internal",
+		"payments/dev/main#db-password": "s3cr3t",
+		"payments/dev/main#db-host":     "db.internal",
 	}}
 	resolver := &Resolver{Backend: backend}
-	input := []byte("apiVersion: v1\nkind: ConfigMap\ndata:\n  password: ans:payments/main#db-password\n  host: ans:payments/main#db-host\n")
+	input := []byte("apiVersion: v1\nkind: ConfigMap\ndata:\n  password: ans:payments/dev/main#db-password\n  host: ans:payments/dev/main#db-host\n")
 
 	out, err := resolver.Process(context.Background(), input)
 	if err != nil {
@@ -36,9 +36,9 @@ func TestProcessResolvesOneBatch(t *testing.T) {
 }
 
 func TestProcessMissingValueEmitsNothing(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
-	input := []byte("data:\n  a: ans:payments/main#db-password\n  b: ans:payments/main#missing\n")
+	input := []byte("data:\n  a: ans:payments/dev/main#db-password\n  b: ans:payments/dev/main#missing\n")
 
 	out, err := resolver.Process(context.Background(), input)
 	if out != nil {
@@ -48,7 +48,7 @@ func TestProcessMissingValueEmitsNothing(t *testing.T) {
 	if !errors.As(err, &typed) || typed.Code != CodeReferenceNotFound {
 		t.Fatalf("got %v", err)
 	}
-	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/main#missing" {
+	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/dev/main#missing" {
 		t.Fatalf("missing = %v", typed.Missing)
 	}
 }
@@ -56,7 +56,7 @@ func TestProcessMissingValueEmitsNothing(t *testing.T) {
 func TestProcessTooManyReferences(t *testing.T) {
 	backend := &stubBackend{values: map[string]string{}}
 	resolver := &Resolver{Backend: backend, MaxRefs: 2}
-	input := []byte("a: ans:p/main#a\nb: ans:p/main#b\nc: ans:p/main#c\n")
+	input := []byte("a: ans:p/dev/main#a\nb: ans:p/dev/main#b\nc: ans:p/dev/main#c\n")
 	out, err := resolver.Process(context.Background(), input)
 	if out != nil {
 		t.Fatal("output must be nil")
@@ -85,7 +85,7 @@ func TestProcessEmptyInput(t *testing.T) {
 func TestProcessBackendError(t *testing.T) {
 	backend := &stubBackend{err: fmt.Errorf("connection refused")}
 	resolver := &Resolver{Backend: backend}
-	_, err := resolver.Process(context.Background(), []byte("a: ans:p/main#f\n"))
+	_, err := resolver.Process(context.Background(), []byte("a: ans:p/dev/main#f\n"))
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeBackendUnavailable {
 		t.Fatalf("got %v", err)
@@ -95,7 +95,7 @@ func TestProcessBackendError(t *testing.T) {
 func TestProcessTypedBackendErrorPassesThrough(t *testing.T) {
 	backend := &stubBackend{err: &Error{Code: CodeUnauthenticated, Message: "bad token"}}
 	resolver := &Resolver{Backend: backend}
-	_, err := resolver.Process(context.Background(), []byte("a: ans:p/main#f\n"))
+	_, err := resolver.Process(context.Background(), []byte("a: ans:p/dev/main#f\n"))
 	var typed *Error
 	if !errors.As(err, &typed) || typed.Code != CodeUnauthenticated {
 		t.Fatalf("got %v", err)
@@ -105,11 +105,11 @@ func TestProcessTypedBackendErrorPassesThrough(t *testing.T) {
 func TestProcessEscapedReference(t *testing.T) {
 	backend := &stubBackend{values: map[string]string{}}
 	resolver := &Resolver{Backend: backend}
-	out, err := resolver.Process(context.Background(), []byte("a: \\ans:p/main#f\n"))
+	out, err := resolver.Process(context.Background(), []byte("a: \\ans:p/dev/main#f\n"))
 	if err != nil {
 		t.Fatalf("Process: %v", err)
 	}
-	if !strings.Contains(string(out), "a: ans:p/main#f") {
+	if !strings.Contains(string(out), "a: ans:p/dev/main#f") {
 		t.Fatalf("output:\n%s", out)
 	}
 	if backend.calls != 0 {

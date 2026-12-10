@@ -18,6 +18,7 @@ import { plural } from '../format'
 
 export interface SecretDetailProps {
   project: string
+  env: string
   secret: string
   summary: SecretSummary | undefined
   role: RoleName | null
@@ -25,7 +26,7 @@ export interface SecretDetailProps {
   onDeleted: () => void
 }
 
-export function SecretDetail({ project, secret, summary, role, onChanged, onDeleted }: SecretDetailProps) {
+export function SecretDetail({ project, env, secret, summary, role, onChanged, onDeleted }: SecretDetailProps) {
   const navigate = useNavigate()
   const [values, setValues] = useState<Record<string, string> | null>(null)
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null)
@@ -68,7 +69,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
       window.clearTimeout(hideTimerRef.current)
       hideTimerRef.current = null
     }
-  }, [project, secret])
+  }, [project, env, secret])
 
   useEffect(
     () => () => {
@@ -102,7 +103,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
     setActionError(null)
     setMessage(null)
     try {
-      const result = await api.secret(project, secret)
+      const result = await api.secret(project, env, secret)
       if (request !== requestRef.current) {
         return
       }
@@ -143,7 +144,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
       let fields = values
       let revision = loadedRevision
       if (fields === null || revision === null) {
-        const result = await api.secret(project, secret)
+        const result = await api.secret(project, env, secret)
         if (request !== requestRef.current) {
           return
         }
@@ -194,7 +195,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
     setDeleteBusy(true)
     setDeleteError(null)
     try {
-      await api.deleteSecret(project, secret)
+      await api.deleteSecret(project, env, secret)
       onDeleted()
     } catch (reason) {
       const described = describeError(reason)
@@ -220,7 +221,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
             <Button size="sm" onClick={onChanged}>
               Refresh
             </Button>
-            <Button size="sm" variant="primary" onClick={() => navigate(`/projects/${encodeURIComponent(project)}`)}>
+            <Button size="sm" variant="primary" onClick={() => navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}`)}>
               Back to project
             </Button>
           </div>
@@ -304,6 +305,7 @@ export function SecretDetail({ project, secret, summary, role, onChanged, onDele
         {editing ? (
           <SecretForm
             project={project}
+            env={env}
             secret={secret}
             revision={editorRevision}
             initialFields={editorFields}

@@ -46,7 +46,7 @@ func TestExportImportDocument(t *testing.T) {
 		Project:      "default",
 		SourceRepo:   "https://git.example/apps.git",
 		SourcePath:   "helm/blackbox",
-		Refs:         []string{"payments/database#password"},
+		Refs:         []string{"payments/dev/database#password"},
 	}); err != nil {
 		t.Fatalf("UpsertAppRefs: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.Close(); err != nil {
 		t.Fatalf("Close source: %v", err)
 	}
-	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 3 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 || len(doc.Refs) != 1 {
+	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 4 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 || len(doc.Refs) != 1 {
 		t.Fatalf("document = %+v", doc)
 	}
 
@@ -101,7 +101,7 @@ func TestExportImportDocument(t *testing.T) {
 	if err != nil || len(page.Records) != 1 || page.Records[0].Op != "reveal" || page.Records[0].ID != 1 {
 		t.Fatalf("restored audit = %+v, %v", page, err)
 	}
-	apps, err := restored.AppsForField(ctx, "payments", "database", "password")
+	apps, err := restored.AppsForField(ctx, "payments", "dev", "database", "password")
 	if err != nil || len(apps) != 1 || apps[0].AppName != "blackbox" {
 		t.Fatalf("restored app refs = %+v, %v", apps, err)
 	}

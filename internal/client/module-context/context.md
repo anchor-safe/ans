@@ -6,7 +6,7 @@ Provide the typed client used by the CLI, CMP resolver and tests.
 
 ## Responsibilities
 
-- Owns: project/secret/field/token/cluster requests, resolve, application ref
+- Owns: project/environment/secret/field/token/cluster requests, project summaries with visible envs, resolve, application ref
   registration and API error decoding.
 - Does not own: rendering, storage or authorization.
 

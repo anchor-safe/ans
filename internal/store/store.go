@@ -58,16 +58,21 @@ func AppRefKey(namespace, name, repo, path string) string {
 }
 
 // FieldRefKey builds one reverse-index key for a field and application source.
-func FieldRefKey(project, secret, field, appKey string) string {
-	return strings.Join([]string{project, secret, field, appKey}, "\x00")
+func FieldRefKey(project, env, secret, field, appKey string) string {
+	return strings.Join([]string{project, env, secret, field, appKey}, "\x00")
 }
 
 // FieldRefPrefix returns the prefix for all applications using one field.
-func FieldRefPrefix(project, secret, field string) string {
-	return strings.Join([]string{project, secret, field, ""}, "\x00")
+func FieldRefPrefix(project, env, secret, field string) string {
+	return strings.Join([]string{project, env, secret, field, ""}, "\x00")
 }
 
-// NormalizeRefs validates and sorts project/secret#field references.
+// EnvRefPrefix returns the prefix for all applications using one environment.
+func EnvRefPrefix(project, env string) string {
+	return strings.Join([]string{project, env, ""}, "\x00")
+}
+
+// NormalizeRefs validates and sorts project/env/secret#field references.
 func NormalizeRefs(refs []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(refs))
 	out := make([]string, 0, len(refs))
@@ -77,11 +82,15 @@ func NormalizeRefs(refs []string) ([]string, error) {
 		if !ok || project == "" || strings.Contains(project, "#") {
 			return nil, fmt.Errorf("%w: %q", ErrInvalidReference, raw)
 		}
-		secret, field, ok := strings.Cut(rest, "#")
-		if !ok || !model.ValidProject(project) || !model.ValidSecret(secret) || !model.ValidField(field) {
+		env, rest, ok := strings.Cut(rest, "/")
+		if !ok || env == "" {
 			return nil, fmt.Errorf("%w: %q", ErrInvalidReference, raw)
 		}
-		normalized := project + "/" + secret + "#" + field
+		secret, field, ok := strings.Cut(rest, "#")
+		if !ok || !model.ValidProject(project) || !model.ValidEnv(env) || !model.ValidSecret(secret) || !model.ValidField(field) {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidReference, raw)
+		}
+		normalized := project + "/" + env + "/" + secret + "#" + field
 		if _, exists := seen[normalized]; exists {
 			continue
 		}
@@ -137,10 +146,12 @@ type ReferenceStore interface {
 	UpsertAppRefs(ctx context.Context, app AppRef) error
 	// DeleteAppRefs removes one application source from the index.
 	DeleteAppRefs(ctx context.Context, appKey string) error
-	// AppsForField returns applications using project/secret#field.
-	AppsForField(ctx context.Context, project, secret, field string) ([]AppRef, error)
+	// AppsForField returns applications using project/env/secret#field.
+	AppsForField(ctx context.Context, project, env, secret, field string) ([]AppRef, error)
 	// AppsForSecret returns applications using any field of the secret.
-	AppsForSecret(ctx context.Context, project, secret string) ([]AppRef, error)
+	AppsForSecret(ctx context.Context, project, env, secret string) ([]AppRef, error)
+	// AppsForEnv returns applications using any secret in the environment.
+	AppsForEnv(ctx context.Context, project, env string) ([]AppRef, error)
 	// AppsForProject returns applications using any secret of the project.
 	AppsForProject(ctx context.Context, project string) ([]AppRef, error)
 	// ListAppRefs returns every indexed application source sorted by key.

@@ -148,7 +148,10 @@ func (k *KeyRing) EncryptSecret(storeID, project string, doc model.SecretDocumen
 	if err != nil {
 		return model.Record{}, err
 	}
-	ciphertext, err := k.aead.Encrypt(plaintext, model.AADSecret(storeID, project, doc.ID, doc.Revision))
+	if !model.ValidEnv(doc.Env) {
+		return model.Record{}, fmt.Errorf("%w: environment %q", model.ErrInvalidEnv, doc.Env)
+	}
+	ciphertext, err := k.aead.Encrypt(plaintext, model.AADSecret(storeID, project, doc.Env, doc.ID, doc.Revision))
 	if err != nil {
 		return model.Record{}, fmt.Errorf("encrypt secret: %w", err)
 	}
@@ -161,11 +164,11 @@ func (k *KeyRing) EncryptSecret(storeID, project string, doc model.SecretDocumen
 }
 
 // DecryptSecret authenticates and decodes a stored secret document.
-func (k *KeyRing) DecryptSecret(storeID, project, id string, rec model.Record) (model.SecretDocument, error) {
+func (k *KeyRing) DecryptSecret(storeID, project, env, id string, rec model.Record) (model.SecretDocument, error) {
 	if rec.V != model.RecordVersion {
 		return model.SecretDocument{}, fmt.Errorf("%w: unsupported record version %d", model.ErrCorrupt, rec.V)
 	}
-	plaintext, err := k.aead.Decrypt(rec.Ciphertext, model.AADSecret(storeID, project, id, rec.Revision))
+	plaintext, err := k.aead.Decrypt(rec.Ciphertext, model.AADSecret(storeID, project, env, id, rec.Revision))
 	if err != nil {
 		return model.SecretDocument{}, fmt.Errorf("%w: %v", ErrDecrypt, err)
 	}
@@ -173,7 +176,7 @@ func (k *KeyRing) DecryptSecret(storeID, project, id string, rec model.Record) (
 	if err != nil {
 		return model.SecretDocument{}, err
 	}
-	if err := doc.Validate(project, id, rec.Revision); err != nil {
+	if err := doc.Validate(project, env, id, rec.Revision); err != nil {
 		return model.SecretDocument{}, err
 	}
 	return doc, nil

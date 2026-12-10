@@ -53,18 +53,20 @@ say "writing audited operations"
 curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"payments"}' "$BASE/v1/projects" >/dev/null
 curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name":"main"}' "$BASE/v1/projects/payments/secrets" >/dev/null
+  -d '{"name":"dev"}' "$BASE/v1/projects/payments/envs" >/dev/null
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"main"}' "$BASE/v1/projects/payments/envs/dev/secrets" >/dev/null
 curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"value":"drill-value"}' "$BASE/v1/projects/payments/secrets/main/fields/password" >/dev/null
+  -d '{"value":"drill-value"}' "$BASE/v1/projects/payments/envs/dev/secrets/main/fields/password" >/dev/null
 curl -fsS -H "Authorization: Bearer $TOKEN" \
-  "$BASE/v1/projects/payments/secrets/main/fields/password" >/dev/null
+  "$BASE/v1/projects/payments/envs/dev/secrets/main/fields/password" >/dev/null
 
 VIEWER=$(curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"drill-viewer"}' "$BASE/v1/identities")
 VIEWER_TOKEN=$(json_field token <<<"$VIEWER")
 [[ -n "$VIEWER_TOKEN" ]] || fail "viewer token was not created"
 DENIED=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $VIEWER_TOKEN" \
-  "$BASE/v1/projects/payments/secrets/main/fields/password")
+  "$BASE/v1/projects/payments/envs/dev/secrets/main/fields/password")
 [[ "$DENIED" == "403" ]] || fail "viewer read returned $DENIED"
 
 say "reading, filtering and paginating the audit log"

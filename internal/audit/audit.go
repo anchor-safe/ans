@@ -21,6 +21,7 @@ type Event struct {
 	Caller           string   `json:"caller,omitempty"`
 	CallerID         string   `json:"caller_id,omitempty"`
 	Project          string   `json:"project,omitempty"`
+	Env              string   `json:"env,omitempty"`
 	Secret           string   `json:"secret,omitempty"`
 	Secrets          []string `json:"secrets,omitempty"`
 	Field            string   `json:"field,omitempty"`
@@ -52,6 +53,7 @@ type ListOptions struct {
 	Caller    string
 	CallerID  string
 	Project   string
+	Env       string
 	Secret    string
 	RequestID string
 	From      time.Time
@@ -101,6 +103,9 @@ func (o ListOptions) Match(r Record) bool {
 		return false
 	}
 	if o.Project != "" && r.Project != o.Project {
+		return false
+	}
+	if o.Env != "" && r.Env != o.Env {
 		return false
 	}
 	if o.Secret != "" && r.Secret != o.Secret {

@@ -17,8 +17,8 @@ ARGO_VERSION=${ARGO_VERSION:-stable}
 APP_NAME=${APP_NAME:-ans-demo}
 MARKER=${MARKER:-e2e-marker-$(date +%s)}
 REFRESH=${REFRESH:-0}
-BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.5.4}
-PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.5.4}
+BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.6.0}
+PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.6.0}
 ARGO_NS=argocd
 
 say() { printf '\n== %s\n' "$*"; }
@@ -134,7 +134,9 @@ done
 # A project left by a previous run is fine: the set below still rotates the value.
 /tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" project create demo \
   || echo "project demo already exists (revision conflict); continuing"
-/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo/main#value --value "$MARKER"
+/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" env create demo dev \
+  || echo "environment demo/dev already exists; continuing"
+/tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo/dev/main#value --value "$MARKER"
 kill "$PF" 2>/dev/null || true
 
 cat <<YAML | kubectl apply -f -
@@ -181,7 +183,7 @@ if [[ "$REFRESH" == "1" ]]; then
     if curl -sf http://127.0.0.1:18080/readyz >/dev/null; then break; fi
     sleep 0.5
   done
-  /tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo/main#value --value "$ROTATED"
+  /tmp/ans-e2e --backend http://127.0.0.1:18080 --token "$TOKEN" set demo/dev/main#value --value "$ROTATED"
   kill "$PF" 2>/dev/null || true
 
   for _ in $(seq 1 120); do

@@ -11,6 +11,7 @@ type document struct {
 	raw       []byte
 	annotated bool
 	project   string
+	env       string
 }
 
 // splitDocuments splits a YAML stream on `---` separator lines, keeping each
@@ -67,10 +68,36 @@ func inspectDocument(raw []byte) (document, error) {
 	if project != "" && !validProject(project) {
 		return document{}, newError(CodeInvalidReference, "invalid project in annotation", project)
 	}
+	env := annotationEnv(node)
+	if env != "" && !validEnv(env) {
+		return document{}, newError(CodeInvalidReference, "invalid environment in annotation", env)
+	}
+	if project != "" && env == "" {
+		return document{}, newError(CodeInvalidReference, "environment annotation is required with the project annotation", "")
+	}
 	if err := checkKeys(node, project != ""); err != nil {
 		return document{}, err
 	}
-	return document{raw: raw, annotated: project != "", project: project}, nil
+	return document{raw: raw, annotated: project != "", project: project, env: env}, nil
+}
+
+func annotationEnv(node *yaml.Node) string {
+	if node == nil || node.Kind != yaml.MappingNode {
+		return ""
+	}
+	metadata := mapValue(node, "metadata")
+	if metadata == nil || metadata.Kind != yaml.MappingNode {
+		return ""
+	}
+	annotations := mapValue(metadata, "annotations")
+	if annotations == nil || annotations.Kind != yaml.MappingNode {
+		return ""
+	}
+	value := mapValue(annotations, EnvAnnotation)
+	if value == nil || value.Kind != yaml.ScalarNode {
+		return ""
+	}
+	return value.Value
 }
 
 func annotationProject(node *yaml.Node) string {

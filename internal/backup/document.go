@@ -15,7 +15,7 @@ import (
 
 // Schema is the logical snapshot schema. It matches the store schema and the
 // existing Raft FSM snapshot.
-const Schema = 3
+const Schema = 4
 
 // Meta identifies the store and cluster that produced a snapshot.
 type Meta struct {
