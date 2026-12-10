@@ -11,6 +11,7 @@ import Access from './pages/Access'
 import Audit from './pages/Audit'
 import Environment from './pages/Environment'
 import Backups from './pages/Backups'
+import Operations from './pages/Operations'
 import Login from './pages/Login'
 import Project from './pages/Project'
 import Projects from './pages/Projects'
@@ -69,6 +70,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <Backups />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/operations"
+            element={
+              <RequireAdmin>
+                <Operations />
               </RequireAdmin>
             }
           />

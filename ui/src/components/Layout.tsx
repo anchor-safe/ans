@@ -5,7 +5,7 @@ import { clearToken } from '../auth'
 import { useApi } from '../hooks/useApi'
 import { initials } from '../format'
 import { isAdmin, type MeOutlet } from '../permissions'
-import { ArrowRightIcon, ChevronDownIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon } from './icons'
+import { ArrowRightIcon, ChevronDownIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon, ShieldIcon } from './icons'
 import { HarborBadge, HarborMark } from './Brand'
 import { ThemeToggle } from './ThemeToggle'
 import { Badge, RoleBadge, cx } from './ui'
@@ -22,6 +22,9 @@ export function breadcrumbs(pathname: string): Crumb[] {
     .map((part) => decodeURIComponent(part))
   if (parts[0] === 'access') {
     return [{ label: 'Access' }]
+  }
+  if (parts[0] === 'operations') {
+    return [{ label: "Crow's Nest" }]
   }
   if (parts[0] === 'backups') {
     return [{ label: 'Backups' }]
@@ -206,6 +209,7 @@ export default function Layout() {
             {admin && <NavItem to="/audit" icon={<PulseIcon className="h-4 w-4" />} label="Audit" />}
             {admin && <NavItem to="/access" icon={<KeyIcon className="h-4 w-4" />} label="Access" />}
             {admin && <NavItem to="/backups" icon={<CloudIcon className="h-4 w-4" />} label="Backups" />}
+            {admin && <NavItem to="/operations" icon={<ShieldIcon className="h-4 w-4" />} label="Crow's Nest" />}
           </nav>
 
           <p className="mt-5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Projects</p>
@@ -281,6 +285,7 @@ export default function Layout() {
               {admin && <MobileNavLink to="/audit" label="Audit" />}
               {admin && <MobileNavLink to="/access" label="Access" />}
               {admin && <MobileNavLink to="/backups" label="Backups" />}
+              {admin && <MobileNavLink to="/operations" label="Crow's Nest" />}
             </nav>
           </header>
 

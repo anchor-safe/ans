@@ -192,6 +192,45 @@ export interface BackupRetention {
   enabled: boolean
 }
 
+
+export interface ClusterMember {
+  id: string
+  address: string
+  voter: boolean
+  leader: boolean
+}
+
+export interface ClusterStatus {
+  cluster_id: string
+  store_id: string
+  leader: string | null
+  term: number
+  applied_index: number
+  members: ClusterMember[]
+}
+
+export interface KeyRotationStatus {
+  running: boolean
+  started_at?: string
+  finished_at?: string
+  error?: string
+  projects?: number
+  reencrypted?: number
+}
+
+export interface KeyStatus {
+  primary_key_id: number
+  key_ids: number[]
+  maintenance: boolean
+  rotation: KeyRotationStatus
+}
+
+export interface Readiness {
+  status: 'ready' | 'not_ready'
+  reason?: string
+  http: number
+}
+
 export interface BackupStatus {
   enabled: boolean
   bucket?: string
@@ -260,6 +299,25 @@ export interface AuditPage {
 
 export const api = {
   me: (token?: string) => request<Me>('/v1/me', { token }),
+
+  clusterStatus: () => request<ClusterStatus>('/v1/cluster'),
+
+  keyStatus: () => request<KeyStatus>('/v1/keys/status'),
+
+  readiness: async (): Promise<Readiness> => {
+    const response = await fetch(apiPath('/readyz'))
+    let payload: { status?: string; reason?: string } = {}
+    try {
+      payload = (await response.json()) as { status?: string; reason?: string }
+    } catch {
+      // readiness failures may not carry JSON
+    }
+    return {
+      status: payload.status === 'ready' ? 'ready' : 'not_ready',
+      reason: payload.reason,
+      http: response.status,
+    }
+  },
 
   projects: () => request<{ projects: ProjectSummary[] }>('/v1/projects').then((r) => r.projects ?? []),
 

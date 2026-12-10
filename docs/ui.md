@@ -91,7 +91,8 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - **Backups** is admin-only: it shows the S3-compatible destination, schedule, last/next run, retention policy, pruned count, history and a **Run now** action. Retention is unbounded until an operator configures count/age limits; S3 credentials and schedule editing stay in configuration, not the browser.
 - The same page has a **Key escrow** section: age recipient, prefix, last escrow result and keyset fingerprint, with **Escrow now**. The private age identity is never displayed or stored by the server.
 - **Audit** is admin-only: it lists retained value-free events newest-first, filters by operation, decision, caller, project, environment, secret and time, pages with **Load older**, and opens a detail dialog. It never shows values or tokens.
-- Admin-only routes wait for `/v1/me` before deciding; a direct `/access` or `/audit` opens for an admin and redirects a scoped user to `/projects`.
+- Admin-only routes wait for `/v1/me` before deciding; a direct `/access`, `/audit`, `/backups` or `/operations` opens for an admin and redirects a scoped user to `/projects`.
+- **Crow's Nest** (`/operations`) is a read-only admin view: Raft leader/voters/term/applied index, keyset IDs and re-encrypt state, readiness with its failure reason, and backup/key-escrow summaries. It deliberately does not probe per-node health or expose mutation controls.
 
 ## Local development
 
@@ -160,6 +161,7 @@ Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows m
 | 23 | Open `/audit` as admin and as a scoped user; filter, page and open an event | Admin sees the retained log and detail; non-admin is redirected; no values or tokens appear | pass — Chromium/Playwright: filtered reveal rows, detail dialog, viewer redirect; [Audit](ui/audit.png) |
 | 24 | Open a project with `dev` and `test`, then open `test` | Project shows environment cards; `test` opens its own workspace; delete is offered only on the empty environment card | pass — `EnvironmentFlow.test.ts`; production build |
 | 25 | Open a nested env route and expand another project in the sidebar | Active project is expanded, siblings start collapsed, chevrons toggle, env rows deep-link to their workspace | pass — `Layout.test.ts` |
+| 26 | Open `/operations` as admin and as a scoped user | Admin sees cluster, keys, readiness and backup summaries; scoped user is redirected; no mutation controls | pass — `Operations.test.ts`; production build |
 
 Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [Audit](ui/audit.png), [mobile workspace](ui/mobile-workspace.png).
 
