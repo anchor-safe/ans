@@ -164,13 +164,18 @@ ANS_BACKUP_S3_ACCESS_KEY=...
 ANS_BACKUP_S3_SECRET_KEY=...
 ANS_BACKUP_SCHEDULE="0 2 * * *"
 ANS_BACKUP_TIMEOUT=15m
+ANS_BACKUP_RETENTION_MAX_SNAPSHOTS=30
+ANS_BACKUP_RETENTION_MAX_AGE=2160h
+ANS_BACKUP_RETENTION_MIN_SNAPSHOTS=2
 ```
 
 Prefer `ANS_BACKUP_S3_CA_FILE` for an internal CA. If the internal certificate still fails library validation, `ANS_BACKUP_S3_INSECURE_SKIP_VERIFY=true` is an explicit escape hatch: it disables certificate and hostname verification, removes MITM protection, and is visible in the redacted startup config. Never enable it for a public endpoint.
 
 - The Raft leader runs the schedule; followers forward a manual run. Admins can press **Run now** on `/backups`.
 - The object and `.manifest.json` contain only encrypted records, identities, metadata and a SHA-256; **the keyset is never uploaded**. The manifest carries a key fingerprint so restore can reject the wrong key.
-- Grant `PutObject`, `GetObject` and `ListBucket` on the prefix. Do not grant `DeleteObject`; use bucket lifecycle for retention.
+- Grant `PutObject`, `GetObject` and `ListBucket` on the prefix. Add `DeleteObject` only when application retention is enabled.
+- Retention is opt-in. Both limits default to `0` (unbounded); `min_snapshots` defaults to `2` and is a hard floor. When enabled, the leader prunes complete snapshot/manifest pairs under the current cluster prefix after a successful upload. Other prefixes, cluster IDs, orphan objects and key-escrow objects are untouched. A failed delete does not fail the backup; the run status carries `retention_error`.
+- Recommended production values are `maxSnapshots=30`, `maxAge=2160h`, `minSnapshots=2`. Bucket lifecycle remains a valid alternative when the backend has no `DeleteObject` permission.
 - SSE-S3 `AES256` is the default; `aws:kms` uses the configured KMS key. `none` is for local MinIO only.
 - The local compose profile `backup` runs `pgsty/minio` and initializes `ans-backups`; test credentials live only in that file.
 

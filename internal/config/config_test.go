@@ -218,6 +218,12 @@ func TestBackupDefaults(t *testing.T) {
 	if cfg.Backup.Schedule != "0 2 * * *" || cfg.Backup.Timeout != 15*time.Minute {
 		t.Fatalf("backup schedule = %+v", cfg.Backup)
 	}
+	if cfg.Backup.Retention.Enabled() {
+		t.Fatalf("backup retention must default to disabled: %+v", cfg.Backup.Retention)
+	}
+	if cfg.Backup.Retention.MinSnapshots != 2 {
+		t.Fatalf("backup retention floor = %+v", cfg.Backup.Retention)
+	}
 }
 
 func TestBackupEnvironment(t *testing.T) {
@@ -230,6 +236,9 @@ func TestBackupEnvironment(t *testing.T) {
 	t.Setenv("ANS_BACKUP_S3_SSE", "none")
 	t.Setenv("ANS_BACKUP_S3_INSECURE_SKIP_VERIFY", "true")
 	t.Setenv("ANS_BACKUP_TIMEOUT", "5m")
+	t.Setenv("ANS_BACKUP_RETENTION_MAX_SNAPSHOTS", "7")
+	t.Setenv("ANS_BACKUP_RETENTION_MAX_AGE", "48h")
+	t.Setenv("ANS_BACKUP_RETENTION_MIN_SNAPSHOTS", "3")
 	t.Setenv("ANS_BACKUP_S3_ACCESS_KEY", "test-access")
 	t.Setenv("ANS_BACKUP_S3_SECRET_KEY", "test-secret")
 
@@ -249,6 +258,9 @@ func TestBackupEnvironment(t *testing.T) {
 	if cfg.Backup.AccessKey != "test-access" || cfg.Backup.SecretKey != "test-secret" {
 		t.Fatalf("backup credentials were not read from the environment")
 	}
+	if cfg.Backup.Retention.MaxSnapshots != 7 || cfg.Backup.Retention.MaxAge != 48*time.Hour || cfg.Backup.Retention.MinSnapshots != 3 {
+		t.Fatalf("backup retention = %+v", cfg.Backup.Retention)
+	}
 }
 
 func TestBackupValidation(t *testing.T) {
@@ -267,6 +279,7 @@ func TestBackupValidation(t *testing.T) {
 			SSE:       "AES256",
 			Schedule:  "0 2 * * *",
 			Timeout:   15 * time.Minute,
+			Retention: BackupRetentionConfig{MinSnapshots: 2},
 			AccessKey: "access",
 			SecretKey: "secret",
 		},
@@ -288,6 +301,10 @@ func TestBackupValidation(t *testing.T) {
 		{"timeout", func(b *BackupConfig) { b.Timeout = 0 }},
 		{"sse", func(b *BackupConfig) { b.SSE = "zip" }},
 		{"kms", func(b *BackupConfig) { b.SSE = "aws:kms" }},
+		{"retention min", func(b *BackupConfig) { b.Retention.MinSnapshots = 0 }},
+		{"retention negative max", func(b *BackupConfig) { b.Retention.MaxSnapshots = -1 }},
+		{"retention negative age", func(b *BackupConfig) { b.Retention.MaxAge = -time.Hour }},
+		{"retention min over max", func(b *BackupConfig) { b.Retention.MaxSnapshots = 1; b.Retention.MinSnapshots = 2 }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

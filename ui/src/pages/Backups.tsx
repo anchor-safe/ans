@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, describeError, type BackupObject } from '../api'
+import { api, describeError, type BackupObject, type BackupRetention } from '../api'
 import { ErrorState } from '../components/States'
 import { CloudIcon, KeyIcon, LockIcon } from '../components/icons'
 import { Badge, Button, Panel, PanelHeader } from '../components/ui'
@@ -36,6 +36,20 @@ function formatNext(value: string | undefined): string {
   })} UTC`
 }
 
+function retentionLabel(value: BackupRetention | undefined): string {
+  if (value === undefined || !value.enabled) {
+    return 'unbounded'
+  }
+  const parts: string[] = []
+  if (value.max_snapshots > 0) {
+    parts.push(`${value.max_snapshots} snapshots`)
+  }
+  if (value.max_age !== undefined && value.max_age !== '') {
+    parts.push(value.max_age)
+  }
+  return parts.join(' · ')
+}
+
 function objectKind(key: string): string {
   if (key.endsWith('.manifest.json')) {
     return 'manifest'
@@ -60,6 +74,7 @@ export default function Backups() {
 
   const running = status.data?.running === true
   const last = status.data?.last
+  const retention = status.data?.retention
   const escrowRunning = escrow.data?.running === true
   const escrowLast = escrow.data?.last
 
@@ -170,6 +185,13 @@ export default function Backups() {
               <p className="mt-1 text-2xs text-muted">Next: {formatNext(status.data.next_run)}</p>
             </div>
             <div>
+              <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Retention</p>
+              <p className="mt-1 font-mono text-sm text-ink">{retentionLabel(retention)}</p>
+              {retention?.enabled === true && retention.min_snapshots > 0 && (
+                <p className="mt-1 text-2xs text-muted">Keep at least {retention.min_snapshots}</p>
+              )}
+            </div>
+            <div>
               <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Last run</p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <Badge tone={last === undefined ? 'neutral' : last.ok ? 'accent' : 'danger'}>
@@ -178,6 +200,10 @@ export default function Backups() {
                 {last !== undefined && <span className="text-2xs text-muted">{relativeTime(last.finished_at)}</span>}
               </div>
               {last?.error !== undefined && <p className="mt-1 break-words text-2xs text-danger">{last.error}</p>}
+              {last?.retention_error !== undefined && (
+                <p className="mt-1 break-words text-2xs text-warn">{last.retention_error}</p>
+              )}
+              {(last?.pruned ?? 0) > 0 && <p className="mt-1 text-2xs text-muted">Pruned {last?.pruned} backups</p>}
             </div>
             {last?.ok === true && (
               <>
@@ -298,8 +324,9 @@ export default function Backups() {
         <LockIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
           <span className="font-semibold">Keep the master key out of this bucket.</span> The key is required to restore
-          these objects; store it in a separate KMS, secret manager or offline escrow. Retention belongs to the bucket
-          lifecycle policy.
+          these objects; store it in a separate KMS, secret manager or offline escrow. When retention is configured,
+          ans deletes only complete snapshot/manifest pairs for this cluster after a successful backup; otherwise
+          objects stay until a bucket lifecycle policy or manual cleanup removes them.
         </p>
       </div>
 

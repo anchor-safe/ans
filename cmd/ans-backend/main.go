@@ -275,8 +275,13 @@ func run() error {
 		SSE:        cfg.Backup.SSE,
 		Schedule:   cfg.Backup.Schedule,
 		Timeout:    cfg.Backup.Timeout,
-		TempDir:    cfg.DataDir,
-		Logger:     logger,
+		Retention: backup.RetentionPolicy{
+			MaxSnapshots: cfg.Backup.Retention.MaxSnapshots,
+			MaxAge:       cfg.Backup.Retention.MaxAge,
+			MinSnapshots: cfg.Backup.Retention.MinSnapshots,
+		},
+		TempDir: cfg.DataDir,
+		Logger:  logger,
 	})
 	if cfg.Backup.Enabled {
 		scheduler, err := backup.NewScheduler(backupService, leaderCheck, cfg.Backup.Schedule, logger)

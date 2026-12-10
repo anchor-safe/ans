@@ -15,8 +15,9 @@ chart.
 
 ## How it works
 
-- `values.yaml` controls images, Raft, persistence, backup/escrow and `argocd`:
-  plugin image/helm credentials plus `argocd.refresh`.
+- `values.yaml` controls images, Raft, persistence, backup (including opt-in
+  retention), escrow and `argocd`: plugin image/helm credentials plus
+  `argocd.refresh`.
 - `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh and mounts an
   optional Argo CA Secret.
 - `repo-server-patch.yaml` adds the `ans-plugin` sidecar, Helm home, credential
