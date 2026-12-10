@@ -4,7 +4,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $fullname }}-keygen
+  name: {{ $fullname }}-drop-anchor
   labels:
     {{- include "anchor-safe.labels" . | nindent 4 }}
   annotations:
@@ -18,7 +18,7 @@ spec:
       labels:
         {{- include "anchor-safe.selectorLabels" . | nindent 8 }}
     spec:
-      serviceAccountName: {{ $fullname }}-keygen
+      serviceAccountName: {{ $fullname }}-drop-anchor
       restartPolicy: Never
       securityContext:
         runAsNonRoot: true
@@ -28,7 +28,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        - name: keygen
+        - name: drop-anchor
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/usr/local/bin/ans-backend", "--init-key", "--key-file=/keys/master.key"]

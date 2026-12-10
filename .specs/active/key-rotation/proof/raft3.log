@@ -1,0 +1,38 @@
+## Raft3 compose drill
+
+cluster: 1d0f3de637086bfb992c27c5f0b4bde0
+store: 66bb6b4c78127bffc7f9fac019ade887
+initial leader: node0
+
+## before rotation
+GET /v1/projects/demo/envs/dev/secrets/main/fields/value (node1/follower)
+{"value":"raft3-before-rotation","revision":2,"project_revision":4}
+
+key info before:
+primary_key_id: 1612644963
+key_ids: 1612644963
+
+## rotate and restart all nodes
+rotated keyset: primary 1612644963 -> 3207069797
+node0: primary=3207069797 key_ids=[1612644963,3207069797]
+node1: primary=3207069797 key_ids=[1612644963,3207069797]
+node2: primary=3207069797 key_ids=[1612644963,3207069797]
+
+## reencrypt through follower node1
+POST /v1/keys/reencrypt -> 202 {"started":true}
+GET /v1/keys/status (node2)
+{"primary_key_id":3207069797,"key_ids":[1612644963,3207069797],"maintenance":false,
+ "rotation":{"running":false,"projects":1,"reencrypted":1}}
+
+## reads after reencrypt
+node0: {"value":"raft3-before-rotation"}
+node1: {"value":"raft3-before-rotation"}
+node2: {"value":"raft3-before-rotation"}
+
+## leader failover
+stopped node0
+new leader: node2
+GET value from node1 and node2: {"value":"raft3-before-rotation"}
+
+## result
+3-node Raft rotation, reencrypt through a follower, and leader failover all passed.

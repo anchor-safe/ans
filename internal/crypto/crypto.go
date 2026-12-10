@@ -3,6 +3,7 @@
 package crypto
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -27,8 +28,9 @@ var (
 
 // KeyRing holds the loaded Tink keyset and its AEAD primitive.
 type KeyRing struct {
-	path string
-	aead tink.AEAD
+	path   string
+	handle *keyset.Handle
+	aead   tink.AEAD
 }
 
 // LoadOrCreate loads the keyset at path, generating it with mode 0600 when the
@@ -99,11 +101,137 @@ func newKeyRing(path string, handle *keyset.Handle) (*KeyRing, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init aead: %w", err)
 	}
-	return &KeyRing{path: path, aead: primitive}, nil
+	return &KeyRing{path: path, handle: handle, aead: primitive}, nil
 }
 
 // Path reports where the keyset is stored.
 func (k *KeyRing) Path() string { return k.path }
+
+// CiphertextKeyID returns the Tink key ID from a Tink AEAD ciphertext. It is
+// used only for offline preflight checks before retiring a key.
+func CiphertextKeyID(ciphertext []byte) (uint32, bool) {
+	if len(ciphertext) < 5 || ciphertext[0] != 0x01 {
+		return 0, false
+	}
+	return binary.BigEndian.Uint32(ciphertext[1:5]), true
+}
+
+// KeyIDs returns every key ID in the loaded keyset, including old keys kept
+// for decryption.
+func (k *KeyRing) KeyIDs() []uint32 {
+	if k.handle == nil {
+		return nil
+	}
+	info := k.handle.KeysetInfo()
+	ids := make([]uint32, 0, len(info.GetKeyInfo()))
+	for _, key := range info.GetKeyInfo() {
+		ids = append(ids, key.GetKeyId())
+	}
+	return ids
+}
+
+// PrimaryKeyID returns the key used for new ciphertext.
+func (k *KeyRing) PrimaryKeyID() uint32 {
+	if k.handle == nil {
+		return 0
+	}
+	return k.handle.KeysetInfo().GetPrimaryKeyId()
+}
+
+// KeyIDsFromFile loads a keyset file and returns its key IDs without exposing
+// key material.
+func KeyIDsFromFile(path string) ([]uint32, error) {
+	ring, err := Load(path)
+	if err != nil {
+		return nil, err
+	}
+	return ring.KeyIDs(), nil
+}
+
+// RotateFile adds a fresh AES-256-GCM key to the keyset at input, makes it the
+// primary, and atomically writes the resulting keyset to output. Existing keys
+// stay available for decryption. When output is empty or equals input, the
+// input file is replaced atomically.
+func RotateFile(input, output string) (oldPrimary, newPrimary uint32, err error) {
+	if output == "" {
+		output = input
+	}
+	ring, err := Load(input)
+	if err != nil {
+		return 0, 0, err
+	}
+	oldPrimary = ring.PrimaryKeyID()
+	manager := keyset.NewManagerFromHandle(ring.handle)
+	newPrimary, err = manager.Add(aead.AES256GCMKeyTemplate())
+	if err != nil {
+		return 0, 0, fmt.Errorf("add keyset key: %w", err)
+	}
+	if err := manager.SetPrimary(newPrimary); err != nil {
+		return 0, 0, fmt.Errorf("set primary key: %w", err)
+	}
+	handle, err := manager.Handle()
+	if err != nil {
+		return 0, 0, fmt.Errorf("build keyset: %w", err)
+	}
+	if err := writeKeysetAtomic(output, handle); err != nil {
+		return 0, 0, err
+	}
+	return oldPrimary, newPrimary, nil
+}
+
+func writeKeysetAtomic(path string, handle *keyset.Handle) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create key directory: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".master.key.*")
+	if err != nil {
+		return fmt.Errorf("create temporary keyset: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("chmod temporary keyset: %w", err)
+	}
+	if err := insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(tmp)); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temporary keyset: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("sync temporary keyset: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temporary keyset: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("replace keyset: %w", err)
+	}
+	return nil
+}
+
+// RetireKey removes a non-primary key from the keyset at path and writes the
+// result atomically. The caller must have confirmed no live or backup data
+// still requires the key.
+func RetireKey(path string, keyID uint32) error {
+	ring, err := Load(path)
+	if err != nil {
+		return err
+	}
+	if keyID == ring.PrimaryKeyID() {
+		return errors.New("refusing to retire the primary key")
+	}
+	manager := keyset.NewManagerFromHandle(ring.handle)
+	if err := manager.Delete(keyID); err != nil {
+		return fmt.Errorf("retire key %d: %w", keyID, err)
+	}
+	handle, err := manager.Handle()
+	if err != nil {
+		return fmt.Errorf("build keyset: %w", err)
+	}
+	return writeKeysetAtomic(path, handle)
+}
 
 // EncryptIndex serializes an index and encrypts it with the typed index AAD.
 func (k *KeyRing) EncryptIndex(storeID, project string, index model.Index) (model.Record, error) {

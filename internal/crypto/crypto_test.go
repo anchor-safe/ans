@@ -251,3 +251,97 @@ func TestEncryptRejectsOversizedDocuments(t *testing.T) {
 		t.Fatalf("secret: got %v, want ErrDocumentTooLarge", err)
 	}
 }
+
+func TestRotateFileKeepsOldCiphertextReadable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keys", "master.key")
+	original, err := Create(path)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	index, _ := testIndex(t, "payments", 1)
+	oldRecord, err := original.EncryptIndex("store-1", "payments", index)
+	if err != nil {
+		t.Fatalf("EncryptIndex: %v", err)
+	}
+	oldPrimary := original.PrimaryKeyID()
+
+	replaced, added, err := RotateFile(path, "")
+	if err != nil {
+		t.Fatalf("RotateFile: %v", err)
+	}
+	if replaced != oldPrimary || added == oldPrimary {
+		t.Fatalf("rotation ids = %d/%d, old primary %d", replaced, added, oldPrimary)
+	}
+	rotated, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load rotated: %v", err)
+	}
+	if got := len(rotated.KeyIDs()); got != 2 {
+		t.Fatalf("key ids = %v", rotated.KeyIDs())
+	}
+	if rotated.PrimaryKeyID() != added {
+		t.Fatalf("primary = %d, want %d", rotated.PrimaryKeyID(), added)
+	}
+	if _, err := rotated.DecryptIndex("store-1", "payments", oldRecord); err != nil {
+		t.Fatalf("old ciphertext stopped decrypting: %v", err)
+	}
+	newRecord, err := rotated.EncryptIndex("store-1", "payments", index)
+	if err != nil {
+		t.Fatalf("encrypt after rotation: %v", err)
+	}
+	if _, err := rotated.DecryptIndex("store-1", "payments", newRecord); err != nil {
+		t.Fatalf("new ciphertext does not decrypt: %v", err)
+	}
+}
+
+func TestRotateFileCanWriteOutput(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "old.key")
+	output := filepath.Join(dir, "new.key")
+	original, err := Create(input)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, _, err := RotateFile(input, output); err != nil {
+		t.Fatalf("RotateFile: %v", err)
+	}
+	oldRing, err := Load(input)
+	if err != nil {
+		t.Fatalf("Load old: %v", err)
+	}
+	newRing, err := Load(output)
+	if err != nil {
+		t.Fatalf("Load new: %v", err)
+	}
+	if len(oldRing.KeyIDs()) != 1 || len(newRing.KeyIDs()) != 2 {
+		t.Fatalf("old ids = %v, new ids = %v", oldRing.KeyIDs(), newRing.KeyIDs())
+	}
+	if original.PrimaryKeyID() != oldRing.PrimaryKeyID() {
+		t.Fatal("input keyset changed")
+	}
+}
+
+func TestRetireKeyRemovesOnlyOldKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "keys", "master.key")
+	ring, err := Create(path)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	oldPrimary := ring.PrimaryKeyID()
+	if _, _, err := RotateFile(path, ""); err != nil {
+		t.Fatalf("RotateFile: %v", err)
+	}
+	if err := RetireKey(path, ring.PrimaryKeyID()); err != nil {
+		t.Fatalf("RetireKey: %v", err)
+	}
+	after, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := len(after.KeyIDs()); got != 1 || after.KeyIDs()[0] == oldPrimary {
+		t.Fatalf("key ids = %v", after.KeyIDs())
+	}
+	if err := RetireKey(path, after.PrimaryKeyID()); err == nil {
+		t.Fatal("primary key retirement must fail")
+	}
+}

@@ -85,6 +85,7 @@ type ServiceOptions struct {
 	Bucket     string
 	Prefix     string
 	KeyFile    string
+	KeyIDs     []uint32
 	AppVersion string
 	SSE        string
 	Schedule   string
@@ -360,6 +361,7 @@ func (s *Service) run(ctx context.Context) (*RunStatus, error) {
 		Compression:   Compression,
 		SSE:           s.opts.SSE,
 		KeySHA256:     keyFingerprint,
+		KeyIDs:        append([]uint32(nil), s.opts.KeyIDs...),
 		AppliedIndex:  appliedIndex,
 	}
 	if err := manifest.Validate(); err != nil {

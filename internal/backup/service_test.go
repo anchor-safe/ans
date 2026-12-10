@@ -243,6 +243,22 @@ func TestServiceDisabled(t *testing.T) {
 	}
 }
 
+func TestServiceManifestRecordsKeyIDs(t *testing.T) {
+	service, objects, _ := testService(t)
+	service.opts.KeyIDs = []uint32{11, 22}
+	status, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var manifest Manifest
+	if err := json.Unmarshal(objects.puts[status.ManifestKey], &manifest); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if len(manifest.KeyIDs) != 2 || manifest.KeyIDs[0] != 11 || manifest.KeyIDs[1] != 22 {
+		t.Fatalf("key ids = %v", manifest.KeyIDs)
+	}
+}
+
 func TestServiceRetentionFailureKeepsBackupOK(t *testing.T) {
 	service, objects, _ := testService(t)
 	service.opts.Retention = RetentionPolicy{MaxSnapshots: 1, MinSnapshots: 1}

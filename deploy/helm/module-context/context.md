@@ -9,7 +9,7 @@ chart.
 
 ## Responsibilities
 
-- Owns: chart values, StatefulSet/service/key job, PDB/NetworkPolicy, CMP
+- Owns: chart values, StatefulSet/service/drop-anchor key job, PDB/NetworkPolicy, CMP
   ConfigMap, repo-server patch, refresh configuration/token/CA wiring.
 - Does not own: the CMP sidecar image contents or Argo CD itself.
 

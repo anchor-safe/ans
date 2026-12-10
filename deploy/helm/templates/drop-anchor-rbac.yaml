@@ -1,5 +1,5 @@
 {{- if .Values.raft.enabled }}
-{{- $name := printf "%s-keygen" (include "anchor-safe.fullname" .) }}
+{{- $name := printf "%s-drop-anchor" (include "anchor-safe.fullname" .) }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

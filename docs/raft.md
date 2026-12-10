@@ -12,7 +12,7 @@ Anchor Safe can run as a three-node Raft cluster. Every node hosts the API, a Ra
 | Secret `ans-anchor-safe-key` | the single Tink keyset shared by all nodes |
 | Secret `ans-anchor-safe-peer-tls` | CA and one certificate with all peer SANs |
 | Secret `ans-anchor-safe-token` | bearer token for API clients |
-| Job `ans-anchor-safe-keygen` | pre-install hook that provisions the key once |
+| Job `ans-anchor-safe-drop-anchor` | pre-install hook that provisions the key once |
 
 Each node stores `store.db` (FSM), `raft.db` (log and stable store) and `snapshots/` on its PVC.
 
@@ -20,7 +20,7 @@ Each node stores `store.db` (FSM), `raft.db` (log and stable store) and `snapsho
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.6.1 \
+  --version 0.7.0 \
   -n argocd \
   --set argocd.enabled=true
 ```

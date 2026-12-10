@@ -48,6 +48,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "key" {
+		if err := runKey(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "ans-backend key:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "ans-backend:", err)
 		os.Exit(1)
@@ -271,6 +278,7 @@ func run() error {
 		Bucket:     cfg.Backup.Bucket,
 		Prefix:     cfg.Backup.Prefix,
 		KeyFile:    cfg.KeyFile,
+		KeyIDs:     keyRing.KeyIDs(),
 		AppVersion: appVersion(),
 		SSE:        cfg.Backup.SSE,
 		Schedule:   cfg.Backup.Schedule,

@@ -7,7 +7,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 ## Responsibilities
 
 - `ans-backend`: parse configuration, open the store, load or create the key, build the API server, serve HTTP, shut down gracefully.
-- `ans`: build an HTTP client from flags/environment, run one command, map errors to exit codes.
+- `ans`: build an HTTP client from flags/environment, run one command, map errors to exit codes. `ans-backend key rotate|info|retire` manages the offline keyset.
 - Does not own: validation rules, crypto, storage, HTTP semantics — those are in `internal/`.
 
 ## How it works

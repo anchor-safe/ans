@@ -1,0 +1,39 @@
+## key init
+key is ready at /tmp/opencode/key-rotation-proof/keys/master.key
+## start backend with backup
+## seed project/env/secret
+## pre-rotation backup
+{"started":true}
+
+{"enabled":true,"bucket":"ans-backups","prefix":"ans-keyrotation-proof","schedule":"0 2 * * *","running":false,"last":{"started_at":"2026-12-10T18:28:44.264179372Z","finished_at":"2026-12-10T18:28:44.270558765Z","ok":true,"object_key":"ans-keyrotation-proof/baef9a6eaf82de4d1867d4dcc505befb/2026/12/10/20261210T182844Z-a3afb5e35ec0.snapshot.json.gz","manifest_key":"ans-keyrotation-proof/baef9a6eaf82de4d1867d4dcc505befb/2026/12/10/20261210T182844Z-a3afb5e35ec0.manifest.json","size":1112,"sha256":"fe707c09a0fa908f6a885bd887890c5123172adb807e27eda6b7e59c1b02f839"},"next_run":"2026-12-11T02:00:00Z","retention":{"max_snapshots":0,"min_snapshots":2,"enabled":false}}
+
+## stop and rotate
+rotated keyset /tmp/opencode/key-rotation-proof/keys/master.key.new: primary 1650847385 -> 1167962430
+primary_key_id: 1167962430
+key_ids: 1650847385 1167962430
+## restart with rotated keyset
+{"primary_key_id":1167962430,"key_ids":[1650847385,1167962430],"maintenance":false,"rotation":{"running":false}}
+
+## reencrypt
+{"started":true}
+
+{"primary_key_id":1167962430,"key_ids":[1650847385,1167962430],"maintenance":false,"rotation":{"running":false,"started_at":"2026-12-10T18:28:47.316884396Z","finished_at":"2026-12-10T18:28:47.318713691Z","projects":1,"reencrypted":1}}
+## value after reencrypt
+{"project":"demo","env":"dev","secret":"main","field":"value","value":"rotation-proof","revision":2,"project_revision":4}
+
+## key info (old)
+primary_key_id: 1650847385
+key_ids: 1650847385
+## key info (rotated)
+primary_key_id: 2676704141
+key_ids: 1650847385 2676704141
+## restore pre-rotation backup with rotated keyset
+restored store baef9a6eaf82de4d1867d4dcc505befb cluster  (1112 bytes, raft=true)
+## retire old key from restored live data (must refuse)
+ans-backend key: key 1650847385 is still used by live records
+## retire old key with backup inventory (must refuse)
+ans-backend key: key 1650847385 is still used by backup ans-keyrotation-proof/baef9a6eaf82de4d1867d4dcc505befb/2026/12/10/20261210T182844Z-a3afb5e35ec0.manifest.json
+## retire old key with empty inventory prefix (succeeds on a copy)
+retired key 1650847385 from /tmp/opencode/key-rotation-proof/keys/retire.key
+primary_key_id: 2676704141
+key_ids: 2676704141
