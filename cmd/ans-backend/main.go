@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -190,6 +191,7 @@ func run() error {
 		leader         api.LeaderResolver
 		cluster        api.ClusterInfo
 		clusterAdmin   api.ClusterAdmin
+		clusterHealth  api.ClusterHealthSource
 		snapshotSource backup.SnapshotSource
 		leaderCheck    = func() bool { return true }
 		raftNode       *raftstore.Node
@@ -210,6 +212,7 @@ func run() error {
 		leader = leaderAdapter{node: node, apiPort: listenPort(cfg.Listen)}
 		cluster = clusterAdapter{node: node}
 		clusterAdmin = node
+		clusterHealth = clusterHealthAdapter{node: node, urls: memberAPIURLs(peers)}
 		leaderCheck = node.IsLeader
 		snapshotSource = raftSnapshotSource{fsm: node.FSM(), node: node}
 	} else {
@@ -374,6 +377,7 @@ func run() error {
 		Backup:           backupService,
 		KeyEscrow:        keyEscrowService,
 		ClusterAdmin:     clusterAdmin,
+		ClusterHealth:    clusterHealth,
 		Metrics:          metricRegistry,
 	})
 	if err != nil {
@@ -691,6 +695,58 @@ func (c clusterAdapter) Status(context.Context) (api.ClusterStatus, error) {
 		})
 	}
 	return out, nil
+}
+
+// clusterHealthAdapter exposes the local Raft view and the configured member
+// API URLs to the leader-side health probe.
+type clusterHealthAdapter struct {
+	node *raftstore.Node
+	urls map[string]string
+}
+
+func (c clusterHealthAdapter) Local(context.Context) (api.NodeHealth, error) {
+	stats := c.node.Stats()
+	_, leaderID := c.node.Leader()
+	return api.NodeHealth{
+		ID:           c.node.ID(),
+		State:        c.node.State().String(),
+		Leader:       string(leaderID),
+		Term:         statUint(stats, "term"),
+		LastLogIndex: statUint(stats, "last_log_index"),
+		AppliedIndex: c.node.AppliedIndex(),
+		LastContact:  stats["last_contact"],
+	}, nil
+}
+
+func (c clusterHealthAdapter) MemberURLs() map[string]string {
+	out := make(map[string]string, len(c.urls))
+	for id, address := range c.urls {
+		out[id] = address
+	}
+	return out
+}
+
+func (c clusterHealthAdapter) ConfirmQuorum(context.Context) error {
+	if !c.node.IsLeader() {
+		return raftstore.ErrNotLeader
+	}
+	return c.node.VerifyLeader()
+}
+
+// memberAPIURLs maps configured voter IDs to the API URLs used for probing.
+func memberAPIURLs(peers []raftstore.BootstrapPeer) map[string]string {
+	urls := make(map[string]string, len(peers))
+	for _, peer := range peers {
+		if address := strings.TrimSpace(peer.APIURL); address != "" {
+			urls[string(peer.Server.ID)] = address
+		}
+	}
+	return urls
+}
+
+func statUint(stats map[string]string, key string) uint64 {
+	value, _ := strconv.ParseUint(stats[key], 10, 64)
+	return value
 }
 
 func argoHTTPClient(cfg config.ArgoConfig) (*http.Client, error) {

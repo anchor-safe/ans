@@ -209,6 +209,38 @@ export interface ClusterStatus {
   members: ClusterMember[]
 }
 
+export interface ClusterNodeHealth {
+  id: string
+  state: string
+  leader: string
+  term: number
+  last_log_index: number
+  applied_index: number
+  last_contact?: string
+}
+
+export interface ClusterHealthMember extends Partial<ClusterNodeHealth> {
+  id: string
+  api_url?: string
+  reachable: boolean
+  ready: boolean
+  ready_reason?: string
+  lag?: number
+  error?: string
+}
+
+export interface ClusterHealth {
+  checked_at: string
+  cluster_id: string
+  leader: string | null
+  quorum: boolean
+  voters: number
+  reachable: number
+  ready: number
+  leader_applied_index: number
+  members: ClusterHealthMember[]
+}
+
 export interface KeyRotationStatus {
   running: boolean
   started_at?: string
@@ -301,6 +333,8 @@ export const api = {
   me: (token?: string) => request<Me>('/v1/me', { token }),
 
   clusterStatus: () => request<ClusterStatus>('/v1/cluster'),
+
+  clusterHealth: () => request<ClusterHealth>('/v1/cluster/health'),
 
   keyStatus: () => request<KeyStatus>('/v1/keys/status'),
 

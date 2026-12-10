@@ -46,6 +46,7 @@ type Options struct {
 	Backup           BackupService
 	KeyEscrow        KeyEscrowService
 	ClusterAdmin     ClusterAdmin
+	ClusterHealth    ClusterHealthSource
 	Metrics          *metrics.Metrics
 }
 
@@ -69,15 +70,16 @@ type Server struct {
 	now              func() time.Time
 
 	// projectLocks serializes writes per project; readers do not take it.
-	projectLocks *keyedLocks
-	degraded     atomic.Value
-	leader       LeaderResolver
-	clusterInfo  ClusterInfo
-	httpClient   *http.Client
-	backup       BackupService
-	keyEscrow    KeyEscrowService
-	clusterAdmin ClusterAdmin
-	metrics      *metrics.Metrics
+	projectLocks        *keyedLocks
+	degraded            atomic.Value
+	leader              LeaderResolver
+	clusterInfo         ClusterInfo
+	httpClient          *http.Client
+	backup              BackupService
+	keyEscrow           KeyEscrowService
+	clusterAdmin        ClusterAdmin
+	clusterHealthSource ClusterHealthSource
+	metrics             *metrics.Metrics
 
 	maintenance atomic.Bool
 	keyMu       sync.Mutex
@@ -108,28 +110,29 @@ func New(opts Options) (*Server, error) {
 	}
 	audited, _ := opts.Store.(store.AuditedStore)
 	s := &Server{
-		store:            opts.Store,
-		audited:          audited,
-		references:       references,
-		refresh:          opts.Refresh,
-		argoAppNamespace: opts.ArgoAppNamespace,
-		basePath:         opts.BasePath,
-		auditLog:         auditLog,
-		auditRet:         opts.AuditRetention,
-		auditSlots:       make(chan struct{}, maxConcurrentDenyAudit),
-		keys:             opts.Keys,
-		identities:       opts.Identities,
-		rootToken:        opts.Token,
-		audit:            opts.Audit,
-		logger:           opts.Logger,
-		now:              opts.Now,
-		leader:           opts.Leader,
-		clusterInfo:      opts.Cluster,
-		backup:           opts.Backup,
-		keyEscrow:        opts.KeyEscrow,
-		clusterAdmin:     opts.ClusterAdmin,
-		metrics:          opts.Metrics,
-		projectLocks:     newKeyedLocks(),
+		store:               opts.Store,
+		audited:             audited,
+		references:          references,
+		refresh:             opts.Refresh,
+		argoAppNamespace:    opts.ArgoAppNamespace,
+		basePath:            opts.BasePath,
+		auditLog:            auditLog,
+		auditRet:            opts.AuditRetention,
+		auditSlots:          make(chan struct{}, maxConcurrentDenyAudit),
+		keys:                opts.Keys,
+		identities:          opts.Identities,
+		rootToken:           opts.Token,
+		audit:               opts.Audit,
+		logger:              opts.Logger,
+		now:                 opts.Now,
+		leader:              opts.Leader,
+		clusterInfo:         opts.Cluster,
+		backup:              opts.Backup,
+		keyEscrow:           opts.KeyEscrow,
+		clusterAdmin:        opts.ClusterAdmin,
+		clusterHealthSource: opts.ClusterHealth,
+		metrics:             opts.Metrics,
+		projectLocks:        newKeyedLocks(),
 	}
 	if s.audit == nil {
 		s.audit = audit.New(io.Discard)
@@ -162,10 +165,12 @@ func New(opts Options) (*Server, error) {
 		r.Use(s.authenticate)
 		r.Use(s.requireKey)
 		r.Get("/cluster", s.cluster)
+		r.Get("/cluster/node", s.clusterNode)
 		r.Get("/me", s.me)
 		r.Group(func(r chi.Router) {
 			r.Use(s.forward)
 			r.Get("/keys/status", s.keyStatus)
+			r.Get("/cluster/health", s.clusterHealth)
 			r.Post("/keys/reencrypt", s.reencryptKeys)
 		})
 		r.Group(func(r chi.Router) {

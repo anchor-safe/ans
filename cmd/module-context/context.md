@@ -13,6 +13,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 ## How it works
 
 - `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, optionally builds the Argo refresh coordinator, and passes everything to `api.New`.
+- In Raft mode the backend also passes a `ClusterHealth` adapter: local `raft.Stats()`, the configured peer ID→API URL map and `VerifyLeader`. Compose already sets `--raft-probe-urls`; Helm derives them from the headless Service.
 - The HTTP server sets read/write/idle/header limits; `/readyz` requires a known
   Raft leader.
 - `ANS_BASE_PATH`/`basePath` moves the UI and `/v1` under a runtime prefix while

@@ -59,6 +59,17 @@ Install into the Argo CD namespace when `argocd.enabled=true`, so the CMP sideca
 | `/healthz` | process alive |
 | `/readyz` | `ready`, or `key_missing`, `raft_bootstrapping`, `raft_unavailable`, `store_unavailable` |
 | `/v1/cluster` | `cluster_id`, `store_id`, `leader` (or `null`), `term`, `applied_index`, members |
+| `/v1/cluster/node` | local node `id`, `state`, `leader`, `term`, `last_log_index`, `applied_index`, `last_contact`; admin-only and never forwarded |
+| `/v1/cluster/health` | leader-probed member rows with `reachable`, `ready`, `ready_reason`, `applied_index`, `lag`, `last_contact` and `error`; admin-only and leader-forwarded |
+
+### Node health
+
+- `GET /v1/cluster/health` runs only on the leader. It reads its own `raft.Stats()`, then probes every member's `GET /v1/cluster/node` and `/readyz` in parallel with a 1.5s timeout each.
+- Probe addresses come from `--raft-peers` and `--raft-probe-urls`; no request input becomes a probe target. `/readyz` is read at the root even when `basePath` moves `/v1`.
+- `quorum` is the leader's own `VerifyLeader` result, not a count of HTTP answers. `lag` is `leader_applied_index - member.applied_index`; it is omitted when the member did not answer.
+- A failing member is a row error (`reachable:false` plus `error`), never a failed request. A voter added at runtime has no persisted API URL and is reported with an explicit missing-URL error until it is configured.
+- `last_contact` is the raw `raft.Stats()` value. Its meaning depends on the Raft role and library version; hashicorp/raft does not expose per-peer contact times, so treat it as a hint, not a per-member liveness SLA.
+- Kubernetes pod health (restarts, OOM, node pressure) stays in Prometheus/kubectl; this endpoint only checks the API, readiness and applied index.
 
 Followers stay ready: they can forward. `no_leader` is not a readiness reason; it is a retryable API error, so the Service keeps all endpoints.
 

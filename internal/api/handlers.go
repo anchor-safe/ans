@@ -68,31 +68,7 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
-	reason := ""
-	if s.keys == nil {
-		reason = "key_missing"
-	} else if degraded, _ := s.degraded.Load().(string); degraded != "" {
-		reason = degraded
-	} else {
-		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
-		defer cancel()
-		switch _, err := s.store.StoreID(ctx); {
-		case errors.Is(err, store.ErrNotInitialized):
-			reason = "raft_bootstrapping"
-		case errors.Is(err, store.ErrUnavailable):
-			reason = "raft_unavailable"
-		case err != nil:
-			s.logger.Error("readiness check failed", "error", err)
-			reason = "store_unavailable"
-		default:
-			if s.leader != nil {
-				info, leaderErr := s.leader.Leader(ctx)
-				if leaderErr != nil || (!info.IsLeader && info.URL == "") {
-					reason = "raft_unavailable"
-				}
-			}
-		}
-	}
+	reason := s.readinessReason(r.Context())
 	if reason != "" {
 		if s.metrics != nil {
 			s.metrics.Ready.Set(0)
@@ -104,6 +80,34 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		s.metrics.Ready.Set(1)
 	}
 	writeJSON(w, http.StatusOK, statusResponse{Status: "ready"})
+}
+
+// readinessReason returns an empty string when the node is ready.
+func (s *Server) readinessReason(ctx context.Context) string {
+	if s.keys == nil {
+		return "key_missing"
+	}
+	if degraded, _ := s.degraded.Load().(string); degraded != "" {
+		return degraded
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	switch _, err := s.store.StoreID(ctx); {
+	case errors.Is(err, store.ErrNotInitialized):
+		return "raft_bootstrapping"
+	case errors.Is(err, store.ErrUnavailable):
+		return "raft_unavailable"
+	case err != nil:
+		s.logger.Error("readiness check failed", "error", err)
+		return "store_unavailable"
+	}
+	if s.leader != nil {
+		info, leaderErr := s.leader.Leader(ctx)
+		if leaderErr != nil || (!info.IsLeader && info.URL == "") {
+			return "raft_unavailable"
+		}
+	}
+	return ""
 }
 
 // readIndex returns the decrypted index and its stored revision.

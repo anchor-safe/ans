@@ -14,7 +14,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - `NewHandlerWithBase` strips the configured base path for asset/client routes and injects `<base href="<basePath>/">`; assets are built relative by Vite so they resolve under the same prefix.
 - `cmd/ans-backend/main.go` calls `ui.NewWithBase(cfg.BasePath)` and passes the handler to `api.Options.UI`; `internal/api/router.go` registers it with `r.NotFound`, so `<base>/v1`, `/healthz` and `/readyz` are never shadowed.
 - `src/components/Layout.tsx` renders the sidebar project → environment tree from the project summaries; the active project auto-expands and env rows link to their workspace.
-- `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project` (environment overview), `/projects/:project/envs/:env` (environment workspace), `/projects/:project/envs/:env/secrets/:secret`, admin-only `/access`, `/audit`, `/backups` and `/operations` (Crow's Nest).
+- `src/App.tsx` sets up `BrowserRouter` with the injected base path, the `/login` route and a guarded layout with `/projects`, `/projects/:project` (environment overview), `/projects/:project/envs/:env` (environment workspace), `/projects/:project/envs/:env/secrets/:secret`, admin-only `/access`, `/audit`, `/backups` and `/operations` (Crow's Nest, including the node-health table).
 - `src/base.ts` reads the runtime `<base>`; `src/api.ts` prefixes requests with it, so `/ans` produces `/ans/v1/...`.
 - `src/theme.ts` owns the light/dark store: it reads `ans.theme` from `localStorage`, falls back to `prefers-color-scheme`, and `initTheme()` applies `data-theme` and `color-scheme` before React renders. `ThemeToggle` appears on login and in the sidebar.
 - `src/index.css` defines every `--color-*` token; `:root[data-theme="dark"]` overrides them, so components consume tokens instead of hardcoded palette values.
@@ -61,7 +61,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - Client routes live under `/` or `<basePath>/` (`/ans/`, `/ans/projects`, ...); the server returns the shell for unknown non-API paths.
 - Theme: `localStorage["ans.theme"]` is `light` or `dark`; `<html data-theme=...>` and `color-scheme` drive the CSS tokens. Without a saved value the store follows `prefers-color-scheme`.
 - Brand: `HarborBadge` names itself “Anchor Safe”; `HarborMark` is decorative unless a `label` is passed. The favicon is `./favicon.svg`, so it resolves under the active base path.
-- API usage: `/v1/me`, `/v1/projects` (project summaries with visible `envs`), `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/envs`, `/v1/projects/{p}/envs/{e}/secrets`, `/v1/projects/{p}/envs/{e}/secrets/{s}`, `/v1/projects/{p}/envs/{e}/secrets/{s}/fields/{f}`, `/v1/cluster`, `/v1/keys/status`, `/v1/backups/status`, `/v1/key-escrow/status`, `/readyz`, `/v1/identities`.
+- API usage: `/v1/me`, `/v1/projects` (project summaries with visible `envs`), `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/envs`, `/v1/projects/{p}/envs/{e}/secrets`, `/v1/projects/{p}/envs/{e}/secrets/{s}`, `/v1/projects/{p}/envs/{e}/secrets/{s}/fields/{f}`, `/v1/cluster`, `/v1/cluster/health`, `/v1/keys/status`, `/v1/backups/status`, `/v1/key-escrow/status`, `/readyz`, `/v1/identities`.
 - UI responses carry `Content-Security-Policy` (`default-src 'self'`, no inline), `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 
 ## Dependencies

@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type ClusterStatus, type KeyStatus, type KeyEscrowStatus, type BackupStatus, type Me } from '../api'
+import { api, type ClusterHealth, type ClusterStatus, type KeyStatus, type KeyEscrowStatus, type BackupStatus, type Me } from '../api'
 import RequireAdmin from '../components/RequireAdmin'
 import Operations from './Operations'
 
@@ -19,6 +19,55 @@ const cluster: ClusterStatus = {
     { id: 'node0', address: 'node0:8300', voter: true, leader: true },
     { id: 'node1', address: 'node1:8300', voter: true, leader: false },
     { id: 'node2', address: 'node2:8300', voter: true, leader: false },
+  ],
+}
+
+const health: ClusterHealth = {
+  checked_at: '2026-12-10T19:00:00Z',
+  cluster_id: 'cluster-1',
+  leader: 'node0',
+  quorum: true,
+  voters: 3,
+  reachable: 3,
+  ready: 3,
+  leader_applied_index: 42,
+  members: [
+    {
+      id: 'node0',
+      api_url: 'http://node0:8080',
+      reachable: true,
+      ready: true,
+      state: 'Leader',
+      term: 7,
+      last_log_index: 42,
+      applied_index: 42,
+      lag: 0,
+      last_contact: '1ms',
+    },
+    {
+      id: 'node1',
+      api_url: 'http://node1:8080',
+      reachable: true,
+      ready: true,
+      state: 'Follower',
+      term: 7,
+      last_log_index: 42,
+      applied_index: 42,
+      lag: 0,
+      last_contact: '8ms',
+    },
+    {
+      id: 'node2',
+      api_url: 'http://node2:8080',
+      reachable: true,
+      ready: true,
+      state: 'Follower',
+      term: 7,
+      last_log_index: 42,
+      applied_index: 40,
+      lag: 2,
+      last_contact: 'never',
+    },
   ],
 }
 
@@ -58,6 +107,7 @@ describe('Crow’s Nest', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     vi.spyOn(api, 'clusterStatus').mockResolvedValue(cluster)
+    vi.spyOn(api, 'clusterHealth').mockResolvedValue(health)
     vi.spyOn(api, 'keyStatus').mockResolvedValue(keys)
     vi.spyOn(api, 'readiness').mockResolvedValue({ status: 'ready', http: 200 })
     vi.spyOn(api, 'backupStatus').mockResolvedValue(backup)
@@ -87,6 +137,59 @@ describe('Crow’s Nest', () => {
     expect(document.body.textContent).toContain('ready')
     expect(document.body.textContent).toContain('Open backups')
     expect(document.body.textContent).toContain('Open key escrow')
+  })
+
+  it('shows node health, quorum and lag', async () => {
+    await act(async () => {
+      root?.render(createElement(MemoryRouter, { initialEntries: ['/operations'] }, createElement(Operations)))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('Node health')
+    expect(document.body.textContent).toContain('quorum')
+    expect(document.body.textContent).toContain('3/3 reachable')
+    expect(document.body.textContent).toContain('http://node1:8080')
+    expect(document.body.textContent).toContain('Follower')
+    expect(document.body.textContent).toContain('8ms')
+    expect(document.body.textContent).toContain('never')
+  })
+
+  it('marks an unreachable node and keeps the rest of the page', async () => {
+    vi.mocked(api.clusterHealth).mockResolvedValue({
+      ...health,
+      reachable: 1,
+      ready: 1,
+      members: [
+        health.members[0],
+        { id: 'node1', api_url: 'http://node1:8080', reachable: false, ready: false, error: 'node is unreachable' },
+        { id: 'node2', reachable: false, ready: false, error: 'api url is not configured for this member' },
+      ],
+    })
+
+    await act(async () => {
+      root?.render(createElement(MemoryRouter, { initialEntries: ['/operations'] }, createElement(Operations)))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('1/3 reachable')
+    expect(document.body.textContent).toContain('unreachable')
+    expect(document.body.textContent).toContain('node is unreachable')
+    expect(document.body.textContent).toContain('api url is not configured for this member')
+    expect(document.body.textContent).toContain('cluster assembled')
+    expect(document.body.textContent).toContain('222')
+  })
+
+  it('shows no quorum without hiding the health table', async () => {
+    vi.mocked(api.clusterHealth).mockResolvedValue({ ...health, quorum: false, reachable: 1 })
+
+    await act(async () => {
+      root?.render(createElement(MemoryRouter, { initialEntries: ['/operations'] }, createElement(Operations)))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('no quorum')
+    expect(document.body.textContent).toContain('Node health')
+    expect(document.body.textContent).toContain('node2')
   })
 
   it('redirects a scoped user away from the admin page', async () => {

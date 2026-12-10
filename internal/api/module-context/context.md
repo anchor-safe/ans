@@ -30,6 +30,7 @@ refresh change hooks.
 - Writes take a per-project lock; reads are lock-free. The HTTP server and a
   request-timeout middleware bound request lifetime.
 - `/readyz` requires a known leader when a `LeaderResolver` is configured.
+- `cluster_health.go` owns the admin `GET /v1/cluster/node` and `GET /v1/cluster/health` views. The local view is `raft.Stats()` only; health is leader-forwarded, probes configured member URLs in parallel with a 1.5s timeout, disables redirects, bounds the body, and turns a failed member into a row error. `quorum` is `VerifyLeader`; `lag` is leader applied minus member applied. Probe URLs never come from a request.
 - `resolve` authorizes every ref and returns values plus project revisions.
 
 ## Key files
@@ -45,6 +46,7 @@ refresh change hooks.
 - `GET /v1/projects` returns visible environments with per-env secret counts, filtered like project detail (project-wide, env-wide or secret bindings).
 - Create environment: `POST /v1/projects/{p}/envs` takes `{name, description?}`; delete is allowed only while empty. Create secret: `POST /v1/projects/{p}/envs/{e}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret. Field names accept mixed case; project and secret names stay lowercase.
 - Admin key routes expose keyset IDs and asynchronous re-encryption; value routes return 503 while maintenance is active. Backup status includes the active retention policy, pruned count and any retention error; audit remains value-free and refresh events use `argo_refresh`.
+- `GET /v1/cluster/node` returns the local Raft stats and is never forwarded; `GET /v1/cluster/health` is leader-forwarded and returns per-member reachability, readiness, applied index, lag and error. Both are admin-only.
 
 ## Gotchas
 

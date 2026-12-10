@@ -1,0 +1,207 @@
+
+== resetting local data
+
+== starting three nodes
+ Image anchor-safe/ans-backend:dev Building 
+ Image anchor-safe/ans-backend:dev Building 
+ Image anchor-safe/ans-backend:dev Building 
+ Image anchor-safe/ans-backend:dev Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.99kB done
+#1 DONE 0.0s
+
+#2 [node1 internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.12kB done
+#2 DONE 0.0s
+
+#3 [node2] resolve image config for docker-image://docker.io/docker/dockerfile:1
+#3 DONE 0.6s
+
+#4 [drop-anchor] docker-image://docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#4 resolve docker.io/docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 done
+#4 CACHED
+
+#5 [drop-anchor internal] load metadata for docker.io/library/node:22-alpine
+#5 DONE 0.5s
+
+#6 [node0 internal] load metadata for docker.io/library/golang:1.26.11
+#6 DONE 0.6s
+
+#7 [node2 internal] load metadata for docker.io/library/alpine:3.22
+#7 DONE 0.6s
+
+#8 [node0 internal] load .dockerignore
+#8 transferring context: 124B done
+#8 DONE 0.0s
+
+#9 [drop-anchor internal] load build context
+#9 DONE 0.0s
+
+#10 [drop-anchor build 1/7] FROM docker.io/library/golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+#10 resolve docker.io/library/golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62
+#10 resolve docker.io/library/golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 0.0s done
+#10 DONE 0.0s
+
+#11 [node1 ui 1/6] FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+#11 resolve docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 done
+#11 DONE 0.0s
+
+#12 [node1 certs 1/2] FROM docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+#12 resolve docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f 0.0s done
+#12 DONE 0.0s
+
+#9 [node1 internal] load build context
+#9 transferring context: 46.54kB 0.0s done
+#9 DONE 0.0s
+
+#13 [node1 build 3/7] COPY go.mod go.sum ./
+#13 CACHED
+
+#14 [node1 build 2/7] WORKDIR /src
+#14 CACHED
+
+#15 [node1 build 4/7] RUN go mod download
+#15 CACHED
+
+#16 [node1 ui 2/6] WORKDIR /src
+#16 CACHED
+
+#17 [node1 ui 5/6] COPY ui/ ./
+#17 CACHED
+
+#18 [node1 ui 3/6] COPY ui/package.json ui/package-lock.json ./
+#18 CACHED
+
+#19 [node1 ui 4/6] RUN npm ci
+#19 CACHED
+
+#20 [node1 ui 6/6] RUN npm run build
+#20 CACHED
+
+#21 [node1 build 5/7] COPY . .
+#21 DONE 0.1s
+
+#22 [drop-anchor build 6/7] COPY --from=ui /src/dist ./ui/dist
+#22 DONE 0.0s
+
+#23 [node2 build 7/7] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags ui -trimpath -ldflags "-s -w" -o /out/ans-backend ./cmd/ans-backend
+#23 DONE 8.5s
+
+#24 [drop-anchor certs 2/2] RUN apk add --no-cache ca-certificates
+#24 CACHED
+
+#25 [drop-anchor stage-3 2/3] COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+#25 CACHED
+
+#26 [node0 stage-3 3/3] COPY --from=build /out/ans-backend /usr/local/bin/ans-backend
+#26 CACHED
+
+#27 [drop-anchor] exporting to image
+#27 exporting layers done
+#27 exporting manifest sha256:e00da01ea2cbc4263c65cb262a2a410d99796700f893c31dee38e47ba3a97ccf done
+#27 exporting config sha256:fcfa050046dbc184abe3c22d4b7e69c91f8b4d167bba113f55427a9c1df28b99 done
+#27 exporting attestation manifest sha256:dc44dd4266143fe2438962182de4d02a4d71f0e1e9f15262ad5aeff4be17db26 0.0s done
+#27 exporting manifest list sha256:f3e2a46ab86065b847048c7510139da7f50f57795a905e9a22d6a967459eb617 done
+#27 naming to docker.io/anchor-safe/ans-backend:dev done
+#27 unpacking to docker.io/anchor-safe/ans-backend:dev done
+#27 DONE 0.1s
+
+#28 [node0] exporting to image
+#28 exporting layers done
+#28 exporting manifest sha256:b1ce68af3803ec4ee3092b768bd9757a3a3d04a89fb1c2fa94fe5501fc61fbea done
+#28 exporting config sha256:c9979b24ba6bd23e73e59ac17daaf376bb62d7895d69a395acdb7ceb445d8139 done
+#28 exporting attestation manifest sha256:45e1e3b2fa11f99571f21b490e9cfaaab3fcdac69c88e557b55b3009a9d230ad 0.0s done
+#28 exporting manifest list sha256:d4513de34367897f8d7eacc9ca99e43649ea16a23d5734e2d7695b2a97ff9ffd done
+#28 naming to docker.io/anchor-safe/ans-backend:dev done
+#28 unpacking to docker.io/anchor-safe/ans-backend:dev done
+#28 DONE 0.1s
+
+#29 [node1] exporting to image
+#29 exporting layers done
+#29 exporting manifest sha256:b84aeb759fbf53ace007c4954f04f4534c04d753c776a48900306333312a792b done
+#29 exporting config sha256:9a4519eafdbe72c31c1ad4294ccca393d8a9e6f406ea1f583193dc735576d8a3 done
+#29 exporting attestation manifest sha256:405d96e3513cd3e578fdaa6c7d27a4939f80fb27c142e9cea7a0a74d1ba7631c 0.0s done
+#29 exporting manifest list sha256:0f34e60db10b3c79695bc3242ca92d520521289c11a54a35245eee13d97bd53d 0.0s done
+#29 naming to docker.io/anchor-safe/ans-backend:dev done
+#29 unpacking to docker.io/anchor-safe/ans-backend:dev done
+#29 DONE 0.1s
+
+#30 [node2] exporting to image
+#30 exporting layers done
+#30 exporting manifest sha256:339a01451882b52cb825ccb6376946f1aebd7813f89c73ca23ae2dae0c300d54 done
+#30 exporting config sha256:1d125dc2e0c0ef582855e5d9815d11b17e53a40bcc4163128ffff7a48ef7c3f4 done
+#30 exporting attestation manifest sha256:5268d50350ae0336079ecd2caa310bc9213425de8438c9267cb1391a7ec35a6e 0.0s done
+#30 exporting manifest list sha256:b93d7a44c9f398688f533bc99b5843c59f2c232c26b9c4c20150aa58b0208e52 0.0s done
+#30 naming to docker.io/anchor-safe/ans-backend:dev done
+#30 unpacking to docker.io/anchor-safe/ans-backend:dev done
+#30 DONE 0.1s
+
+#31 [drop-anchor] resolving provenance for metadata file
+#31 DONE 0.0s
+
+#32 [node0] resolving provenance for metadata file
+#32 DONE 0.0s
+
+#33 [node1] resolving provenance for metadata file
+#33 DONE 0.0s
+
+#34 [node2] resolving provenance for metadata file
+#34 DONE 0.0s
+ Image anchor-safe/ans-backend:dev Built 
+ Image anchor-safe/ans-backend:dev Built 
+ Image anchor-safe/ans-backend:dev Built 
+ Image anchor-safe/ans-backend:dev Built 
+ Network anchor-safe-raft3_default Creating 
+ Network anchor-safe-raft3_default Created 
+ Container anchor-safe-raft3-drop-anchor-1 Creating 
+ Container anchor-safe-raft3-drop-anchor-1 Created 
+ Container anchor-safe-raft3-node2-1 Creating 
+ Container anchor-safe-raft3-node1-1 Creating 
+ Container anchor-safe-raft3-node0-1 Creating 
+ Container anchor-safe-raft3-node1-1 Created 
+ Container anchor-safe-raft3-node2-1 Created 
+ Container anchor-safe-raft3-node0-1 Created 
+ Container anchor-safe-raft3-drop-anchor-1 Starting 
+ Container anchor-safe-raft3-drop-anchor-1 Started 
+ Container anchor-safe-raft3-drop-anchor-1 Waiting 
+ Container anchor-safe-raft3-drop-anchor-1 Exited 
+ Container anchor-safe-raft3-node2-1 Starting 
+ Container anchor-safe-raft3-node0-1 Starting 
+ Container anchor-safe-raft3-node1-1 Starting 
+ Container anchor-safe-raft3-node2-1 Started 
+ Container anchor-safe-raft3-node0-1 Started 
+ Container anchor-safe-raft3-node1-1 Started 
+
+== waiting for one leader and three voters
+leader: node0
+
+== writing through node0
+node0: read ok
+node1: read ok
+node2: read ok
+
+== checking node health
+health: 3/3 reachable and ready, quorum ok
+
+== stopping the leader (node0)
+ Container anchor-safe-raft3-node0-1 Stopping 
+ Container anchor-safe-raft3-node0-1 Stopped 
+new leader: node1
+read after failover via node1: ok
+
+== checking health with the stopped leader
+health: 2/3 reachable, stopped node marked unreachable
+
+== restarting node0
+ Container anchor-safe-raft3-drop-anchor-1 Starting 
+ Container anchor-safe-raft3-drop-anchor-1 Started 
+ Container anchor-safe-raft3-drop-anchor-1 Waiting 
+ Container anchor-safe-raft3-drop-anchor-1 Exited 
+ Container anchor-safe-raft3-node0-1 Starting 
+ Container anchor-safe-raft3-node0-1 Started 
+read after rejoin: ok
+
+== checking health after rejoin
+health: 3/3 reachable, quorum ok
+
+== raft3 smoke passed
