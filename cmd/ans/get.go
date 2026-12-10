@@ -8,11 +8,11 @@ import (
 
 func newGetCommand(g *globals) *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <project>/<secret>#<field>",
+		Use:   "get <project>/<env>/<secret>#<field>",
 		Short: "Reveal a secret field on stdout",
 		Args:  exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			project, secret, field, err := parseFieldRef(args[0])
+			project, env, secret, field, err := parseFieldRef(args[0])
 			if err != nil {
 				return err
 			}
@@ -20,7 +20,7 @@ func newGetCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			value, _, err := c.GetField(cmd.Context(), project, secret, field)
+			value, _, err := c.GetField(cmd.Context(), project, env, secret, field)
 			if err != nil {
 				return err
 			}

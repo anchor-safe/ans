@@ -11,7 +11,7 @@ import (
 	"github.com/anchor-safe/ans/internal/store/refindex"
 )
 
-// StreamDocument writes the schema-3 backup document from one consistent read
+// StreamDocument writes the schema-4 backup document from one consistent read
 // transaction without materializing the whole store.
 func (s *Store) StreamDocument(ctx context.Context, w io.Writer) (backup.Meta, error) {
 	meta := backup.Meta{SchemaVersion: backup.Schema}

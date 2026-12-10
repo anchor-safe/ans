@@ -122,6 +122,6 @@ func TestRestoreRejectsSchemaOne(t *testing.T) {
 	}
 	target := newTestFSM(t)
 	if err := target.Restore(io.NopCloser(bytes.NewReader(raw))); err == nil {
-		t.Fatal("schema-1 snapshot must be rejected by the schema-3 build")
+		t.Fatal("schema-1 snapshot must be rejected by the schema-4 build")
 	}
 }

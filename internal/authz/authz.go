@@ -48,28 +48,41 @@ func strongest(a, b Role) Role {
 	return a
 }
 
-// SecretScope returns the binding key for one secret.
-func SecretScope(project, secret string) string {
-	return project + scopeSeparator + secret
+// EnvScope returns the binding key for one environment.
+func EnvScope(project, env string) string {
+	return project + scopeSeparator + env
 }
 
-// ParseScope splits a binding scope into a project or a project/secret pair.
-// It rejects extra separators, empty segments and invalid names.
-func ParseScope(scope string) (project, secret string, ok bool) {
-	if strings.Count(scope, scopeSeparator) > 1 {
-		return "", "", false
-	}
-	if index := strings.Index(scope, scopeSeparator); index >= 0 {
-		project, secret = scope[:index], scope[index+1:]
-		if !model.ValidProject(project) || !model.ValidSecret(secret) {
-			return "", "", false
+// SecretScope returns the binding key for one secret.
+func SecretScope(project, env, secret string) string {
+	return project + scopeSeparator + env + scopeSeparator + secret
+}
+
+// ParseScope splits a binding scope into project, project/env or
+// project/env/secret. It rejects empty segments and invalid names.
+func ParseScope(scope string) (project, env, secret string, ok bool) {
+	switch strings.Count(scope, scopeSeparator) {
+	case 0:
+		if !model.ValidProject(scope) {
+			return "", "", "", false
 		}
-		return project, secret, true
+		return scope, "", "", true
+	case 1:
+		project, env = strings.SplitN(scope, scopeSeparator, 2)[0], strings.SplitN(scope, scopeSeparator, 2)[1]
+		if !model.ValidProject(project) || !model.ValidEnv(env) {
+			return "", "", "", false
+		}
+		return project, env, "", true
+	case 2:
+		parts := strings.SplitN(scope, scopeSeparator, 3)
+		project, env, secret = parts[0], parts[1], parts[2]
+		if !model.ValidProject(project) || !model.ValidEnv(env) || !model.ValidSecret(secret) {
+			return "", "", "", false
+		}
+		return project, env, secret, true
+	default:
+		return "", "", "", false
 	}
-	if !model.ValidProject(scope) {
-		return "", "", false
-	}
-	return scope, "", true
 }
 
 // Identity is a replicated caller record. Only a token hash is stored.
@@ -96,7 +109,6 @@ const (
 var ErrInvalidTokenTTL = errors.New("invalid token ttl")
 
 // Expired reports whether the identity's token is no longer valid at now.
-// A nil ExpiresAt means the token never expires.
 func (i Identity) Expired(now time.Time) bool {
 	return i.ExpiresAt != nil && !now.Before(*i.ExpiresAt)
 }
@@ -114,8 +126,7 @@ func ExpiryFromSeconds(now time.Time, seconds int64) (*time.Time, error) {
 	return &expiry, nil
 }
 
-// baselineRole is the role granted without a scope binding. DefaultViewer is
-// an explicit read-only baseline; everything else stays deny-by-default.
+// baselineRole is the role granted without a scope binding.
 func (i Identity) baselineRole() Role {
 	if i.DefaultViewer {
 		return RoleViewer
@@ -128,13 +139,18 @@ func (i Identity) RoleFor(project string) Role {
 	return strongest(i.baselineRole(), i.Bindings[project])
 }
 
-// RoleForSecret returns the strongest project or secret binding.
-func (i Identity) RoleForSecret(project, secret string) Role {
-	return strongest(i.RoleFor(project), i.Bindings[SecretScope(project, secret)])
+// RoleForEnv returns the strongest baseline, project or environment binding.
+func (i Identity) RoleForEnv(project, env string) Role {
+	return strongest(i.RoleFor(project), i.Bindings[EnvScope(project, env)])
+}
+
+// RoleForSecret returns the strongest baseline, project, env or secret binding.
+func (i Identity) RoleForSecret(project, env, secret string) Role {
+	return strongest(i.RoleForEnv(project, env), i.Bindings[SecretScope(project, env, secret)])
 }
 
 // CanView reports whether the identity may see a project, including a project
-// that is visible only through a secret binding or the viewer baseline.
+// that is visible only through an env or secret binding or the viewer baseline.
 func (i Identity) CanView(project string) bool {
 	if i.RoleFor(project) != "" {
 		return true
@@ -151,14 +167,33 @@ func (i Identity) CanView(project string) bool {
 // CanEdit reports whether the identity may edit the whole project.
 func (i Identity) CanEdit(project string) bool { return i.RoleFor(project) == RoleEditor }
 
+// CanViewEnv reports whether the identity may see an environment.
+func (i Identity) CanViewEnv(project, env string) bool {
+	if i.RoleForEnv(project, env) != "" {
+		return true
+	}
+	prefix := EnvScope(project, env) + scopeSeparator
+	for scope := range i.Bindings {
+		if strings.HasPrefix(scope, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// CanEditEnv reports whether the identity may edit the whole environment.
+func (i Identity) CanEditEnv(project, env string) bool {
+	return i.RoleForEnv(project, env) == RoleEditor
+}
+
 // CanViewSecret reports whether the identity may read one secret.
-func (i Identity) CanViewSecret(project, secret string) bool {
-	return i.RoleForSecret(project, secret) != ""
+func (i Identity) CanViewSecret(project, env, secret string) bool {
+	return i.RoleForSecret(project, env, secret) != ""
 }
 
 // CanEditSecret reports whether the identity may edit one secret.
-func (i Identity) CanEditSecret(project, secret string) bool {
-	return i.RoleForSecret(project, secret) == RoleEditor
+func (i Identity) CanEditSecret(project, env, secret string) bool {
+	return i.RoleForSecret(project, env, secret) == RoleEditor
 }
 
 // Principal is an authenticated caller: the root credential or an identity.
@@ -186,14 +221,24 @@ func (p Principal) CanEdit(project string) bool {
 	return p.IsAdmin() || p.Identity.CanEdit(project)
 }
 
+// CanViewEnv reports whether the principal may read one environment.
+func (p Principal) CanViewEnv(project, env string) bool {
+	return p.IsAdmin() || p.Identity.CanViewEnv(project, env)
+}
+
+// CanEditEnv reports whether the principal may write one environment.
+func (p Principal) CanEditEnv(project, env string) bool {
+	return p.IsAdmin() || p.Identity.CanEditEnv(project, env)
+}
+
 // CanViewSecret reports whether the principal may read one secret.
-func (p Principal) CanViewSecret(project, secret string) bool {
-	return p.IsAdmin() || p.Identity.CanViewSecret(project, secret)
+func (p Principal) CanViewSecret(project, env, secret string) bool {
+	return p.IsAdmin() || p.Identity.CanViewSecret(project, env, secret)
 }
 
 // CanEditSecret reports whether the principal may write one secret.
-func (p Principal) CanEditSecret(project, secret string) bool {
-	return p.IsAdmin() || p.Identity.CanEditSecret(project, secret)
+func (p Principal) CanEditSecret(project, env, secret string) bool {
+	return p.IsAdmin() || p.Identity.CanEditSecret(project, env, secret)
 }
 
 // Authorizer centralizes the decisions. Deny by default.
@@ -209,14 +254,24 @@ func (Authorizer) Edit(principal Principal, project string) bool {
 	return project != "" && principal.CanEdit(project)
 }
 
+// ViewEnv reports whether the principal may read one environment.
+func (Authorizer) ViewEnv(principal Principal, project, env string) bool {
+	return project != "" && env != "" && principal.CanViewEnv(project, env)
+}
+
+// EditEnv reports whether the principal may write one environment.
+func (Authorizer) EditEnv(principal Principal, project, env string) bool {
+	return project != "" && env != "" && principal.CanEditEnv(project, env)
+}
+
 // ViewSecret reports whether the principal may read one secret.
-func (Authorizer) ViewSecret(principal Principal, project, secret string) bool {
-	return project != "" && secret != "" && principal.CanViewSecret(project, secret)
+func (Authorizer) ViewSecret(principal Principal, project, env, secret string) bool {
+	return project != "" && env != "" && secret != "" && principal.CanViewSecret(project, env, secret)
 }
 
 // EditSecret reports whether the principal may write one secret.
-func (Authorizer) EditSecret(principal Principal, project, secret string) bool {
-	return project != "" && secret != "" && principal.CanEditSecret(project, secret)
+func (Authorizer) EditSecret(principal Principal, project, env, secret string) bool {
+	return project != "" && env != "" && secret != "" && principal.CanEditSecret(project, env, secret)
 }
 
 // Admin reports whether the principal may manage identities.
@@ -272,10 +327,10 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateBindings checks project and project/secret scopes and roles.
+// ValidateBindings checks project, project/env and project/env/secret scopes and roles.
 func ValidateBindings(bindings map[string]Role) error {
 	for scope, role := range bindings {
-		if _, _, ok := ParseScope(scope); !ok {
+		if _, _, _, ok := ParseScope(scope); !ok {
 			return fmt.Errorf("invalid binding scope %q", scope)
 		}
 		if !role.Valid() {

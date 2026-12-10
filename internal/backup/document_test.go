@@ -47,7 +47,7 @@ func validDocument() Document {
 			Project:      "default",
 			SourceRepo:   "https://git.example/apps.git",
 			SourcePath:   "helm/blackbox",
-			Refs:         []string{"payments/database#password"},
+			Refs:         []string{"payments/dev/database#password"},
 		}},
 	}
 }

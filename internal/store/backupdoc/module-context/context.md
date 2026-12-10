@@ -1,8 +1,8 @@
-# internal/store/backupdoc — streaming schema-3 document
+# internal/store/backupdoc — streaming schema-4 document
 
 ## Purpose
 
-Stream the schema-3 backup document directly from a bbolt read transaction so
+Stream the schema-4 backup document directly from a bbolt read transaction so
 snapshots and backups do not hold the whole store in memory.
 
 ## Responsibilities
@@ -26,7 +26,7 @@ snapshots and backups do not hold the whole store in memory.
 ## Contracts
 
 - Output must decode into `backup.Document` and pass `Document.Validate`.
-- Field names and empty map/array shapes must stay schema-3 compatible.
+- Field names and empty map/array shapes must stay schema-4 compatible.
 
 ## Gotchas
 

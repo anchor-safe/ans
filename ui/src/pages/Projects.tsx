@@ -25,7 +25,7 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-sm font-semibold text-ink">{project.name}</span>
-          <span className="mt-1 block text-2xs text-muted">{plural(project.secret_count, 'secret', 'secrets')}</span>
+          <span className="mt-1 block text-2xs text-muted">{plural(project.env_count, 'env', 'envs')} · {plural(project.secret_count, 'secret', 'secrets')}</span>
         </span>
         <ArrowRightIcon className="h-4 w-4 text-muted-2 transition-colors group-hover:text-accent" />
       </span>
@@ -78,6 +78,7 @@ export default function Projects() {
   }, [data, needle])
   const paged = paginate(filtered, page, PAGE_SIZE)
 
+  const totalEnvs = data === null ? 0 : data.reduce((sum, project) => sum + project.env_count, 0)
   const totalSecrets = data === null ? 0 : data.reduce((sum, project) => sum + project.secret_count, 0)
 
   function openCreate() {
@@ -127,13 +128,14 @@ export default function Projects() {
           <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Workspace</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Projects</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            Only projects your token can access are listed. Open one to reveal or edit its secrets.
+            Only projects your token can access are listed. Open one to browse its environments and secrets.
           </p>
           {data !== null && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               <Badge tone="neutral">
                 {needle === '' ? plural(data.length, 'project', 'projects') : `${filtered.length} of ${data.length} projects`}
               </Badge>
+              <Badge tone="neutral">{plural(totalEnvs, 'env', 'envs')}</Badge>
               <Badge tone="neutral">{plural(totalSecrets, 'secret', 'secrets')}</Badge>
             </div>
           )}
@@ -177,7 +179,7 @@ export default function Projects() {
             <h2 className="mt-3 text-base font-semibold text-ink">No projects yet</h2>
             <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-muted">
               {admin
-                ? 'Create the first project, then add its secrets and bindings.'
+                ? 'Create the first project, then add environments, secrets and bindings.'
                 : 'No projects are visible to this token. Ask an administrator for a binding.'}
             </p>
             {admin && (

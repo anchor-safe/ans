@@ -77,6 +77,7 @@ func auditOptions(r *http.Request) (audit.ListOptions, error) {
 	opts.Caller = strings.TrimSpace(query.Get("caller"))
 	opts.CallerID = strings.TrimSpace(query.Get("caller_id"))
 	opts.Project = strings.TrimSpace(query.Get("project"))
+	opts.Env = strings.TrimSpace(query.Get("env"))
 	opts.Secret = strings.TrimSpace(query.Get("secret"))
 	opts.RequestID = strings.TrimSpace(query.Get("request_id"))
 	if raw := strings.TrimSpace(query.Get("from")); raw != "" {

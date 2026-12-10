@@ -43,7 +43,7 @@ type clientBackend struct {
 func (b *clientBackend) Resolve(ctx context.Context, refs []resolve.Ref) (map[string]string, error) {
 	request := make([]client.Ref, 0, len(refs))
 	for _, ref := range refs {
-		request = append(request, client.Ref{Project: ref.Project, Secret: ref.Secret, Field: ref.Field})
+		request = append(request, client.Ref{Project: ref.Project, Env: ref.Env, Secret: ref.Secret, Field: ref.Field})
 	}
 	values, err := b.client.Resolve(ctx, request)
 	if err != nil {

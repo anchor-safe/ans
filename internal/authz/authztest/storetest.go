@@ -83,8 +83,8 @@ func Run(t *testing.T, open func(t *testing.T) authz.Store) {
 	t.Run("secret scope bindings", func(t *testing.T) {
 		store := open(t)
 		bindings := map[string]authz.Role{
-			"payments":          authz.RoleViewer,
-			"payments/database": authz.RoleEditor,
+			"payments":              authz.RoleViewer,
+			"payments/dev/database": authz.RoleEditor,
 		}
 		identity := testIdentity(t, "alice", bindings)
 		if err := store.PutIdentity(ctx, identity); err != nil {
@@ -94,7 +94,7 @@ func Run(t *testing.T, open func(t *testing.T) authz.Store) {
 		if err != nil {
 			t.Fatalf("GetIdentity: %v", err)
 		}
-		if got.RoleForSecret("payments", "database") != authz.RoleEditor {
+		if got.RoleForSecret("payments", "dev", "database") != authz.RoleEditor {
 			t.Fatalf("secret binding lost: %+v", got.Bindings)
 		}
 	})

@@ -9,8 +9,8 @@ cd "$(dirname "$0")/../.."
 CLUSTER=${CLUSTER:-ans-raft-e2e}
 NS=${NS:-ans-e2e}
 RELEASE=${RELEASE:-ans}
-BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.5.4}
-PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.5.4}
+BACKEND_IMAGE=${BACKEND_IMAGE:-anchor-safe/ans-backend:0.6.0}
+PLUGIN_IMAGE=${PLUGIN_IMAGE:-anchor-safe/ans-plugin:0.6.0}
 TOKEN=${TOKEN:-raft-e2e-token-0123456789}
 MARKER=${MARKER:-raft-e2e-marker-$(date +%s)}
 
@@ -74,8 +74,9 @@ printf 'leader: %s\n' "$OLD"
 
 say "writing through any node"
 ans_cli project create demo
-ans_cli set demo/main#value --value "$MARKER"
-GOT=$(ans_cli get demo/main#value)
+ans_cli env create demo dev
+ans_cli set demo/dev/main#value --value "$MARKER"
+GOT=$(ans_cli get demo/dev/main#value)
 [[ "$GOT" == "$MARKER" ]] || fail "read before failover: got '$GOT'"
 printf 'read: %s\n' "$GOT"
 
@@ -91,9 +92,9 @@ done
 printf 'new leader: %s\n' "$NEW"
 
 say "reading after failover"
-GOT=$(ans_cli get demo/main#value)
+GOT=$(ans_cli get demo/dev/main#value)
 [[ "$GOT" == "$MARKER" ]] || fail "read after failover: got '$GOT'"
-ans_cli set demo/main#value --value "${MARKER}-after"
+ans_cli set demo/dev/main#value --value "${MARKER}-after"
 printf 'write after failover: ok\n'
 
 say "leak scan of data directories and logs"

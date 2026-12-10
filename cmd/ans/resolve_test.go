@@ -50,11 +50,11 @@ func execute(t *testing.T, args []string, stdin string) (string, string, error) 
 }
 
 func TestResolveCommandEndToEnd(t *testing.T) {
-	srv := stubBackend(t, map[string]string{"payments/main#db-password": "s3cr3t"}, http.StatusOK, nil)
+	srv := stubBackend(t, map[string]string{"payments/dev/main#db-password": "s3cr3t"}, http.StatusOK, nil)
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  password: ans:payments/main#db-password\n")
+		"data:\n  password: ans:payments/dev/main#db-password\n")
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -64,11 +64,11 @@ func TestResolveCommandEndToEnd(t *testing.T) {
 }
 
 func TestResolveCommandFailureEmitsNothing(t *testing.T) {
-	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments/main#missing"})
+	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments/dev/main#missing"})
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  a: ans:payments/main#missing\n")
+		"data:\n  a: ans:payments/dev/main#missing\n")
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -79,7 +79,7 @@ func TestResolveCommandFailureEmitsNothing(t *testing.T) {
 	if !errors.As(err, &typed) || typed.Code != resolve.CodeReferenceNotFound {
 		t.Fatalf("got %v", err)
 	}
-	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/main#missing" {
+	if len(typed.Missing) != 1 || typed.Missing[0] != "payments/dev/main#missing" {
 		t.Fatalf("missing = %v", typed.Missing)
 	}
 }
@@ -89,12 +89,43 @@ func TestResolveCommandRejectsUnauthenticated(t *testing.T) {
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
-		"data:\n  a: ans:payments/main#f\n")
+		"data:\n  a: ans:payments/dev/main#f\n")
 	if err == nil || out != "" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 	var typed *resolve.Error
 	if !errors.As(err, &typed) || typed.Code != resolve.CodeUnauthenticated {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestResolveCommandSendsEnvironment(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Refs []struct {
+				Project string `json:"project"`
+				Env     string `json:"env"`
+				Secret  string `json:"secret"`
+				Field   string `json:"field"`
+			} `json:"refs"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(body.Refs) != 1 || body.Refs[0].Env != "dev" {
+			t.Errorf("refs = %+v", body.Refs)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"values": map[string]string{"payments/dev/main#password": "s3cr3t"}})
+	}))
+	defer srv.Close()
+
+	_, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "resolve"},
+		"data:\n  password: ans:payments/dev/main#password\n")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
 	}
 }

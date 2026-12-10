@@ -46,7 +46,7 @@ func TestWriteMatchesDocumentSchema(t *testing.T) {
 		if err := auditBucket.Put([]byte{0, 0, 0, 0, 0, 0, 0, 1}, auditRecord); err != nil {
 			return err
 		}
-		app := store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/id-1#password"}}
+		app := store.AppRef{AppNamespace: "argocd", AppName: "app", SourcePath: "helm/app", Refs: []string{"payments/dev/id-1#password"}}
 		rawApp, _ := json.Marshal(app)
 		return apps.Put([]byte(app.Key()), rawApp)
 	}); err != nil {

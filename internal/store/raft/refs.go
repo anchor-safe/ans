@@ -34,21 +34,31 @@ func (f *FSM) applyDeleteAppRefs(cmd command) ApplyResult {
 	return ApplyResult{}
 }
 
-func (f *FSM) AppsForField(project, secret, field string) ([]store.AppRef, error) {
+func (f *FSM) AppsForField(project, env, secret, field string) ([]store.AppRef, error) {
 	var out []store.AppRef
 	err := f.db.View(func(tx *bolt.Tx) error {
 		var err error
-		out, err = refindex.AppsForField(tx, project, secret, field)
+		out, err = refindex.AppsForField(tx, project, env, secret, field)
 		return err
 	})
 	return out, err
 }
 
-func (f *FSM) AppsForSecret(project, secret string) ([]store.AppRef, error) {
+func (f *FSM) AppsForSecret(project, env, secret string) ([]store.AppRef, error) {
 	var out []store.AppRef
 	err := f.db.View(func(tx *bolt.Tx) error {
 		var err error
-		out, err = refindex.AppsForSecret(tx, project, secret)
+		out, err = refindex.AppsForSecret(tx, project, env, secret)
+		return err
+	})
+	return out, err
+}
+
+func (f *FSM) AppsForEnv(project, env string) ([]store.AppRef, error) {
+	var out []store.AppRef
+	err := f.db.View(func(tx *bolt.Tx) error {
+		var err error
+		out, err = refindex.AppsForEnv(tx, project, env)
 		return err
 	})
 	return out, err
@@ -103,25 +113,36 @@ func (s *Store) DeleteAppRefs(_ context.Context, appKey string) error {
 }
 
 // AppsForField returns applications using one field from the leader's FSM.
-func (s *Store) AppsForField(ctx context.Context, project, secret, field string) ([]store.AppRef, error) {
+func (s *Store) AppsForField(ctx context.Context, project, env, secret, field string) ([]store.AppRef, error) {
 	if err := s.node.VerifyLeader(); err != nil {
 		return nil, mapLeadershipError(err)
 	}
 	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrUnavailable, err)
 	}
-	return s.node.FSM().AppsForField(project, secret, field)
+	return s.node.FSM().AppsForField(project, env, secret, field)
 }
 
 // AppsForSecret returns applications using any field of a secret.
-func (s *Store) AppsForSecret(ctx context.Context, project, secret string) ([]store.AppRef, error) {
+func (s *Store) AppsForSecret(ctx context.Context, project, env, secret string) ([]store.AppRef, error) {
 	if err := s.node.VerifyLeader(); err != nil {
 		return nil, mapLeadershipError(err)
 	}
 	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
 		return nil, fmt.Errorf("%w: %v", store.ErrUnavailable, err)
 	}
-	return s.node.FSM().AppsForSecret(project, secret)
+	return s.node.FSM().AppsForSecret(project, env, secret)
+}
+
+// AppsForEnv returns applications using any secret in an environment.
+func (s *Store) AppsForEnv(ctx context.Context, project, env string) ([]store.AppRef, error) {
+	if err := s.node.VerifyLeader(); err != nil {
+		return nil, mapLeadershipError(err)
+	}
+	if err := s.node.WaitLeaderApplied(ctx, 0); err != nil {
+		return nil, fmt.Errorf("%w: %v", store.ErrUnavailable, err)
+	}
+	return s.node.FSM().AppsForEnv(project, env)
 }
 
 // AppsForProject returns applications using any secret of a project.

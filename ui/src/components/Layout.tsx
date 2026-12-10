@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { api, type ProjectSummary } from '../api'
 import { clearToken } from '../auth'
 import { useApi } from '../hooks/useApi'
 import { initials } from '../format'
 import { isAdmin, type MeOutlet } from '../permissions'
-import { ArrowRightIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon } from './icons'
+import { ArrowRightIcon, ChevronDownIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon } from './icons'
 import { HarborBadge, HarborMark } from './Brand'
 import { ThemeToggle } from './ThemeToggle'
 import { Badge, RoleBadge, cx } from './ui'
@@ -15,7 +15,7 @@ interface Crumb {
   to?: string
 }
 
-function breadcrumbs(pathname: string): Crumb[] {
+export function breadcrumbs(pathname: string): Crumb[] {
   const parts = pathname
     .split('/')
     .filter(Boolean)
@@ -32,11 +32,94 @@ function breadcrumbs(pathname: string): Crumb[] {
   const crumbs: Crumb[] = [{ label: 'Projects', to: '/projects' }]
   if (parts[0] === 'projects' && parts[1] !== undefined) {
     crumbs.push({ label: parts[1], to: `/projects/${encodeURIComponent(parts[1])}` })
-    if (parts[2] === 'secrets' && parts[3] !== undefined) {
-      crumbs.push({ label: parts[3] })
+    if (parts[2] === 'envs' && parts[3] !== undefined) {
+      crumbs.push({
+        label: parts[3],
+        to: `/projects/${encodeURIComponent(parts[1])}/envs/${encodeURIComponent(parts[3])}`,
+      })
+      if (parts[4] === 'secrets' && parts[5] !== undefined) {
+        crumbs.push({ label: parts[5] })
+      }
     }
   }
   return crumbs
+}
+
+function ProjectTree({ projects }: { projects: ProjectSummary[] }) {
+  const location = useLocation()
+  const parts = location.pathname.split('/').filter(Boolean)
+  const activeProject = parts[0] === 'projects' && parts[1] !== undefined ? decodeURIComponent(parts[1]) : ''
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (activeProject === '') {
+      return
+    }
+    setExpanded((current) => (current[activeProject] === true ? current : { ...current, [activeProject]: true }))
+  }, [activeProject])
+
+  return (
+    <div className="mt-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+      {projects.map((project) => {
+        const envs = project.envs ?? []
+        const isActiveProject = project.name === activeProject
+        const isExpanded = expanded[project.name] === true
+        return (
+          <div key={project.name}>
+            <div className={cx('flex items-center gap-0.5 rounded-control', isActiveProject && 'bg-white/[0.07]')}>
+              {envs.length > 0 ? (
+                <button
+                  type="button"
+                  aria-label={isExpanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
+                  aria-expanded={isExpanded}
+                  onClick={() => setExpanded((current) => ({ ...current, [project.name]: !isExpanded }))}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-control text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-200"
+                >
+                  <ChevronDownIcon className={cx('h-3.5 w-3.5 transition-transform', !isExpanded && '-rotate-90')} />
+                </button>
+              ) : (
+                <span className="h-6 w-6 shrink-0" />
+              )}
+              <NavLink
+                end
+                to={`/projects/${encodeURIComponent(project.name)}`}
+                className={({ isActive }) =>
+                  cx(
+                    'flex min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1.5 text-xs transition-colors',
+                    isActive || isActiveProject ? 'text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', isActive || isActiveProject ? 'bg-accent-soft' : 'bg-slate-600')} />
+                    <span className="truncate font-mono">{project.name}</span>
+                    <span className="ml-auto text-[10px] text-slate-500">{project.secret_count}</span>
+                  </>
+                )}
+              </NavLink>
+            </div>
+            {isExpanded &&
+              envs.map((env) => (
+                <NavLink
+                  key={env.name}
+                  to={`/projects/${encodeURIComponent(project.name)}/envs/${encodeURIComponent(env.name)}`}
+                  className={({ isActive }) =>
+                    cx(
+                      'ml-[18px] flex items-center gap-2 border-l border-white/10 py-1 pl-3 pr-2 text-xs transition-colors',
+                      isActive ? 'bg-white/[0.06] text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
+                    )
+                  }
+                >
+                  <span className="truncate font-mono">{env.name}</span>
+                  <span className="ml-auto text-[10px] text-slate-500">{env.secret_count}</span>
+                </NavLink>
+              ))}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function NavItem({ to, icon, label, count }: { to: string; icon: ReactNode; label: string; count?: number }) {
@@ -126,41 +209,20 @@ export default function Layout() {
           </nav>
 
           <p className="mt-5 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Projects</p>
-          <div className="mt-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-            {projects.loading && projectList.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">Loading…</p>}
-            {projects.error !== null && projects.data === null && (
-              <button
-                type="button"
-                onClick={projects.reload}
-                className="w-full rounded-control px-3 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"
-              >
-                Projects unavailable · retry
-              </button>
-            )}
-            {projectList.map((project) => (
-              <NavLink
-                key={project.name}
-                to={`/projects/${encodeURIComponent(project.name)}`}
-                className={({ isActive }) =>
-                  cx(
-                    'flex items-center gap-2 rounded-control px-3 py-1.5 text-xs transition-colors',
-                    isActive ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100',
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', isActive ? 'bg-accent-soft' : 'bg-slate-600')} />
-                    <span className="truncate font-mono">{project.name}</span>
-                    <span className="ml-auto text-[10px] text-slate-500">{project.secret_count}</span>
-                  </>
-                )}
-              </NavLink>
-            ))}
-            {projects.data !== null && projectList.length === 0 && (
-              <p className="px-3 py-2 text-xs text-slate-500">No visible projects.</p>
-            )}
-          </div>
+          {projects.loading && projectList.length === 0 && <p className="mt-2 px-3 py-2 text-xs text-slate-500">Loading…</p>}
+          {projects.error !== null && projects.data === null && (
+            <button
+              type="button"
+              onClick={projects.reload}
+              className="mt-1 w-full rounded-control px-3 py-2 text-left text-xs text-slate-400 hover:bg-white/5 hover:text-white"
+            >
+              Projects unavailable · retry
+            </button>
+          )}
+          <ProjectTree projects={projectList} />
+          {projects.data !== null && projectList.length === 0 && (
+            <p className="px-3 py-2 text-xs text-slate-500">No visible projects.</p>
+          )}
 
           <div className="mt-3 border-t border-white/10 pt-2">
             <button

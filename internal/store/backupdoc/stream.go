@@ -1,4 +1,4 @@
-// Package backupdoc streams the schema-3 backup document directly from bbolt
+// Package backupdoc streams the schema-4 backup document directly from bbolt
 // without materializing the whole store in memory.
 package backupdoc
 
@@ -22,7 +22,7 @@ type Buckets struct {
 	AppRefs    string
 }
 
-// Write emits the schema-3 document JSON for tx. The caller holds a read
+// Write emits the schema-4 document JSON for tx. The caller holds a read
 // transaction open for the duration; map entries are copied record by record,
 // so memory is bounded by one record plus the bbolt page cache.
 func Write(ctx context.Context, w io.Writer, tx *bolt.Tx, meta backup.Meta, buckets Buckets) error {

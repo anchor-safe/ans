@@ -19,7 +19,7 @@ func TestAppRefValidate(t *testing.T) {
 		Project:      "default",
 		SourceRepo:   "https://git.example/apps.git",
 		SourcePath:   "helm/blackbox",
-		Refs:         []string{"payments/database#password"},
+		Refs:         []string{"payments/dev/database#password"},
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid: %v", err)

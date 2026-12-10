@@ -17,6 +17,7 @@ func (c *Coordinator) emitAudit(app store.AppRef, change Change, decision string
 		Application:  app.AppName,
 		AppNamespace: app.AppNamespace,
 		Project:      change.Project,
+		Env:          change.Env,
 		Secret:       change.Secret,
 		Field:        change.Field,
 		Decision:     decision,

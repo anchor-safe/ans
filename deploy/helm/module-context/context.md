@@ -39,6 +39,9 @@ chart.
 - Refresh is disabled by default; enabling requires `argocd.refresh.url` and
   `argocd.refresh.existingSecret`.
 - The Argo token needs only `applications, get`; CA is optional.
+- `argocd.pluginToken.bindings` maps `project`, `project/env` or
+  `project/env/secret` scopes to `viewer`/`editor`; a project binding covers all
+  environments.
 - `argocd.pluginToken.bootstrap` is off by default. When on, the repo-server
   patch reads `<fullname>-plugin-token` instead of the root token; apply the
   patch after the bootstrap Job creates it.

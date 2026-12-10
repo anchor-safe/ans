@@ -8,8 +8,8 @@ import (
 )
 
 func TestBase64AwareSubstitution(t *testing.T) {
-	encoded := base64.StdEncoding.EncodeToString([]byte("ans:payments/main#db-password"))
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	encoded := base64.StdEncoding.EncodeToString([]byte("ans:payments/dev/main#db-password"))
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	input := []byte("data:\n  password: " + encoded + "\n")
 

@@ -216,7 +216,7 @@ export interface DialogProps {
   children: ReactNode
   footer?: ReactNode
   busy?: boolean
-  width?: 'sm' | 'md' | 'lg'
+  width?: 'sm' | 'md' | 'lg' | 'xl'
   dismissible?: boolean
 }
 
@@ -301,7 +301,13 @@ export function Dialog({ open, title, description, onClose, children, footer, bu
         tabIndex={-1}
         className={cx(
           'my-auto w-full rounded-card border border-line bg-surface shadow-dialog',
-          width === 'sm' ? 'max-w-sm' : width === 'lg' ? 'max-w-2xl' : 'max-w-lg',
+          width === 'sm'
+            ? 'max-w-sm'
+            : width === 'xl'
+              ? 'max-w-3xl'
+              : width === 'lg'
+                ? 'max-w-2xl'
+                : 'max-w-lg',
         )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">

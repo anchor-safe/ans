@@ -89,23 +89,23 @@ func TestAADIsTypedAndStable(t *testing.T) {
 	if index != "ans:v1|store-1|project|payments|index|3" {
 		t.Fatalf("index AAD = %q", index)
 	}
-	secret := string(AADSecret("store-1", "payments", "abc", 2))
-	if secret != "ans:v1|store-1|project|payments|secret|abc|2" {
+	secret := string(AADSecret("store-1", "payments", "dev", "abc", 2))
+	if secret != "ans:v1|store-1|project|payments|env|dev|secret|abc|2" {
 		t.Fatalf("secret AAD = %q", secret)
 	}
 	if index == secret {
 		t.Fatal("index and secret AAD must differ")
 	}
-	if string(AADSecret("store-1", "payments", "def", 2)) == secret {
+	if string(AADSecret("store-1", "payments", "dev", "def", 2)) == secret {
 		t.Fatal("AAD must change with the secret id")
 	}
-	if string(AADSecret("store-2", "payments", "abc", 2)) == secret {
+	if string(AADSecret("store-2", "payments", "dev", "abc", 2)) == secret {
 		t.Fatal("AAD must change with the store")
 	}
-	if string(AADSecret("store-1", "other", "abc", 2)) == secret {
+	if string(AADSecret("store-1", "other", "dev", "abc", 2)) == secret {
 		t.Fatal("AAD must change with the project")
 	}
-	if string(AADSecret("store-1", "payments", "abc", 3)) == secret {
+	if string(AADSecret("store-1", "payments", "dev", "abc", 3)) == secret {
 		t.Fatal("AAD must change with the revision")
 	}
 }
@@ -128,12 +128,14 @@ func TestIndexRoundTripAndValidate(t *testing.T) {
 	id, _ := NewSecretID()
 	index := NewIndex("payments")
 	index.Revision = 4
-	index.Secrets["database"] = SecretMeta{
+	env := NewEnvMeta("", time.Unix(1, 0))
+	env.Secrets["database"] = SecretMeta{
 		ID:        id,
 		Revision:  3,
 		UpdatedAt: time.Unix(1, 0).UTC(),
 		Fields:    []string{"host", "password"},
 	}
+	index.Envs["dev"] = env
 
 	b, err := index.Marshal()
 	if err != nil {
@@ -146,7 +148,8 @@ func TestIndexRoundTripAndValidate(t *testing.T) {
 	if _, ok := raw["fields"]; ok {
 		t.Fatalf("index contains a top-level fields value: %s", b)
 	}
-	secrets := raw["secrets"].(map[string]any)
+	envs := raw["envs"].(map[string]any)
+	secrets := envs["dev"].(map[string]any)["secrets"].(map[string]any)
 	database := secrets["database"].(map[string]any)
 	if database["id"] != id {
 		t.Fatalf("id lost: %v", database)
@@ -162,8 +165,8 @@ func TestIndexRoundTripAndValidate(t *testing.T) {
 	if err := parsed.Validate("payments", 4); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
-	if parsed.Secrets["database"].Fields[1] != "password" {
-		t.Fatalf("fields lost: %+v", parsed.Secrets["database"].Fields)
+	if parsed.Envs["dev"].Secrets["database"].Fields[1] != "password" {
+		t.Fatalf("fields lost: %+v", parsed.Envs["dev"].Secrets["database"].Fields)
 	}
 }
 
@@ -171,7 +174,9 @@ func TestIndexValidateRejectsMismatch(t *testing.T) {
 	id, _ := NewSecretID()
 	base := NewIndex("payments")
 	base.Revision = 2
-	base.Secrets["database"] = SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+	env := NewEnvMeta("", time.Unix(1, 0))
+	env.Secrets["database"] = SecretMeta{ID: id, Revision: 1, Fields: []string{}}
+	base.Envs["dev"] = env
 
 	if err := base.Validate("other", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("wrong project: %v", err)
@@ -180,41 +185,41 @@ func TestIndexValidateRejectsMismatch(t *testing.T) {
 		t.Fatalf("wrong revision: %v", err)
 	}
 	old := base
-	old.Schema = 2
+	old.Schema = 3
 	if err := old.Validate("payments", 2); !errors.Is(err, ErrSchemaUnsupported) {
-		t.Fatalf("schema 2: %v", err)
+		t.Fatalf("schema 3: %v", err)
 	}
 
 	badName := base
-	badName.Secrets = map[string]SecretMeta{"bad/name": {ID: id, Revision: 1}}
+	badName.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{"bad/name": {ID: id, Revision: 1}}}}
 	if err := badName.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("bad secret name: %v", err)
 	}
 	badID := base
-	badID.Secrets = map[string]SecretMeta{"database": {ID: "short", Revision: 1}}
+	badID.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{"database": {ID: "short", Revision: 1}}}}
 	if err := badID.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("bad id: %v", err)
 	}
 	duplicateID := base
-	duplicateID.Secrets = map[string]SecretMeta{
+	duplicateID.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{
 		"one": {ID: id, Revision: 1},
 		"two": {ID: id, Revision: 1},
-	}
+	}}}
 	if err := duplicateID.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("duplicate id: %v", err)
 	}
 	badRevision := base
-	badRevision.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 3}}
+	badRevision.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{"database": {ID: id, Revision: 3}}}}
 	if err := badRevision.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("secret revision: %v", err)
 	}
 	unsorted := base
-	unsorted.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"z", "a"}}}
+	unsorted.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"z", "a"}}}}}
 	if err := unsorted.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("unsorted fields: %v", err)
 	}
 	duplicateField := base
-	duplicateField.Secrets = map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"a", "a"}}}
+	duplicateField.Envs = map[string]EnvMeta{"dev": {Secrets: map[string]SecretMeta{"database": {ID: id, Revision: 1, Fields: []string{"a", "a"}}}}}
 	if err := duplicateField.Validate("payments", 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("duplicate field: %v", err)
 	}
@@ -222,7 +227,7 @@ func TestIndexValidateRejectsMismatch(t *testing.T) {
 
 func TestSecretDocumentRoundTripAndValidate(t *testing.T) {
 	id, _ := NewSecretID()
-	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
+	doc := NewSecretDocument("payments", "dev", id, time.Unix(0, 0))
 	doc.Revision = 2
 	doc.Fields["password"] = FieldEntry{Value: "s3cr3t", UpdatedAt: time.Unix(0, 0).UTC()}
 	doc.Fields["user"] = FieldEntry{Value: "app", UpdatedAt: time.Unix(0, 0).UTC()}
@@ -235,7 +240,7 @@ func TestSecretDocumentRoundTripAndValidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if err := parsed.Validate("payments", id, 2); err != nil {
+	if err := parsed.Validate("payments", "dev", id, 2); err != nil {
 		t.Fatalf("Validate: %v", err)
 	}
 	if parsed.Fields["password"].Value != "s3cr3t" {
@@ -245,35 +250,40 @@ func TestSecretDocumentRoundTripAndValidate(t *testing.T) {
 
 func TestSecretDocumentValidateRejectsMismatch(t *testing.T) {
 	id, _ := NewSecretID()
-	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
-	if err := doc.Validate("other", id, 1); !errors.Is(err, ErrCorrupt) {
+	doc := NewSecretDocument("payments", "dev", id, time.Unix(0, 0))
+	if err := doc.Validate("other", "dev", id, 1); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("wrong project: %v", err)
 	}
-	if err := doc.Validate("payments", "other", 1); !errors.Is(err, ErrCorrupt) {
+	if err := doc.Validate("payments", "other", id, 1); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("wrong env: %v", err)
+	}
+	if err := doc.Validate("payments", "dev", "other", 1); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("wrong id: %v", err)
 	}
-	if err := doc.Validate("payments", id, 2); !errors.Is(err, ErrCorrupt) {
+	if err := doc.Validate("payments", "dev", id, 2); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("wrong revision: %v", err)
 	}
 	old := doc
-	old.Schema = 2
-	if err := old.Validate("payments", id, 1); !errors.Is(err, ErrSchemaUnsupported) {
-		t.Fatalf("schema 2: %v", err)
+	old.Schema = 3
+	if err := old.Validate("payments", "dev", id, 1); !errors.Is(err, ErrSchemaUnsupported) {
+		t.Fatalf("schema 3: %v", err)
 	}
 	doc.Fields["empty"] = FieldEntry{}
-	if err := doc.Validate("payments", id, 1); !errors.Is(err, ErrCorrupt) {
+	if err := doc.Validate("payments", "dev", id, 1); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("empty value: %v", err)
 	}
 }
 
 func TestDocumentSizeLimits(t *testing.T) {
 	index := NewIndex("payments")
-	index.Secrets["huge"] = SecretMeta{ID: strings.Repeat("b", 32), Revision: 1, Fields: []string{strings.Repeat("f", MaxDocumentBytes)}}
+	env := NewEnvMeta("", time.Unix(1, 0))
+	env.Secrets["huge"] = SecretMeta{ID: strings.Repeat("b", 32), Revision: 1, Fields: []string{strings.Repeat("f", MaxDocumentBytes)}}
+	index.Envs["dev"] = env
 	if _, err := index.Marshal(); !errors.Is(err, ErrDocumentTooLarge) {
 		t.Fatalf("index size: got %v", err)
 	}
 
-	doc := NewSecretDocument("payments", strings.Repeat("a", 32), time.Unix(0, 0))
+	doc := NewSecretDocument("payments", "dev", strings.Repeat("a", 32), time.Unix(0, 0))
 	doc.Fields["big"] = FieldEntry{Value: strings.Repeat("x", MaxDocumentBytes+1)}
 	if _, err := doc.Marshal(); !errors.Is(err, ErrDocumentTooLarge) {
 		t.Fatalf("secret size: got %v", err)
@@ -292,7 +302,7 @@ func TestParseCorrupt(t *testing.T) {
 func TestSecretDocumentPreservesArbitraryText(t *testing.T) {
 	value := "line1\nline2|quote\"end é🔐"
 	id, _ := NewSecretID()
-	doc := NewSecretDocument("payments", id, time.Unix(0, 0))
+	doc := NewSecretDocument("payments", "dev", id, time.Unix(0, 0))
 	doc.Fields["note"] = FieldEntry{Value: value}
 	raw, err := doc.Marshal()
 	if err != nil {

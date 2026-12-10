@@ -16,6 +16,10 @@ func (e *authEnv) createProject(t *testing.T, name string) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create project %s: %d %s", name, resp.StatusCode, body)
 	}
+	resp, body = doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/projects/"+name+"/envs", `{"name":"dev"}`, testToken)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env %s/dev: %d %s", name, resp.StatusCode, body)
+	}
 }
 
 func (e *authEnv) putField(t *testing.T, project, secret, field, value, token string) {
@@ -93,6 +97,44 @@ func TestEditorScope(t *testing.T) {
 	}
 }
 
+func TestListProjectsFiltersEnvironmentScope(t *testing.T) {
+	env := newAuthEnv(t)
+	env.createProject(t, "payments")
+
+	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/payments/envs", `{"name":"prod"}`, testToken); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create prod env: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := doAuthRequest(t, env.server.URL, http.MethodPut, "/v1/projects/payments/envs/prod/secrets/main/fields/value", `{"value":"prod-value"}`, testToken); resp.StatusCode != http.StatusOK {
+		t.Fatalf("seed prod: %d %s", resp.StatusCode, body)
+	}
+
+	const token = "env-viewer-token-0123456789"
+	env.identity(t, "env-viewer", token, false, map[string]authz.Role{"payments/dev": authz.RoleViewer})
+
+	resp, body := doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/projects", "", token)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list: %d %s", resp.StatusCode, body)
+	}
+	var list struct {
+		Projects []struct {
+			Name string `json:"name"`
+			Envs []struct {
+				Name        string `json:"name"`
+				SecretCount int    `json:"secret_count"`
+			} `json:"envs"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(list.Projects) != 1 || list.Projects[0].Name != "payments" {
+		t.Fatalf("projects = %+v", list.Projects)
+	}
+	if len(list.Projects[0].Envs) != 1 || list.Projects[0].Envs[0].Name != "dev" {
+		t.Fatalf("env-scoped list leaked environments: %+v", list.Projects[0].Envs)
+	}
+}
+
 func TestSecretScopeFiltering(t *testing.T) {
 	env := newAuthEnv(t)
 	env.createProject(t, "payments")
@@ -101,7 +143,7 @@ func TestSecretScopeFiltering(t *testing.T) {
 
 	const token = "secret-viewer-token-0123456789"
 	env.identity(t, "secret-viewer", token, false, map[string]authz.Role{
-		"payments/private": authz.RoleViewer,
+		"payments/dev/private": authz.RoleViewer,
 	})
 
 	resp, body := doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/projects", "", token)
@@ -112,6 +154,10 @@ func TestSecretScopeFiltering(t *testing.T) {
 		Projects []struct {
 			Name        string `json:"name"`
 			SecretCount int    `json:"secret_count"`
+			Envs        []struct {
+				Name        string `json:"name"`
+				SecretCount int    `json:"secret_count"`
+			} `json:"envs"`
 		} `json:"projects"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
@@ -120,19 +166,25 @@ func TestSecretScopeFiltering(t *testing.T) {
 	if len(list.Projects) != 1 || list.Projects[0].SecretCount != 1 {
 		t.Fatalf("projects = %+v", list.Projects)
 	}
+	if len(list.Projects[0].Envs) != 1 || list.Projects[0].Envs[0].Name != "dev" || list.Projects[0].Envs[0].SecretCount != 1 {
+		t.Fatalf("project envs = %+v", list.Projects[0].Envs)
+	}
 
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/projects/payments", "", token)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("project: %d %s", resp.StatusCode, body)
 	}
 	var project struct {
-		Secrets map[string]json.RawMessage `json:"secrets"`
+		Envs map[string]struct {
+			Secrets map[string]json.RawMessage `json:"secrets"`
+		} `json:"envs"`
 	}
 	if err := json.Unmarshal(body, &project); err != nil {
 		t.Fatalf("decode project: %v", err)
 	}
-	if len(project.Secrets) != 1 || project.Secrets["private"] == nil || project.Secrets["public"] != nil {
-		t.Fatalf("visible secrets = %v", project.Secrets)
+	secrets := project.Envs["dev"].Secrets
+	if len(secrets) != 1 || secrets["private"] == nil || secrets["public"] != nil {
+		t.Fatalf("visible secrets = %v", secrets)
 	}
 	if strings.Contains(string(body), "private-value") || strings.Contains(string(body), "public-value") {
 		t.Fatalf("project metadata leaks values: %s", body)
@@ -152,7 +204,7 @@ func TestSecretScopeFiltering(t *testing.T) {
 	}
 
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/me", "", token)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"payments/private":"viewer"`) {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"payments/dev/private":"viewer"`) {
 		t.Fatalf("me = %s", body)
 	}
 }
@@ -165,6 +217,10 @@ func TestAdminIdentityScope(t *testing.T) {
 	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects", `{"name":"billing"}`, token)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create project: %d %s", resp.StatusCode, body)
+	}
+	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/projects/billing/envs", `{"name":"dev"}`, token)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create env: %d %s", resp.StatusCode, body)
 	}
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodPut, fieldPath("billing", testSecret, "a"), `{"value":"one"}`, token)
 	if resp.StatusCode != http.StatusOK {

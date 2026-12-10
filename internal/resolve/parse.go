@@ -18,9 +18,10 @@ type Op struct {
 	HasSel   bool
 }
 
-// Ref is one project/secret/field reference with its operations.
+// Ref is one project/environment/secret/field reference with its operations.
 type Ref struct {
 	Project string
+	Env     string
 	Secret  string
 	Field   string
 	Ops     []Op
@@ -28,7 +29,7 @@ type Ref struct {
 
 // Key is the batch identity of a reference: operations are applied per
 // occurrence, so they are not part of the key.
-func (r Ref) Key() string { return r.Project + "/" + r.Secret + "#" + r.Field }
+func (r Ref) Key() string { return r.Project + "/" + r.Env + "/" + r.Secret + "#" + r.Field }
 
 type token struct {
 	start, end int
@@ -38,11 +39,13 @@ type token struct {
 
 var (
 	projectPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
+	envPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
 	secretPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 	fieldPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 )
 
 func validProject(s string) bool { return projectPattern.MatchString(s) }
+func validEnv(s string) bool     { return envPattern.MatchString(s) }
 func validSecret(s string) bool  { return secretPattern.MatchString(s) }
 func validField(s string) bool   { return fieldPattern.MatchString(s) }
 
@@ -61,7 +64,7 @@ func isOpChar(c byte) bool {
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // scanText finds references, annotation-scoped generic tokens and escapes in s.
-func scanText(s []byte, annotated bool, project string) ([]token, error) {
+func scanText(s []byte, annotated bool, project, env string) ([]token, error) {
 	var out []token
 	for i := 0; i < len(s); {
 		switch {
@@ -92,7 +95,7 @@ func scanText(s []byte, annotated bool, project string) ([]token, error) {
 			out = append(out, token{start: i, end: end, ref: ref})
 			i = end
 		case annotated && s[i] == '<':
-			ref, end, ok, err := parseGeneric(s, i, project)
+			ref, end, ok, err := parseGeneric(s, i, project, env)
 			if err != nil {
 				return nil, err
 			}
@@ -123,6 +126,18 @@ func parseReference(s []byte, start int) (*Ref, int, error) {
 		return nil, 0, newError(CodeInvalidReference, "reference is missing '/' after the project", tokenExcerpt(s, start))
 	}
 	j++
+	envStart := j
+	for j < len(s) && isProjectChar(s[j]) {
+		j++
+	}
+	env := string(s[envStart:j])
+	if !validEnv(env) {
+		return nil, 0, newError(CodeInvalidReference, "invalid environment in reference", tokenExcerpt(s, start))
+	}
+	if j >= len(s) || s[j] != '/' {
+		return nil, 0, newError(CodeInvalidReference, "reference is missing '/' after the environment", tokenExcerpt(s, start))
+	}
+	j++
 	secretStart := j
 	for j < len(s) && isFieldChar(s[j]) {
 		j++
@@ -147,7 +162,7 @@ func parseReference(s []byte, start int) (*Ref, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	return &Ref{Project: project, Secret: secret, Field: field, Ops: ops}, end, nil
+	return &Ref{Project: project, Env: env, Secret: secret, Field: field, Ops: ops}, end, nil
 }
 
 func parseOps(s []byte, j int) ([]Op, int, error) {

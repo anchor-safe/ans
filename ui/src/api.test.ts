@@ -147,9 +147,9 @@ describe('api client', () => {
 
   it('sends the secret revision on save', async () => {
     respond(200, { project_revision: 4, secret_revision: 3 })
-    await api.putSecret('payments', 'main', 2, { user: 'app', pass: 'one' })
+    await api.putSecret('payments', 'dev', 'main', 2, { user: 'app', pass: 'one' })
     const call = vi.mocked(fetch).mock.calls[0]
-    expect(call[0]).toBe('/v1/projects/payments/secrets/main')
+    expect(call[0]).toBe('/v1/projects/payments/envs/dev/secrets/main')
     expect(call[1]?.method).toBe('PUT')
     expect(JSON.parse(String(call[1]?.body))).toEqual({ if_revision: 2, fields: { user: 'app', pass: 'one' } })
   })
@@ -159,6 +159,7 @@ describe('api client', () => {
     expect(describeError(new ApiError(403, 'forbidden')).action).toContain('administrator')
     expect(describeError(new ApiError(404, 'not_found')).action).toContain('Refresh')
     expect(describeError(new ApiError(409, 'conflict')).action).toContain('Reload')
+    expect(describeError(new ApiError(409, 'env_not_empty')).action).toContain('Delete')
     expect(describeError(new ApiError(413, 'too_large')).action).toContain('smaller')
     expect(describeError(new ApiError(422, 'schema_unsupported')).action).toContain('fresh store')
     expect(describeError(new ApiError(503, 'not_ready')).action).toContain('Retry')
@@ -196,9 +197,9 @@ describe('audit api', () => {
 describe('secret create', () => {
   it('sends fields in the create request', async () => {
     respond(201, { project: 'payments', secret: 'database', revision: 1, project_revision: 2 })
-    await api.createSecret('payments', 'database', { user: 'app', pass: 'one' })
+    await api.createSecret('payments', 'dev', 'database', { user: 'app', pass: 'one' })
     const call = vi.mocked(fetch).mock.calls[0]
-    expect(call[0]).toBe('/v1/projects/payments/secrets')
+    expect(call[0]).toBe('/v1/projects/payments/envs/dev/secrets')
     expect(JSON.parse(String(call[1]?.body))).toEqual({
       name: 'database',
       fields: { user: 'app', pass: 'one' },
@@ -207,7 +208,7 @@ describe('secret create', () => {
 
   it('omits an empty fields object', async () => {
     respond(201, { project: 'payments', secret: 'database', revision: 1, project_revision: 2 })
-    await api.createSecret('payments', 'database')
+    await api.createSecret('payments', 'dev', 'database')
     const call = vi.mocked(fetch).mock.calls[0]
     expect(JSON.parse(String(call[1]?.body))).toEqual({ name: 'database' })
   })

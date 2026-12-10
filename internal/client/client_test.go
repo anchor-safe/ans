@@ -14,9 +14,9 @@ func TestPutAndGetField(t *testing.T) {
 			t.Errorf("authorization header = %q", got)
 		}
 		switch {
-		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/secrets/main/fields/db-password":
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/fields/db-password":
 			_ = json.NewEncoder(w).Encode(map[string]any{"project_revision": 3, "secret_revision": 2})
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/secrets/main/fields/db-password":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/fields/db-password":
 			_ = json.NewEncoder(w).Encode(map[string]any{"project": "payments", "secret": "main", "field": "db-password", "value": "s3cr3t", "revision": 2, "project_revision": 3})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -31,7 +31,7 @@ func TestPutAndGetField(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	projectRev, secretRev, err := c.PutField(ctx, "payments", "main", "db-password", "s3cr3t")
+	projectRev, secretRev, err := c.PutField(ctx, "payments", "dev", "main", "db-password", "s3cr3t")
 	if err != nil {
 		t.Fatalf("PutField: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestPutAndGetField(t *testing.T) {
 		t.Fatalf("revisions = %d/%d", projectRev, secretRev)
 	}
 
-	value, rev, err := c.GetField(ctx, "payments", "main", "db-password")
+	value, rev, err := c.GetField(ctx, "payments", "dev", "main", "db-password")
 	if err != nil {
 		t.Fatalf("GetField: %v", err)
 	}
@@ -58,17 +58,17 @@ func TestSecretAndProjectMethods(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"project": "payments", "revision": 4,
-				"secrets": map[string]any{"main": map[string]any{"revision": 2, "fields": []string{"a"}}},
+				"envs": map[string]any{"dev": map[string]any{"secrets": map[string]any{"main": map[string]any{"revision": 2, "fields": []string{"a"}}}}},
 			})
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/projects/payments/secrets":
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/projects/payments/envs/dev/secrets":
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"project": "payments", "secret": "main", "revision": 1, "project_revision": 2})
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/secrets/main":
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main":
 			_ = json.NewEncoder(w).Encode(map[string]any{"project": "payments", "secret": "main", "revision": 2, "project_revision": 4, "fields": map[string]string{"a": "one"}})
-		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/secrets/main":
+		case r.Method == http.MethodPut && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main":
 			_ = json.NewDecoder(r.Body).Decode(&putSecretBody)
 			_ = json.NewEncoder(w).Encode(map[string]any{"project_revision": 5, "secret_revision": 3})
-		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/secrets/main":
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main":
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodDelete && r.URL.Path == "/v1/projects/payments":
 			w.WriteHeader(http.StatusNoContent)
@@ -93,25 +93,25 @@ func TestSecretAndProjectMethods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProject: %v", err)
 	}
-	if project.Revision != 4 || project.Secrets["main"].Revision != 2 || len(project.Secrets["main"].Fields) != 1 {
+	if project.Revision != 4 || project.Envs["dev"].Secrets["main"].Revision != 2 || len(project.Envs["dev"].Secrets["main"].Fields) != 1 {
 		t.Fatalf("project = %+v", project)
 	}
-	secretRev, projectRev, err := c.CreateSecret(ctx, "payments", "main")
+	secretRev, projectRev, err := c.CreateSecret(ctx, "payments", "dev", "main")
 	if err != nil || secretRev != 1 || projectRev != 2 {
 		t.Fatalf("CreateSecret: %d/%d %v", secretRev, projectRev, err)
 	}
-	secret, err := c.GetSecret(ctx, "payments", "main")
+	secret, err := c.GetSecret(ctx, "payments", "dev", "main")
 	if err != nil || secret.Fields["a"] != "one" || secret.Revision != 2 {
 		t.Fatalf("GetSecret: %+v %v", secret, err)
 	}
-	projectRev, secretRev, err = c.PutSecret(ctx, "payments", "main", 2, map[string]string{"a": "b"})
+	projectRev, secretRev, err = c.PutSecret(ctx, "payments", "dev", "main", 2, map[string]string{"a": "b"})
 	if err != nil || projectRev != 5 || secretRev != 3 {
 		t.Fatalf("PutSecret: %d/%d %v", projectRev, secretRev, err)
 	}
 	if putSecretBody["if_revision"] != float64(2) {
 		t.Fatalf("if_revision body = %v", putSecretBody)
 	}
-	if err := c.DeleteSecret(ctx, "payments", "main"); err != nil {
+	if err := c.DeleteSecret(ctx, "payments", "dev", "main"); err != nil {
 		t.Fatalf("DeleteSecret: %v", err)
 	}
 	if err := c.DeleteProject(ctx, "payments"); err != nil {
@@ -134,8 +134,8 @@ func TestResolveSendsRefs(t *testing.T) {
 			t.Errorf("first ref = %v", body.Refs[0])
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"revisions": map[string]uint64{"payments/main": 3},
-			"values":    map[string]string{"payments/main#a": "1", "payments/main#b": "2"},
+			"revisions": map[string]uint64{"payments/dev/main": 3},
+			"values":    map[string]string{"payments/dev/main#a": "1", "payments/dev/main#b": "2"},
 		})
 	}))
 	defer srv.Close()
@@ -145,13 +145,13 @@ func TestResolveSendsRefs(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	values, err := c.Resolve(context.Background(), []Ref{
-		{Project: "payments", Secret: "main", Field: "a"},
-		{Project: "payments", Secret: "main", Field: "b"},
+		{Project: "payments", Env: "dev", Secret: "main", Field: "a"},
+		{Project: "payments", Env: "dev", Secret: "main", Field: "b"},
 	})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	if values["payments/main#a"] != "1" || values["payments/main#b"] != "2" {
+	if values["payments/dev/main#a"] != "1" || values["payments/dev/main#b"] != "2" {
 		t.Fatalf("values = %v", values)
 	}
 }
@@ -163,7 +163,7 @@ func TestErrorMapping(t *testing.T) {
 			"error": map[string]any{
 				"code":    "not_found",
 				"message": "field not found",
-				"details": map[string]any{"missing": []string{"payments/main#x"}},
+				"details": map[string]any{"missing": []string{"payments/dev/main#x"}},
 			},
 		})
 	}))
@@ -173,7 +173,7 @@ func TestErrorMapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, _, err = c.GetField(context.Background(), "payments", "main", "x")
+	_, _, err = c.GetField(context.Background(), "payments", "dev", "main", "x")
 	if err == nil {
 		t.Fatal("expected an error")
 	}

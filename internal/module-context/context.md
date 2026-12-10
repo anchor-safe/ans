@@ -11,20 +11,20 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 
 ## How it works
 
-- `model`: schema-3 `Index` maps secret names to opaque IDs/revisions/fields; `SecretDocument` holds in-memory values; `Record` is the persisted ciphertext envelope. Owns name/ID regexes, caps and typed AAD.
+- `model`: schema-4 `Index` maps environment names to metadata and secret names to opaque IDs/revisions/fields; `SecretDocument` holds the environment, in-memory values and the persisted ciphertext envelope. Owns name/ID regexes, caps and typed AAD.
 - `crypto`: loads/creates the Tink keyset; `Encrypt` seals a document with AAD, `Decrypt` reverses it and re-validates project/revision.
 - `store`: `ReadProject` verifies leadership and exposes a reader; `PutProject` is one index CAS plus secret puts/deletes; `authz.Store` keeps hash-only identities.
 - `store/bbolt`: one file; `meta` store id, `projects` indexes, `secrets` `project/<opaque-id>`, identities/hash index. `ExportDocument`/`ImportDocument` round-trip backups.
 - `store/raft`: replicated FSM on `store.db` plus `raft.db`/snapshots; its snapshot uses the shared backup document; export/import expose the same logical state.
 - `config`: viper precedence flags > `ANS_*` env > file > defaults; `Redacted()` keeps the token and S3 secrets out of logs. `backup.*` and `key_escrow.*` have separate S3 destinations and env/Secret credentials.
-- `authz`: `project` / `project/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default, the explicit `can_register_apps` capability for refresh registration, and atomic identity update/delete audit on the replicated stores.
+- `authz`: `project` / `project/env` / `project/env/secret` bindings, additive viewer/editor, optional `default_viewer` baseline, deny-by-default, the explicit `can_register_apps` capability for refresh registration, and atomic identity update/delete audit on the replicated stores.
 - `resolve`: canonical `ans:<project>/<secret>#<field>` and annotation-scoped `<secret#field>`, fail-closed substitution; `Collect` lets the plugin register refs before resolving.
-- `api`: chi router with bearer auth, no-store, request id, project/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness and unauthenticated `/metrics`; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
+- `api`: chi router with bearer auth, no-store, request id, project/env/secret/field, reveal, resolve, `POST /v1/applications/refs`, health/readiness and unauthenticated `/metrics`; admin-only `/v1/backups/*` and `/v1/key-escrow/*` via leader forwarding. Successful writes notify `internal/refresh` with value-free changes.
 - `metrics`: Prometheus registry and value-free HTTP/readiness/audit metrics.
 - `store/refindex` and the bbolt/Raft adapters persist a field-level `app_refs`/`field_refs` index; `store.ReferenceStore` is additive to `store.Store`.
 - `refresh`: maps changes to applications, debounces, calls Argo `refresh=hard`, audits the final result and reconciles indexed apps at startup.
 - `audit`: value-free events; `argo_refresh` adds application/app_namespace and never a value.
-- `backup`: schema-3 document/manifest, gzip+checksum+key fingerprint, streaming export from one bbolt read transaction, S3 client, single-flight service with bounded `Close`, UTC leader-only scheduler.
+- `backup`: schema-4 document/manifest, gzip+checksum+key fingerprint, streaming export from one bbolt read transaction, S3 client, single-flight service with bounded `Close`, UTC leader-only scheduler.
 - `keyescrow`: age X25519 wrap/unwrap, manifest, separate-bucket service/status, encrypted-key fetch for restore and a bounded async `Close`.
 - `restore`: verifies manifest/checksum/schema/key fingerprint (or unwraps escrow first) and imports into a fresh bbolt or Raft-FSM directory; offline only.
 
@@ -44,7 +44,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 ## Public contracts
 
 - `store.Store` (`StoreID`, `ListProjects`, `ReadProject`, `PutProject`, `DeleteProject`, `Close`), `ProjectReader`, and `ErrNotFound`/`ErrRevisionConflict`.
-- `store.ReferenceStore` (`UpsertAppRefs`, `DeleteAppRefs`, `AppsForField`, `AppsForSecret`, `AppsForProject`, `ListAppRefs`) and the normalized `project/secret#field` ref format.
+- `store.ReferenceStore` (`UpsertAppRefs`, `DeleteAppRefs`, `AppsForField`, `AppsForSecret`, `AppsForProject`, `ListAppRefs`) and the normalized `project/env/secret#field` ref format.
 - HTTP contract in the archived secret-core contracts; backup and key-escrow endpoints are additive admin-only routes.
 - Snapshot/manifest contracts: the s3-backups `contracts/backup.md`; key escrow contract: the key-escrow `contracts/key-escrow.md`.
 - Persisted format: `Record.v = 1`, `Index.Schema`/`SecretDocument.Schema = 3`, typed AAD `ans:v1|...`; schema 1/2 is rejected, no compatibility reader.

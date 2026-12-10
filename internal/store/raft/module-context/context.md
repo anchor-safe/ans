@@ -11,12 +11,12 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 
 ## How it works
 
-- `FSM` applies JSON commands into buckets `meta`, `projects` and identity buckets of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch. Project records hold schema-3 index ciphertext; secrets live under `project/<id>` records.
+- `FSM` applies JSON commands into buckets `meta`, `projects` and identity buckets of `store.db`; `init_meta` writes the replicated store/cluster identity once and rejects a mismatch. Project records hold schema-4 index ciphertext, including environment metadata; secrets live under `project/<id>` records with the environment in their AAD.
 - `put_project` is an index CAS plus secret puts/deletes in one bbolt transaction; `delete_project` removes the index and every `project/` secret. Outcomes go in `ApplyResult.Code`, not in a Raft error.
 - The same commands may carry one audit event; it is appended in the same FSM
   transaction, so an audit failure rolls the data change back.
 - `put_app_refs`/`delete_app_refs` update the app/field reference buckets deterministically; `append_audit` keeps refresh results value-free.
-- `Snapshot`/`Restore` serialize `meta`, identities, indexes, secret records and application refs as snapshot schema 3 JSON; restore replaces the whole state. Snapshot export streams from one read transaction, and `Restore` validates the document before applying it.
+- `Snapshot`/`Restore` serialize `meta`, identities, indexes, secret records and application refs as snapshot schema 4 JSON; restore replaces the whole state. Snapshot export streams from one read transaction, and `Restore` validates the document before applying it.
 - `Node` wraps `hashicorp/raft`: `raft.db` (log and stable store via `raft-boltdb/v2`), a file snapshot store under `snapshots/`, and a TLS or plain TCP stream layer. Tests inject `InmemTransport` and in-memory stores. Raft log lines go through an `slog` writer instead of `io.Discard`; command payloads are never logged. The stream layer advertises its configured DNS name, not the resolved IP, so the leader address used for HTTP forwarding survives pod IP changes.
 - `BootstrapIfNeeded` bootstraps at most once and automatically: skipped when local state exists; with peers configured, every voter must be reachable and none may already own a cluster, then the lowest voter ID creates the configuration. `Force` (`--raft-bootstrap`) is recovery-only; single-node mode is for dev.
 - Membership methods (`AddVoter`, `RemoveVoter`, `TransferLeader`, `WaitForVoter`) are leader-only, enforce the three-voter and minimum-two rules, refuse leader removal without transfer, and expose a bounded catch-up probe.
@@ -58,6 +58,6 @@ Implements `store.Store` on top of a three-node Raft group. The FSM persists cip
 - `--raft-bootstrap` / `Force` is recovery-only: use it on one node, with the others stopped, or two candidates can race.
 - `New` closes only the resources it created; injected transports and stores belong to the caller.
 - A restored node with existing state must never bootstrap; `HasExistingState` guards this.
-- Snapshot schema 3 is required; restore rejects schema 1/2 and any unknown schema.
+- Snapshot schema 4 is required; restore rejects schema 1–3 and any unknown schema.
 - `Restore` validates the backup document before applying it; an invalid document
   leaves the previous FSM state unchanged.

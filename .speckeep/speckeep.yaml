@@ -43,6 +43,11 @@ scripts:
     show_spec: show-spec.sh
 workflow:
     approvals: package
+    checks:
+        - make verify
+        - make ui-check
+        - make helm-lint
+        - bash test/helm/plugin-token-bootstrap.sh
 trace:
     ignore:
         - vendor/

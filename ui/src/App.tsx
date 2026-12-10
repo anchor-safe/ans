@@ -9,6 +9,7 @@ import RouteProgress from './components/RouteProgress'
 import RequireAdmin from './components/RequireAdmin'
 import Access from './pages/Access'
 import Audit from './pages/Audit'
+import Environment from './pages/Environment'
 import Backups from './pages/Backups'
 import Login from './pages/Login'
 import Project from './pages/Project'
@@ -45,7 +46,8 @@ export default function App() {
           <Route path="/" element={<Navigate to="/projects" replace />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:project" element={<Project />} />
-          <Route path="/projects/:project/secrets/:secret" element={<Project />} />
+          <Route path="/projects/:project/envs/:env" element={<Environment />} />
+          <Route path="/projects/:project/envs/:env/secrets/:secret" element={<Environment />} />
           <Route
             path="/access"
             element={

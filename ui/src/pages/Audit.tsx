@@ -10,22 +10,26 @@ interface Draft {
   decision: string
   caller: string
   project: string
+  env: string
   secret: string
   from: string
   to: string
 }
 
-const emptyDraft: Draft = { op: '', decision: '', caller: '', project: '', secret: '', from: '', to: '' }
+const emptyDraft: Draft = { op: '', decision: '', caller: '', project: '', env: '', secret: '', from: '', to: '' }
 
 function scopeLabel(event: AuditEvent): string {
-  if (event.project && event.secret && event.field) {
-    return `${event.project}/${event.secret}#${event.field}`
+  const base =
+    event.project && event.env && event.secret
+      ? `${event.project}/${event.env}/${event.secret}`
+      : event.project && event.env
+        ? `${event.project}/${event.env}`
+        : event.project
+  if (base && event.field) {
+    return `${base}#${event.field}`
   }
-  if (event.project && event.secret) {
-    return `${event.project}/${event.secret}`
-  }
-  if (event.project) {
-    return event.project
+  if (base) {
+    return base
   }
   if (event.fields !== undefined && event.fields.length > 0) {
     return event.fields.join(', ')
@@ -81,6 +85,7 @@ export default function Audit() {
       decision: draft.decision,
       caller: draft.caller,
       project: draft.project,
+      env: draft.env,
       secret: draft.secret,
       from: rfc3339(draft.from),
       to: rfc3339(draft.to),
@@ -183,6 +188,18 @@ export default function Audit() {
               value={draft.project}
               onChange={(event) => setDraft({ ...draft, project: event.target.value })}
               placeholder="payments"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="audit-env" className="mb-1.5 block text-xs font-medium text-ink">
+              Environment
+            </label>
+            <Input
+              id="audit-env"
+              value={draft.env}
+              onChange={(event) => setDraft({ ...draft, env: event.target.value })}
+              placeholder="dev"
               autoComplete="off"
             />
           </div>

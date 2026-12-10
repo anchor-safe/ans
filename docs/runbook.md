@@ -34,8 +34,8 @@ delete the data file.
 - The API server enforces a 5s header timeout, 30s read timeout, 60s write
   timeout, 120s idle timeout and 64 KiB header limit; handlers also run with a
   30s context deadline.
-- Project/secret writes serialize per project. Reads do not take the write lock.
-- Project, secret and identity data mutations are committed atomically with
+- Project/environment/secret writes serialize per project. Reads do not take the write lock.
+- Project, environment, secret and identity data mutations are committed atomically with
   their audit event. An audit failure rolls the mutation back and returns
   `503 not_ready`.
 - Cluster membership, backup and key-escrow actions audit best-effort: success
@@ -215,7 +215,7 @@ helm upgrade --install ans deploy/helm -n argocd \
 ans --backend https://ans.example --token "$ANS_TOKEN" cluster status
 # cluster: <logical cluster id>  store: <store id>  leader: ans-anchor-safe-0
 # three voters, one leader
-ans --backend https://ans.example --token "$ANS_TOKEN" get <project>/<secret#field>
+ans --backend https://ans.example --token "$ANS_TOKEN" get <project>/<env>/<secret>#<field>
 ```
 
 7. Disable restore again (`--set restore.enabled=false`) so a later accidental fresh PVC does not silently re-seed stale data.
@@ -302,7 +302,7 @@ tar -xzf ans-key-YYYY-MM-DD.tgz -C "$R"
   --key-file "$R/devkeys/master.key" \
   --token "$ANS_TOKEN"
 
-./bin/ans --backend http://127.0.0.1:18080 --token "$ANS_TOKEN" get <project> <field>
+./bin/ans --backend http://127.0.0.1:18080 --token "$ANS_TOKEN" get <project>/<env>/<secret>#<field>
 ```
 
 Pass criteria:
@@ -326,8 +326,8 @@ Negative drill: restore `data/` **without** the key and confirm reads fail with 
 
 1. Run the restore drill against the current backup.
 2. Stop the backend.
-3. Back up `data/` and `devkeys/`. This release uses storage schema 3 (project index + per-secret records) and has no migration path; start with a fresh data directory and recreate projects/secrets.
-4. Update manifests to `ans:<project>/<secret>#<field>`; old references fail the render.
+3. Back up `data/` and `devkeys/`. This release uses storage schema 4 (project index with environments, one record per secret) and has no migration path; start with a fresh data directory and recreate projects, environments and secrets. For the single-node Compose dev environment, `make dev-reset` moves the old store to `data.bak.<timestamp>` and keeps `devkeys/`.
+4. Update manifests to `ans:<project>/<env>/<secret>#<field>`; old references fail the render.
 5. Replace the binary, start it, check `/readyz`, and read one secret.
 
 A downgrade is not supported. Keep the previous binary until the new one has served reads successfully.
@@ -379,15 +379,16 @@ Identity and role management are documented in `docs/auth.md`.
   `kubectl -n argocd port-forward svc/ans-anchor-safe 18080:80`, open
   `http://127.0.0.1:18080/ans/` (with `basePath: /ans`) and paste it. See
   `docs/auth.md#bootstrap-access`.
-- Create one scoped token per person, for a project or a single secret:
-  `ans --token "$ROOT" token create --name alice --project payments:viewer --expires-in 720h`
-  or `ans --token "$ROOT" token create --name bob --secret payments/database:viewer`.
+- Create one scoped token per person, for a project, an environment or a single secret:
+  `ans --token "$ROOT" token create --name alice --project payments:viewer --expires-in 720h`,
+  `ans --token "$ROOT" token create --name bob --env payments/dev:viewer`,
+  or `ans --token "$ROOT" token create --name carol --secret payments/dev/database:viewer`.
 - New tokens default to 90 days. Use `--no-expiry` only for a service account that cannot rotate; `expires_in: 0` has the same meaning through the API.
 - The token is printed once; hand it over and never store it in Git or a ticket.
 - `ans token list` shows the expiry and `valid`/`expired` state. An expired token returns `401`; extend it with an identity update or issue a new one.
 - Rotate a leaked token with `ans token rotate <id>`: the old token stops working immediately and the new token is printed once.
 - Revoke with `ans token revoke <id>`; it takes effect immediately on every node.
-- The Argo plugin gets a `viewer` service token for the projects or secrets it renders, never an admin token. Grant it `--can-register-apps` (and viewer bindings) so `ans generate` can populate the refresh index; editor/viewer bindings alone are not enough.
+- The Argo plugin gets a `viewer` service token for the projects, environments or secrets it renders, never an admin token. Grant it `--can-register-apps` (and viewer bindings) so `ans generate` can populate the refresh index; editor/viewer bindings alone are not enough.
 - Rotate the root by changing the Secret value and restarting the StatefulSet; scoped identities are unaffected.
 - Upgrade order: this release changes the schema and grammar; back up, recreate the store, update manifests, then create identities.
 - Lockout check: if every scoped admin is revoked, the root token still works.
@@ -442,15 +443,15 @@ The automated version is `go test -race ./test/raft/`.
 | every call returns `401` | token mismatch | compare `--token` / `ANS_TOKEN` with the backend value |
 | `413 payload_too_large` | value > 64 KiB, document > 1 MiB, body > 1 MiB | split the project or shorten the value |
 | `400 invalid_argument` | invalid name, binding scope or empty value | project `^[a-z0-9][a-z0-9.-]{0,62}$`; secret/field `^[a-z0-9][a-z0-9._-]{0,127}$` |
-| `404 not_found` | missing project, secret or field | `ans projects`, `ans secrets <project>`, `ans fields <project>/<secret>` |
-| `422 schema_unsupported` | a schema-1 document is present | back up, start with a fresh data directory, recreate data |
+| `404 not_found` | missing project, environment, secret or field | `ans projects`, `ans secrets <project>/<env>`, `ans fields <project>/<env>/<secret>` |
+| `422 schema_unsupported` | a pre-schema-4 document is present | back up, start with a fresh data directory, recreate data |
 | `500 corrupt` | record failed consistency checks | restore from backup; do not edit the data file |
 | `500 key_mismatch` | ciphertext cannot be authenticated | restore the matching key; check for tampering |
 
 ## Audit
 
 - One JSON event per operation on **stdout**; the same value-free event is appended to the replicated audit log.
-- Fields: `ts`, `request_id`, `op`, `caller`, `project`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
+- Fields: `ts`, `request_id`, `op`, `caller`, `project`, `env`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
 - Values are never logged. `ciphertext_sha256` is a digest of the ciphertext, not of the secret.
 - Admins read the retained log at `GET /v1/audit` or the **Audit** page: newest-first, filters, cursor pagination, retention metadata. Reads are leader-served and leader-forwarded.
 - Retention is bounded by `ANS_AUDIT_MAX_EVENTS` (default 10000) and `ANS_AUDIT_MAX_AGE` (default 2160h/90d). Count is enforced on append; the leader prunes age hourly. Oldest events are evicted first.
@@ -476,7 +477,7 @@ Every field write re-encrypts one secret record plus the project index; other se
 
 ## Security posture
 
-- Scoped identities carry `viewer`/`editor` roles on a project or a single secret; the root token is the break-glass admin. Deny by default, and every value operation is authorized server-side.
+- Scoped identities carry `viewer`/`editor` roles on a project, an environment or a single secret; the root token is the break-glass admin. Deny by default, and every value operation is authorized server-side.
 - Only the backend holds the key. It never creates plaintext Kubernetes `Secret` objects.
 - The API speaks plain HTTP. Put it behind TLS termination and keep it on a private network; do not expose it to the internet.
 - The data file contains ciphertext; a copy without the key is useless.

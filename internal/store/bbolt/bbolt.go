@@ -83,7 +83,7 @@ func (s *Store) initialize() error {
 			return err
 		}
 		if raw := meta.Get([]byte(schemaKey)); raw != nil && string(raw) != schemaVersion {
-			return fmt.Errorf("store schema %q is unsupported; use a fresh schema-3 store", raw)
+			return fmt.Errorf("store schema %q is unsupported; use a fresh schema-4 store", raw)
 		}
 		if err := meta.Put([]byte(schemaKey), []byte(schemaVersion)); err != nil {
 			return err

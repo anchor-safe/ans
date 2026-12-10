@@ -11,13 +11,13 @@ helm lint deploy/helm >/dev/null
 helm template ans deploy/helm -n argocd \
   --set argocd.enabled=true \
   --set argocd.pluginToken.bootstrap=true \
-  --set-json 'argocd.pluginToken.bindings={"payments":"viewer"}' >"$tmp/on.yaml"
+  --set-json 'argocd.pluginToken.bindings={"payments/dev":"viewer"}' >"$tmp/on.yaml"
 
 grep -q "name: ans-anchor-safe-plugin-token-bootstrap" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token-cleanup" "$tmp/on.yaml"
 grep -q "name: ans-anchor-safe-plugin-token" "$tmp/on.yaml"
 grep -q 'value: "ans-anchor-safe-plugin-token"' "$tmp/on.yaml"
-grep -q 'helm.sh/chart: anchor-safe-0.5.4' "$tmp/on.yaml"
+grep -q 'helm.sh/chart: anchor-safe-0.6.0' "$tmp/on.yaml"
 grep -q 'refusing to rotate' "$tmp/on.yaml"
 grep -q "%{http_code}" "$tmp/on.yaml"
 grep -q 'name: BACKEND' "$tmp/on.yaml"

@@ -32,7 +32,7 @@ the reusable contract suite and in-memory test backend.
 
 - `ErrNotFound`, `ErrRevisionConflict`, `ErrUnavailable`, `ErrNotInitialized`,
   `ErrInvalidReference`.
-- Refs are canonical `project/secret#field`; names use model validation.
+- Refs are canonical `project/env/secret#field`; names use model validation.
 - The index is derivative metadata, replicated and included in backups.
 
 ## Gotchas

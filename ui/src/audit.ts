@@ -3,6 +3,7 @@ export interface AuditFilters {
   decision?: string
   caller?: string
   project?: string
+  env?: string
   secret?: string
   from?: string
   to?: string

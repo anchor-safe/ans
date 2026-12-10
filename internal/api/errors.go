@@ -19,6 +19,7 @@ const (
 	codeNotReady          = "not_ready"
 	codeForbidden         = "forbidden"
 	codeConflict          = "conflict"
+	codeEnvNotEmpty       = "env_not_empty"
 	codeSchemaUnsupported = "schema_unsupported"
 )
 

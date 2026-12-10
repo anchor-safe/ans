@@ -1,6 +1,19 @@
 name: anchor-safe
 
 services:
+  # One-shot helper so a fresh checkout gets a keyset before the backend
+  # starts. It is idempotent: an existing key is loaded, never overwritten.
+  init-key:
+    build:
+      context: ../..
+      dockerfile: deploy/backend/Dockerfile
+    image: ${ANS_BACKEND_IMAGE:-anchor-safe/ans-backend:dev}
+    user: "${ANS_UID:-1000}:${ANS_GID:-1000}"
+    command: ["--init-key", "--key-file=/keys/master.key"]
+    volumes:
+      - ../../devkeys:/keys
+    restart: "no"
+
   backend:
     build:
       context: ../..
@@ -52,6 +65,9 @@ services:
     volumes:
       - ../../data:/data
       - ../../devkeys:/keys
+    depends_on:
+      init-key:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
       interval: 5s

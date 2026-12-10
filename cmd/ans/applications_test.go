@@ -53,7 +53,7 @@ func newRefServer(t *testing.T, values map[string]string, resolveStatus int) (*h
 			if resolveStatus != 0 && resolveStatus != http.StatusOK {
 				w.WriteHeader(resolveStatus)
 				_ = json.NewEncoder(w).Encode(map[string]any{
-					"error": map[string]any{"code": "not_found", "details": map[string]any{"missing": []string{"payments/main#password"}}},
+					"error": map[string]any{"code": "not_found", "details": map[string]any{"missing": []string{"payments/dev/main#password"}}},
 				})
 				return
 			}
@@ -101,8 +101,8 @@ func setArgoEnv(t *testing.T) {
 func TestGenerateRegistersApplicationRefs(t *testing.T) {
 	setArgoEnv(t)
 	dir := t.TempDir()
-	writeTestFile(t, filepath.Join(dir, "app.yaml"), "value: <ans:payments/main#password>\n")
-	srv, capture := newRefServer(t, map[string]string{"payments/main#password": "s3cr3t"}, http.StatusOK)
+	writeTestFile(t, filepath.Join(dir, "app.yaml"), "value: <ans:payments/dev/main#password>\n")
+	srv, capture := newRefServer(t, map[string]string{"payments/dev/main#password": "s3cr3t"}, http.StatusOK)
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, "")
 	if err != nil {
@@ -112,7 +112,7 @@ func TestGenerateRegistersApplicationRefs(t *testing.T) {
 		t.Fatalf("output = %q", out)
 	}
 	refs := registrationRefs(t, capture.last())
-	if len(refs) != 1 || refs[0] != "payments/main#password" {
+	if len(refs) != 1 || refs[0] != "payments/dev/main#password" {
 		t.Fatalf("refs = %v", refs)
 	}
 }
@@ -135,14 +135,14 @@ func TestGenerateRegistersEmptyRefs(t *testing.T) {
 func TestGenerateRegistersBeforeResolveFailure(t *testing.T) {
 	setArgoEnv(t)
 	dir := t.TempDir()
-	writeTestFile(t, filepath.Join(dir, "app.yaml"), "value: <ans:payments/main#password>\n")
+	writeTestFile(t, filepath.Join(dir, "app.yaml"), "value: <ans:payments/dev/main#password>\n")
 	srv, capture := newRefServer(t, nil, http.StatusNotFound)
 
 	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, ""); err == nil {
 		t.Fatal("expected resolve failure")
 	}
 	refs := registrationRefs(t, capture.last())
-	if len(refs) != 1 || refs[0] != "payments/main#password" {
+	if len(refs) != 1 || refs[0] != "payments/dev/main#password" {
 		t.Fatalf("refs = %v", refs)
 	}
 }
@@ -151,17 +151,17 @@ func TestGenerateRegistersValuesRefsBeforeHelm(t *testing.T) {
 	setArgoEnv(t)
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: t\nversion: 0.1.0\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/main#password>\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/dev/main#password>\n")
 	installFakeHelm(t, `set -eu
 cat >/dev/null
 printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: t\n'`)
-	srv, capture := newRefServer(t, map[string]string{"payments/main#password": "s3cr3t"}, http.StatusOK)
+	srv, capture := newRefServer(t, map[string]string{"payments/dev/main#password": "s3cr3t"}, http.StatusOK)
 
 	if _, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, ""); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
 	refs := registrationRefs(t, capture.last())
-	if len(refs) != 1 || refs[0] != "payments/main#password" {
+	if len(refs) != 1 || refs[0] != "payments/dev/main#password" {
 		t.Fatalf("refs = %v", refs)
 	}
 }

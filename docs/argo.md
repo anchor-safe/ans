@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.5.4 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.5.4  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.6.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.6.0  .
 ```
 
 2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.5.4 \
+  --version 0.6.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -86,7 +86,7 @@ kubectl -n argocd exec "$POD" -c ans-plugin -- sh -c \
 ```
 
 A full render needs an Application with `plugin.name: ans` and a manifest that
-references an existing project and secret. For example:
+references an existing project, environment and secret. For example:
 
 ```yaml
 apiVersion: v1
@@ -94,10 +94,10 @@ kind: ConfigMap
 metadata:
   name: ans-smoke
 data:
-  value: <ans:demo/main#value>
+  value: <ans:demo/dev/main#value>
 ```
 
-Create `demo/main#value` with a root or editor token, then point an Application
+Create `demo/dev/main#value` with a root or editor token after creating the `dev` environment, then point an Application
 at the same path:
 
 ```yaml
@@ -220,7 +220,7 @@ for that field. No ApplicationSet label or manual annotation is required; the
 Application keeps `plugin.name: ans`, which is also the selection contract.
 
 - The index is field-level and replicated with the store and backups.
-- Same-value writes do not refresh; field/secret/project deletion does.
+- Same-value writes do not refresh; field/secret/environment/project deletion does.
 - Refreshes are coalesced per application with a 10s debounce and bounded
   concurrency; a 404 removes the deleted application from the index.
 - Refresh is best-effort and audited as `argo_refresh`; a failed Argo call never
@@ -362,19 +362,19 @@ argocd:
     identityName: ans-plugin
     defaultViewer: true
     canRegisterApps: true
-    bindings: {}                # project/secret -> viewer|editor when defaultViewer is false
+    bindings: {}                # project, project/env or project/env/secret -> viewer|editor when defaultViewer is false
     rotateOnUpgrade: false
 ```
 
 The ans identity can also be created manually. Create it once and store it in a
 Kubernetes Secret; never put it in Git. The token used by `ans generate` must be
 allowed to register apps: grant `can_register_apps` and viewer access to every
-referenced project/secret. `--admin` implies the capability; viewer/editor
+referenced project/env/secret. `--admin` implies the capability; viewer/editor
 bindings alone do not.
 
 ```bash
 ans --token "$ROOT" token create --name ans-plugin --can-register-apps \
-  --project payments:viewer
+  --env payments/dev:viewer
 ```
 
 The same field is available as `can_register_apps` on the identity API.
@@ -398,13 +398,13 @@ being deployed; automated-sync applications apply the new value.
 ## Grammar
 
 ```
-<ans:<project>/<secret>#<field>>
-<ans:<project>/<secret>#<field>|<op>[|<op>...]
-<secret#field>                 # only in a document carrying the project annotation
+<ans:<project>/<env>/<secret>#<field>>
+<ans:<project>/<env>/<secret>#<field>|<op>[|<op>...]
+<secret#field>                 # only in a document carrying both annotations
 <secret#field>|<op>...
 ```
 
-The angle brackets delimit the token, which is useful inside a larger scalar. The bare `ans:<project>/<secret>#<field>` form is still accepted as an inline alias. This release replaces the old `ans:<project>#<field>` and `<field>` forms; old references are parse errors, so update manifests before upgrading.
+The angle brackets delimit the token, which is useful inside a larger scalar. The bare `ans:<project>/<env>/<secret>#<field>` form is still accepted as an inline alias. This release replaces the old two-segment `ans:<project>/<secret>#<field>`, `ans:<project>#<field>` and `<field>` forms; old references are parse errors, so update manifests before upgrading.
 
 Operations apply left to right and may take an argument and a selector:
 
@@ -424,16 +424,16 @@ Escapes: `\ans:` produces a literal `ans:` anywhere; `\<ans:` produces a literal
 
 ```yaml
 data:
-  password: <ans:payments/database#password>
-  dsn: postgres://app:<ans:payments/database#password>@db:5432/app
-  hashed: <ans:payments/database#token|sha256sum>
-  host: <ans:payments/config#bundle|jsonPath(.db.host)>
-  second: <ans:payments/database#dsn|split(;).1>
+  password: <ans:payments/dev/database#password>
+  dsn: postgres://app:<ans:payments/dev/database#password>@db:5432/app
+  hashed: <ans:payments/dev/database#token|sha256sum>
+  host: <ans:payments/dev/config#bundle|jsonPath(.db.host)>
+  second: <ans:payments/dev/database#dsn|split(;).1>
 ```
 
 ### Annotation-scoped placeholders
 
-A resource annotated with the project may use short `<secret#field>` tokens:
+A resource annotated with both a project and an environment may use short `<secret#field>` tokens:
 
 ```yaml
 apiVersion: v1
@@ -441,12 +441,13 @@ kind: Secret
 metadata:
   annotations:
     anchor-safe.github.io/project: payments
+    anchor-safe.github.io/env: dev
 data:
   password: <database#password|b64>
   host: <database#host>
 ```
 
-The annotation applies only to its own document; `<...>` text that does not match `<secret#field>` is left untouched. The annotation domain is provisional until the product owns a domain.
+Both annotations are required for the short form; a missing environment is a `invalid_reference` error. The annotations apply only to their own document; `<...>` text that does not match `<secret#field>` is left untouched. The annotation domain is provisional until the product owns a domain.
 
 Base64-aware substitution: a string that is valid base64 and decodes to text containing `ans:` is resolved and re-encoded, so charts that apply `b64enc` before the plugin still work.
 
@@ -481,8 +482,8 @@ The plugin is fail-closed: any failure emits nothing and fails the sync.
 | `invalid_op_argument` | missing, extra or unbalanced argument | fix the operation |
 | `index_out_of_range` | `split` selector beyond the produced elements | fix the index |
 | `too_many_references` | more than 256 distinct references | split the application |
-| `reference_not_found` | backend does not have the project, secret or field | create it or fix the name |
-| `forbidden` | the token has no binding for the project/secret | grant access or fix the token |
+| `reference_not_found` | backend does not have the project, environment, secret or field | create it or fix the name |
+| `forbidden` | the token has no binding for the project, environment or secret | grant access or fix the token |
 | `unauthenticated` | token rejected | align the sidecar Secret with the backend |
 | `backend_unavailable` | backend down or unreachable | check the Service and `/readyz` |
 | `invalid_yaml` | the rendered source is not YAML | fix the chart or manifest |

@@ -65,8 +65,9 @@ func (s *Server) registerApplicationRefs(w http.ResponseWriter, r *http.Request)
 	forbidden := make([]string, 0)
 	for _, ref := range refs {
 		project, rest, _ := strings.Cut(ref, "/")
+		env, rest, _ := strings.Cut(rest, "/")
 		secret, _, _ := strings.Cut(rest, "#")
-		if !principal.CanViewSecret(project, secret) {
+		if !principal.CanViewSecret(project, env, secret) {
 			forbidden = append(forbidden, ref)
 		}
 	}

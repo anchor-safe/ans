@@ -11,7 +11,7 @@ func TestCreateSecretWithFields(t *testing.T) {
 	e := newEnv(t, t.TempDir(), testKeyPath(t))
 	e.createProject(t, "payments")
 
-	resp, body := e.request(t, http.MethodPost, "/v1/projects/payments/secrets",
+	resp, body := e.request(t, http.MethodPost, "/v1/projects/payments/envs/dev/secrets",
 		`{"name":"database","fields":{"user":"app","pass":"super-secret-value"}}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
@@ -25,7 +25,7 @@ func TestCreateSecretWithFields(t *testing.T) {
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
-	if created.Revision != 1 || created.ProjectRevision != 2 {
+	if created.Revision != 1 || created.ProjectRevision != 3 {
 		t.Fatalf("created revisions = %+v", created)
 	}
 
@@ -50,19 +50,21 @@ func TestCreateSecretWithFields(t *testing.T) {
 	}
 	var project struct {
 		Revision uint64 `json:"revision"`
-		Secrets  map[string]struct {
-			Revision uint64   `json:"revision"`
-			Fields   []string `json:"fields"`
-		} `json:"secrets"`
+		Envs     map[string]struct {
+			Secrets map[string]struct {
+				Revision uint64   `json:"revision"`
+				Fields   []string `json:"fields"`
+			} `json:"secrets"`
+		} `json:"envs"`
 	}
 	if err := json.Unmarshal(body, &project); err != nil {
 		t.Fatalf("decode project: %v", err)
 	}
-	if project.Revision != 2 || project.Secrets["database"].Revision != 1 {
+	if project.Revision != 3 || project.Envs["dev"].Secrets["database"].Revision != 1 {
 		t.Fatalf("project = %+v", project)
 	}
-	if strings.Join(project.Secrets["database"].Fields, ",") != "pass,user" {
-		t.Fatalf("project fields = %+v", project.Secrets["database"].Fields)
+	if strings.Join(project.Envs["dev"].Secrets["database"].Fields, ",") != "pass,user" {
+		t.Fatalf("project fields = %+v", project.Envs["dev"].Secrets["database"].Fields)
 	}
 
 	auditText := e.audit.String()
@@ -99,7 +101,7 @@ func TestCreateSecretWithoutFields(t *testing.T) {
 	e := newEnv(t, t.TempDir(), testKeyPath(t))
 	e.createProject(t, "payments")
 
-	resp, body := e.request(t, http.MethodPost, "/v1/projects/payments/secrets", `{"name":"empty"}`, testToken)
+	resp, body := e.request(t, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", `{"name":"empty"}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)
 	}
@@ -127,7 +129,7 @@ func TestCreateSecretRejectsInvalidFieldsWithoutWriting(t *testing.T) {
 		"invalid field name": `{"name":"database","fields":{"bad name":"value"}}`,
 		"empty field value":  `{"name":"database","fields":{"password":""}}`,
 	} {
-		resp, raw := e.request(t, http.MethodPost, "/v1/projects/payments/secrets", body, testToken)
+		resp, raw := e.request(t, http.MethodPost, "/v1/projects/payments/envs/dev/secrets", body, testToken)
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d %s", name, resp.StatusCode, raw)
 		}
@@ -138,13 +140,15 @@ func TestCreateSecretRejectsInvalidFieldsWithoutWriting(t *testing.T) {
 		t.Fatalf("get project: %d %s", resp.StatusCode, body)
 	}
 	var project struct {
-		Revision uint64                     `json:"revision"`
-		Secrets  map[string]json.RawMessage `json:"secrets"`
+		Revision uint64 `json:"revision"`
+		Envs     map[string]struct {
+			Secrets map[string]json.RawMessage `json:"secrets"`
+		} `json:"envs"`
 	}
 	if err := json.Unmarshal(body, &project); err != nil {
 		t.Fatalf("decode project: %v", err)
 	}
-	if project.Revision != 1 || len(project.Secrets) != 0 {
+	if project.Revision != 2 || len(project.Envs) != 1 || len(project.Envs["dev"].Secrets) != 0 {
 		t.Fatalf("project after rejected creates = %+v", project)
 	}
 	if strings.Contains(e.audit.String(), `"op":"secret_create"`) {
@@ -156,7 +160,7 @@ func TestMixedCaseFieldLifecycle(t *testing.T) {
 	e := newEnv(t, t.TempDir(), testKeyPath(t))
 	e.createProject(t, "prod")
 
-	resp, body := e.request(t, http.MethodPost, "/v1/projects/prod/secrets",
+	resp, body := e.request(t, http.MethodPost, "/v1/projects/prod/envs/dev/secrets",
 		`{"name":"settings","fields":{"appType":"admin","ApiKey":"k1"}}`, testToken)
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create secret: %d %s", resp.StatusCode, body)

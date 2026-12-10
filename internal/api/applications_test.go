@@ -22,13 +22,13 @@ func TestRegisterApplicationRefs(t *testing.T) {
 			"project": "default",
 			"source": {"repo": "https://git.example/apps.git", "path": "helm/blackbox", "revision": "HEAD"}
 		},
-		"refs": ["payments/database#password", "payments/database#host"]
+		"refs": ["payments/dev/database#password", "payments/dev/database#host"]
 	}`
 	resp, raw := e.request(t, http.MethodPost, "/v1/applications/refs", body, testToken)
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("register status = %d, body = %s", resp.StatusCode, raw)
 	}
-	apps, err := e.store.AppsForField(context.Background(), "payments", "database", "password")
+	apps, err := e.store.AppsForField(context.Background(), "payments", "dev", "database", "password")
 	if err != nil || len(apps) != 1 {
 		t.Fatalf("apps = %+v, err = %v", apps, err)
 	}
@@ -46,7 +46,7 @@ func TestRegisterApplicationRefs(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("clear status = %d, body = %s", resp.StatusCode, raw)
 	}
-	apps, err = e.store.AppsForField(context.Background(), "payments", "database", "password")
+	apps, err = e.store.AppsForField(context.Background(), "payments", "dev", "database", "password")
 	if err != nil || len(apps) != 0 {
 		t.Fatalf("apps after clear = %+v, err = %v", apps, err)
 	}
@@ -58,7 +58,7 @@ func TestRegisterApplicationRefsAuthorization(t *testing.T) {
 	registrarToken := createIdentityToken(t, e, `{"name":"registrar","can_register_apps":true,"bindings":{"payments":"viewer"}}`)
 	body := `{
 		"application": {"name": "blackbox", "source": {"repo": "https://git.example/apps.git", "path": "helm/blackbox"}},
-		"refs": ["payments/database#password"]
+		"refs": ["payments/dev/database#password"]
 	}`
 	refs := e.identities.(store.ReferenceStore)
 
@@ -66,7 +66,7 @@ func TestRegisterApplicationRefsAuthorization(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("viewer register = %d %s", resp.StatusCode, raw)
 	}
-	if apps, err := refs.AppsForField(context.Background(), "payments", "database", "password"); err != nil || len(apps) != 0 {
+	if apps, err := refs.AppsForField(context.Background(), "payments", "dev", "database", "password"); err != nil || len(apps) != 0 {
 		t.Fatalf("viewer changed index: %+v, %v", apps, err)
 	}
 
@@ -74,19 +74,19 @@ func TestRegisterApplicationRefsAuthorization(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("registrar register = %d %s", resp.StatusCode, raw)
 	}
-	if apps, err := refs.AppsForField(context.Background(), "payments", "database", "password"); err != nil || len(apps) != 1 {
+	if apps, err := refs.AppsForField(context.Background(), "payments", "dev", "database", "password"); err != nil || len(apps) != 1 {
 		t.Fatalf("registrar index = %+v, %v", apps, err)
 	}
 
 	foreign := `{
 		"application": {"name": "blackbox", "source": {"path": "helm/blackbox"}},
-		"refs": ["billing/database#password"]
+		"refs": ["billing/dev/database#password"]
 	}`
 	resp, raw = doAuthRequest(t, e.server.URL, http.MethodPost, "/v1/applications/refs", foreign, registrarToken)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("foreign register = %d %s", resp.StatusCode, raw)
 	}
-	if apps, err := refs.AppsForField(context.Background(), "billing", "database", "password"); err != nil || len(apps) != 0 {
+	if apps, err := refs.AppsForField(context.Background(), "billing", "dev", "database", "password"); err != nil || len(apps) != 0 {
 		t.Fatalf("foreign changed index: %+v, %v", apps, err)
 	}
 
@@ -118,12 +118,12 @@ func TestRegisterApplicationRefsValidation(t *testing.T) {
 	}
 
 	resp, raw = e.request(t, http.MethodPost, "/v1/applications/refs",
-		`{"application":{"name":"x","source":{"repo":"bad\u0000repo"}},"refs":["payments/database#password"]}`, testToken)
+		`{"application":{"name":"x","source":{"repo":"bad\u0000repo"}},"refs":["payments/dev/database#password"]}`, testToken)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "invalid_reference") {
 		t.Fatalf("control character = %d %s", resp.StatusCode, raw)
 	}
 
-	longRepo := `{"application":{"name":"x","source":{"repo":"` + strings.Repeat("a", 2049) + `"}},"refs":["payments/database#password"]}`
+	longRepo := `{"application":{"name":"x","source":{"repo":"` + strings.Repeat("a", 2049) + `"}},"refs":["payments/dev/database#password"]}`
 	resp, raw = e.request(t, http.MethodPost, "/v1/applications/refs", longRepo, testToken)
 	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "invalid_reference") {
 		t.Fatalf("long repo = %d %s", resp.StatusCode, raw)
@@ -155,12 +155,12 @@ func TestRegisterApplicationRefsUsesConfiguredNamespace(t *testing.T) {
 	e := &env{server: hs}
 	resp, raw := e.request(t, http.MethodPost, "/v1/applications/refs", `{
 		"application": {"name": "blackbox", "source": {"path": "helm/blackbox"}},
-		"refs": ["payments/database#password"]
+		"refs": ["payments/dev/database#password"]
 	}`, testToken)
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("register = %d %s", resp.StatusCode, raw)
 	}
-	apps, err := st.AppsForField(context.Background(), "payments", "database", "password")
+	apps, err := st.AppsForField(context.Background(), "payments", "dev", "database", "password")
 	if err != nil || len(apps) != 1 || apps[0].AppNamespace != "platform" {
 		t.Fatalf("apps = %+v, err = %v", apps, err)
 	}

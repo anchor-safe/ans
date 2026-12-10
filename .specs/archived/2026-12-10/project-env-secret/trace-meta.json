@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "project-env-secret",
+  "base_sha": "3cf785db4efcc12ddf87afb194912d149b607998",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T10:39:12Z",
+  "head_sha": "3cf785db4efcc12ddf87afb194912d149b607998",
+  "branch": "feature/project-env-secret"
+}

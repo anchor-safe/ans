@@ -25,11 +25,11 @@ func (s *stubBackend) Resolve(_ context.Context, refs []Ref) (map[string]string,
 
 func annotatedStream(t *testing.T, body string) []byte {
 	t.Helper()
-	return []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  annotations:\n    anchor-safe.github.io/project: payments\n" + body)
+	return []byte("apiVersion: v1\nkind: Secret\nmetadata:\n  annotations:\n    anchor-safe.github.io/project: payments\n    anchor-safe.github.io/env: dev\n" + body)
 }
 
 func TestGenericPlaceholderResolves(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password>\n"))
 	if err != nil {
@@ -38,13 +38,13 @@ func TestGenericPlaceholderResolves(t *testing.T) {
 	if !strings.Contains(string(out), "password: s3cr3t") {
 		t.Fatalf("output:\n%s", out)
 	}
-	if len(backend.refs) != 1 || backend.refs[0].Key() != "payments/main#db-password" {
+	if len(backend.refs) != 1 || backend.refs[0].Key() != "payments/dev/main#db-password" {
 		t.Fatalf("refs = %+v", backend.refs)
 	}
 }
 
 func TestGenericPlaceholderWithOp(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	out, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password|b64>\n"))
 	if err != nil {
@@ -56,7 +56,7 @@ func TestGenericPlaceholderWithOp(t *testing.T) {
 }
 
 func TestGenericPlaceholderIgnoredWithoutAnnotation(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	input := []byte("data:\n  password: <main#db-password>\n")
 	out, err := resolver.Process(context.Background(), input)
@@ -72,7 +72,7 @@ func TestGenericPlaceholderIgnoredWithoutAnnotation(t *testing.T) {
 }
 
 func TestGenericEscapeAndNonMatching(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	body := "data:\n  literal: \\<main#db-password>\n  prose: <not a placeholder>\n  resolved: <main#db-password>\n"
 	out, err := resolver.Process(context.Background(), annotatedStream(t, body))
@@ -92,7 +92,7 @@ func TestGenericEscapeAndNonMatching(t *testing.T) {
 }
 
 func TestGenericBadOperationFails(t *testing.T) {
-	backend := &stubBackend{values: map[string]string{"payments/main#db-password": "s3cr3t"}}
+	backend := &stubBackend{values: map[string]string{"payments/dev/main#db-password": "s3cr3t"}}
 	resolver := &Resolver{Backend: backend}
 	_, err := resolver.Process(context.Background(), annotatedStream(t, "data:\n  password: <main#db-password|nope>\n"))
 	var typed *Error

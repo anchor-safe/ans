@@ -39,14 +39,14 @@ func writeTestFile(t *testing.T, path, content string) {
 
 func TestGenerateCommandPlainSource(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("data:\n  password: ans:payments/main#db-password\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("data:\n  password: ans:payments/dev/main#db-password\n"), 0o600); err != nil {
 		t.Fatalf("write manifest: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "ans.yaml"), []byte("marker: true\n"), 0o600); err != nil {
 		t.Fatalf("write marker: %v", err)
 	}
 
-	srv := stubBackend(t, map[string]string{"payments/main#db-password": "s3cr3t"}, http.StatusOK, nil)
+	srv := stubBackend(t, map[string]string{"payments/dev/main#db-password": "s3cr3t"}, http.StatusOK, nil)
 	defer srv.Close()
 
 	out, errOut, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, "")
@@ -67,7 +67,7 @@ func TestGenerateCommandPlainSource(t *testing.T) {
 func TestGenerateHelmPreResolvesValues(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: pre\nversion: 0.1.0\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/main#password>\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/dev/main#password>\n")
 
 	stdinFile := filepath.Join(t.TempDir(), "stdin.txt")
 	t.Setenv("STDIN_FILE", stdinFile)
@@ -77,9 +77,9 @@ printf '%s' "$input" > "$STDIN_FILE"
 value=$(printf '%s\n' "$input" | sed -n 's/^password:[[:space:]]*//p' | head -n 1)
 b64=$(printf '%s' "$value" | base64 | tr -d '\n')
 sha=$(printf '%s' "$value" | sha256sum | cut -d' ' -f1)
-printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: pre\ndata:\n  b64: "%s"\n  sha: "%s"\n  direct: "<ans:payments/main#password>"\n  quoted: "%s"\n' "$b64" "$sha" "$value"`)
+printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: pre\ndata:\n  b64: "%s"\n  sha: "%s"\n  direct: "<ans:payments/dev/main#password>"\n  quoted: "%s"\n' "$b64" "$sha" "$value"`)
 
-	srv := stubBackend(t, map[string]string{"payments/main#password": "s3cr3t"}, http.StatusOK, nil)
+	srv := stubBackend(t, map[string]string{"payments/dev/main#password": "s3cr3t"}, http.StatusOK, nil)
 	defer srv.Close()
 
 	out, errOut, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, "")
@@ -125,8 +125,8 @@ printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: pre\ndata:\n  b64: "
 func TestGenerateHelmMultipleValuesCleanup(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: multi\nversion: 0.1.0\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/main#first>\n")
-	writeTestFile(t, filepath.Join(dir, "extra.yaml"), "password: <ans:payments/main#second>\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/dev/main#first>\n")
+	writeTestFile(t, filepath.Join(dir, "extra.yaml"), "password: <ans:payments/dev/main#second>\n")
 
 	pathsFile := filepath.Join(t.TempDir(), "paths.txt")
 	dumpFile := filepath.Join(t.TempDir(), "dump.txt")
@@ -147,8 +147,8 @@ done
 printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: multi\n'`)
 
 	srv := stubBackend(t, map[string]string{
-		"payments/main#first":  "first-secret",
-		"payments/main#second": "second-secret",
+		"payments/dev/main#first":  "first-secret",
+		"payments/dev/main#second": "second-secret",
 	}, http.StatusOK, nil)
 	defer srv.Close()
 
@@ -209,9 +209,9 @@ exit 1`)
 func TestGenerateHelmBackendFailureEmitsNothing(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: backend\nversion: 0.1.0\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/main#missing>\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/dev/main#missing>\n")
 
-	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments/main#missing"})
+	srv := stubBackend(t, nil, http.StatusNotFound, []string{"payments/dev/main#missing"})
 	defer srv.Close()
 
 	out, _, err := execute(t, []string{"--backend", srv.URL, "--token", "test-token", "generate", "--path", dir}, "")
@@ -230,8 +230,8 @@ func TestGenerateHelmBackendFailureEmitsNothing(t *testing.T) {
 func TestGenerateHelmCleansTempOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "Chart.yaml"), "apiVersion: v2\nname: cleanup\nversion: 0.1.0\n")
-	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/main#first>\n")
-	writeTestFile(t, filepath.Join(dir, "extra.yaml"), "password: <ans:payments/main#second>\n")
+	writeTestFile(t, filepath.Join(dir, "values.yaml"), "password: <ans:payments/dev/main#first>\n")
+	writeTestFile(t, filepath.Join(dir, "extra.yaml"), "password: <ans:payments/dev/main#second>\n")
 
 	pathsFile := filepath.Join(t.TempDir(), "paths.txt")
 	t.Setenv("VALUES_PATHS", pathsFile)
@@ -248,8 +248,8 @@ echo 'chart failed' >&2
 exit 1`)
 
 	srv := stubBackend(t, map[string]string{
-		"payments/main#first":  "first-secret",
-		"payments/main#second": "second-secret",
+		"payments/dev/main#first":  "first-secret",
+		"payments/dev/main#second": "second-secret",
 	}, http.StatusOK, nil)
 	defer srv.Close()
 

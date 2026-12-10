@@ -18,6 +18,7 @@ const (
 	KindFieldDelete   Kind = "field_delete"
 	KindSecretChange  Kind = "secret_change"
 	KindSecretDelete  Kind = "secret_delete"
+	KindEnvDelete     Kind = "env_delete"
 	KindProjectDelete Kind = "project_delete"
 	KindReconcile     Kind = "reconcile"
 )
@@ -26,6 +27,7 @@ const (
 type Change struct {
 	Kind      Kind
 	Project   string
+	Env       string
 	Secret    string
 	Field     string
 	Actor     string

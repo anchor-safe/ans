@@ -36,16 +36,25 @@ export function projectRole(me: Me | null, project: string): Role | null {
   return binding(me, project)
 }
 
-/** Effective role on one secret: the strongest project or secret grant. */
-export function roleFor(me: Me | null, project: string, secret?: string): Role | null {
+/** Effective role on one environment: the strongest project or env grant. */
+export function envRole(me: Me | null, project: string, env: string): Role | null {
   if (isAdmin(me)) {
     return 'editor'
   }
   const inherited = projectRole(me, project) ?? (isDefaultViewer(me) ? 'viewer' : null)
+  return strongest(inherited, binding(me, `${project}/${env}`))
+}
+
+/** Effective role on one secret: the strongest project, env or secret grant. */
+export function roleFor(me: Me | null, project: string, env: string, secret?: string): Role | null {
+  if (isAdmin(me)) {
+    return 'editor'
+  }
+  const inherited = envRole(me, project, env)
   if (secret === undefined) {
     return inherited
   }
-  return strongest(inherited, binding(me, `${project}/${secret}`))
+  return strongest(inherited, binding(me, `${project}/${env}/${secret}`))
 }
 
 /** A project is visible through the viewer baseline, a project binding or any secret binding. */
@@ -64,12 +73,16 @@ export function canEdit(me: Me | null, project: string): boolean {
   return isAdmin(me) || projectRole(me, project) === 'editor'
 }
 
-export function canViewSecret(me: Me | null, project: string, secret: string): boolean {
-  return roleFor(me, project, secret) !== null
+export function canEditEnv(me: Me | null, project: string, env: string): boolean {
+  return isAdmin(me) || envRole(me, project, env) === 'editor'
 }
 
-export function canEditSecret(me: Me | null, project: string, secret: string): boolean {
-  return roleFor(me, project, secret) === 'editor'
+export function canViewSecret(me: Me | null, project: string, env: string, secret: string): boolean {
+  return roleFor(me, project, env, secret) !== null
+}
+
+export function canEditSecret(me: Me | null, project: string, env: string, secret: string): boolean {
+  return roleFor(me, project, env, secret) === 'editor'
 }
 
 export function canCreateProject(me: Me | null): boolean {
@@ -80,12 +93,11 @@ export function canCreateProject(me: Me | null): boolean {
  * Creating a secret needs a project editor or at least one secret editor
  * binding in the project; the backend still enforces the exact name.
  */
-export function canCreateSecret(me: Me | null, project: string): boolean {
+export function canCreateSecret(me: Me | null, project: string, env: string): boolean {
   if (canEdit(me, project)) {
     return true
   }
-  const prefix = `${project}/`
-  return me !== null && Object.entries(me.bindings).some(([scope, role]) => scope.startsWith(prefix) && role === 'editor')
+  return isAdmin(me) || binding(me, `${project}/${env}`) === 'editor'
 }
 
 export function describeBindings(bindings: Record<string, string>): string {

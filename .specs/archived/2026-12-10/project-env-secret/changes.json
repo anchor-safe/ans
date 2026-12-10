@@ -1,0 +1,1516 @@
+{
+  "version": 1,
+  "slug": "project-env-secret",
+  "base_sha": "3cf785db4efcc12ddf87afb194912d149b607998",
+  "head_sha": "3cf785db4efcc12ddf87afb194912d149b607998",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T10:39:12Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".gitignore",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T5.5"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-10-120000-dev-compose.md",
+      "status": "?",
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-10-121500-environment-pages.md",
+      "status": "?",
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-10-122500-sidebar-hierarchy.md",
+      "status": "?",
+      "tasks": [
+        "T5.4"
+      ]
+    },
+    {
+      "path": ".speckeep/constitution.summary.md",
+      "status": "M",
+      "additions": 17,
+      "deletions": 16
+    },
+    {
+      "path": ".speckeep/speckeep.yaml",
+      "status": "M",
+      "additions": 5
+    },
+    {
+      "path": ".specs/archived/2026-12-10/project-env-secret/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-10/project-env-secret/specs/project-env-secret/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-10/project-env-secret/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "CONSTITUTION.md",
+      "status": "M",
+      "additions": 80,
+      "deletions": 59
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 19,
+      "deletions": 1,
+      "tasks": [
+        "T5.5"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 26,
+      "deletions": 21,
+      "tasks": [
+        "T5.2",
+        "T5.5"
+      ]
+    },
+    {
+      "path": "cmd/ans/applications_test.go",
+      "status": "M",
+      "additions": 9,
+      "deletions": 9,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "cmd/ans/cli_test.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 13,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "cmd/ans/delete.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/generate_test.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 15,
+      "tasks": [
+        "T2.4",
+        "T3.5"
+      ]
+    },
+    {
+      "path": "cmd/ans/get.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/main.go",
+      "status": "M",
+      "additions": 37,
+      "deletions": 18,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/projects.go",
+      "status": "M",
+      "additions": 82,
+      "deletions": 22,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/resolve.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1
+    },
+    {
+      "path": "cmd/ans/resolve_test.go",
+      "status": "M",
+      "additions": 37,
+      "deletions": 6,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "cmd/ans/set.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/token.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 7,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/token_test.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T3.5"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?"
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4
+    },
+    {
+      "path": "deploy/compose/docker-compose.raft3.yml",
+      "status": "M",
+      "additions": 15
+    },
+    {
+      "path": "deploy/compose/docker-compose.yml",
+      "status": "M",
+      "additions": 16,
+      "tasks": [
+        "T5.5"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/NOTES.txt",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T5.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?"
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 24,
+      "deletions": 23,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 20,
+      "deletions": 17,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 15,
+      "deletions": 14,
+      "tasks": [
+        "T5.2",
+        "T5.5"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 20,
+      "deletions": 15,
+      "tasks": [
+        "T4.7",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "examples/cli/README.md",
+      "status": "M",
+      "additions": 21,
+      "deletions": 20
+    },
+    {
+      "path": "examples/cli/manifest.yaml",
+      "status": "M",
+      "additions": 8,
+      "deletions": 7
+    },
+    {
+      "path": "examples/cli/run.sh",
+      "status": "M",
+      "additions": 6,
+      "deletions": 5
+    },
+    {
+      "path": "internal/api/api_test.go",
+      "status": "M",
+      "additions": 78,
+      "deletions": 30,
+      "tasks": [
+        "T3.5",
+        "T3.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/applications.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T3.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/applications_test.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 12,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit_emit_test.go",
+      "status": "M",
+      "additions": 8,
+      "deletions": 5,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/audit_test.go",
+      "status": "M",
+      "additions": 18,
+      "deletions": 4,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/authorize.go",
+      "status": "M",
+      "additions": 33,
+      "deletions": 6,
+      "tasks": [
+        "T3.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/authorize_test.go",
+      "status": "M",
+      "additions": 61,
+      "deletions": 5,
+      "tasks": [
+        "T3.5",
+        "T3.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/changes_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/errors.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/forward_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 76,
+      "deletions": 40,
+      "tasks": [
+        "T3.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/identities_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/matrix_test.go",
+      "status": "M",
+      "additions": 12,
+      "deletions": 12,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-10-122500-sidebar-hierarchy.md",
+      "status": "?",
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 3,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 181,
+      "deletions": 22,
+      "tasks": [
+        "T3.1",
+        "T3.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/resolve_auth_test.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 9,
+      "deletions": 7,
+      "tasks": [
+        "T3.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/secret_create_test.go",
+      "status": "M",
+      "additions": 19,
+      "deletions": 15,
+      "tasks": [
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 53,
+      "deletions": 23,
+      "tasks": [
+        "T3.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/api/validation.go",
+      "status": "M",
+      "additions": 22,
+      "deletions": 5,
+      "tasks": [
+        "T3.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/audit/audit.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T1.7",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T1.7",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.7",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz.go",
+      "status": "M",
+      "additions": 93,
+      "deletions": 38,
+      "tasks": [
+        "T3.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authz_test.go",
+      "status": "M",
+      "additions": 40,
+      "deletions": 36,
+      "tasks": [
+        "T3.2",
+        "T3.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/authz/authztest/storetest.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T3.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/backup/document.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.9",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/backup/document_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.9",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/backup/service.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.9",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/client/client.go",
+      "status": "M",
+      "additions": 74,
+      "deletions": 34,
+      "tasks": [
+        "T2.3",
+        "T3.3",
+        "T3.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/client/client_test.go",
+      "status": "M",
+      "additions": 21,
+      "deletions": 21,
+      "tasks": [
+        "T3.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T3.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/changelog/2026-12-10-122500-sidebar-hierarchy.md",
+      "status": "?",
+      "tasks": [
+        "T3.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/crypto/crypto.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 4,
+      "tasks": [
+        "T1.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/crypto/crypto_test.go",
+      "status": "M",
+      "additions": 22,
+      "deletions": 18,
+      "tasks": [
+        "T1.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/model/model.go",
+      "status": "M",
+      "additions": 91,
+      "deletions": 45,
+      "tasks": [
+        "T1.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/model/model_test.go",
+      "status": "M",
+      "additions": 43,
+      "deletions": 33,
+      "tasks": [
+        "T1.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/audit.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T1.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/coordinator.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T1.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T1.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh_test.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 15,
+      "tasks": [
+        "T1.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/annotations.go",
+      "status": "M",
+      "additions": 5,
+      "deletions": 2,
+      "tasks": [
+        "T2.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/annotations_test.go",
+      "status": "M",
+      "additions": 7,
+      "deletions": 7,
+      "tasks": [
+        "T2.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/base64.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/base64_test.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/parse.go",
+      "status": "M",
+      "additions": 20,
+      "deletions": 5,
+      "tasks": [
+        "T2.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/parse_test.go",
+      "status": "M",
+      "additions": 22,
+      "deletions": 22,
+      "tasks": [
+        "T2.1",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/resolve.go",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T2.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/resolve_test.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 11,
+      "tasks": [
+        "T2.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/yaml.go",
+      "status": "M",
+      "additions": 28,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/resolve/yaml_test.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/stream.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/stream_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/bbolt.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/refs.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 4,
+      "tasks": [
+        "T1.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/stream.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/stream_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/document.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/document_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/refs.go",
+      "status": "M",
+      "additions": 29,
+      "deletions": 8,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/raft/snapshot_test.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T1.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/refindex.go",
+      "status": "M",
+      "additions": 19,
+      "deletions": 13,
+      "tasks": [
+        "T1.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 21,
+      "deletions": 10,
+      "tasks": [
+        "T1.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/refs.go",
+      "status": "M",
+      "additions": 18,
+      "deletions": 10,
+      "tasks": [
+        "T1.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/refs_test.go",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/storetest.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 10,
+      "tasks": [
+        "T1.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/audit/drill.sh",
+      "status": "M",
+      "additions": 6,
+      "deletions": 4,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/demo/configmap.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 7,
+      "deletions": 6,
+      "tasks": [
+        "T5.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 6,
+      "deletions": 4,
+      "tasks": [
+        "T5.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/filter/filter_test.go",
+      "status": "M",
+      "additions": 11,
+      "deletions": 11,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/filter/golden_test.go",
+      "status": "M",
+      "additions": 5,
+      "deletions": 5,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/filter/testdata/expected.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/filter/testdata/input.yaml",
+      "status": "M",
+      "additions": 7,
+      "deletions": 6,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/leak/leak_test.go",
+      "status": "M",
+      "additions": 13,
+      "deletions": 2,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "test/restore/restore_test.go",
+      "status": "M",
+      "additions": 112,
+      "deletions": 2,
+      "tasks": [
+        "T1.9",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-10-121500-environment-pages.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-10-122500-sidebar-hierarchy.md",
+      "status": "?",
+      "tasks": [
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 11,
+      "deletions": 9,
+      "tasks": [
+        "T4.7",
+        "T5.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T4.1",
+        "T4.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 6,
+      "deletions": 5,
+      "tasks": [
+        "T4.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 40,
+      "deletions": 11,
+      "tasks": [
+        "T4.1",
+        "T4.4",
+        "T4.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/audit.ts",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.test.ts",
+      "status": "?",
+      "tasks": [
+        "T4.2",
+        "T4.5",
+        "T4.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 103,
+      "deletions": 41,
+      "tasks": [
+        "T4.2",
+        "T4.6",
+        "T4.8",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "M",
+      "additions": 8,
+      "deletions": 6,
+      "tasks": [
+        "T4.1",
+        "T4.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.tsx",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T4.1",
+        "T4.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/ui.tsx",
+      "status": "M",
+      "additions": 8,
+      "deletions": 2,
+      "tasks": [
+        "T4.2",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 120,
+      "deletions": 30,
+      "tasks": [
+        "T4.3",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Audit.tsx",
+      "status": "M",
+      "additions": 25,
+      "deletions": 8,
+      "tasks": [
+        "T4.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Environment.tsx",
+      "status": "?",
+      "tasks": [
+        "T4.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/EnvironmentFlow.test.ts",
+      "status": "?",
+      "tasks": [
+        "T4.5",
+        "T4.7",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 228,
+      "deletions": 274,
+      "tasks": [
+        "T4.2",
+        "T4.6",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "M",
+      "additions": 5,
+      "deletions": 3,
+      "tasks": [
+        "T4.4",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.test.ts",
+      "status": "M",
+      "additions": 56,
+      "deletions": 39,
+      "tasks": [
+        "T4.5",
+        "T6.1"
+      ]
+    },
+    {
+      "path": "ui/src/permissions.ts",
+      "status": "M",
+      "additions": 22,
+      "deletions": 10,
+      "tasks": [
+        "T6.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".speckeep/constitution.summary.md",
+    ".speckeep/speckeep.yaml",
+    ".specs/archived/2026-12-10/project-env-secret/plan/tasks.md",
+    ".specs/archived/2026-12-10/project-env-secret/specs/project-env-secret/spec.md",
+    ".specs/archived/2026-12-10/project-env-secret/trace-meta.json",
+    "CONSTITUTION.md",
+    "cmd/ans/resolve.go",
+    "cmd/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+    "cmd/module-context/context.md",
+    "deploy/compose/docker-compose.raft3.yml",
+    "deploy/plugin/module-context/changelog/2026-12-10-114500-project-env-secret.md",
+    "examples/cli/README.md",
+    "examples/cli/manifest.yaml",
+    "examples/cli/run.sh"
+  ],
+  "declared_not_changed": [
+    ".specs/active/project-env-secret/evidence.md",
+    ".specs/active/project-env-secret/spec.md",
+    ".specs/active/project-env-secret/tasks.md",
+    "cmd/ans/generate.go",
+    "deploy/helm/templates/plugin-token-bootstrap.yaml",
+    "internal/**/module-context/",
+    "internal/api/changes.go",
+    "internal/restore/",
+    "internal/restore/restore_test.go",
+    "internal/store/raft/fsm_test.go",
+    "ui/src/jsonTree.test.ts"
+  ],
+  "artifacts": [
+    ".specs/active/project-env-secret/evidence.md",
+    ".specs/active/project-env-secret/proof/smoke.log",
+    ".specs/active/project-env-secret/spec.md",
+    ".specs/active/project-env-secret/tasks.md"
+  ]
+}

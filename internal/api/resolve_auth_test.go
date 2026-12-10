@@ -21,7 +21,7 @@ func TestResolveAuthorizationAllOrNothing(t *testing.T) {
 	env.identity(t, "viewer", token, false, map[string]authz.Role{"payments": authz.RoleViewer})
 
 	resp, body := doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"billing","secret":"main","field":"c"}]}`, token)
+		`{"refs":[{"project":"payments","env":"dev","secret":"main","field":"a"},{"project":"billing","env":"dev","secret":"main","field":"c"}]}`, token)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("mixed resolve: %d %s", resp.StatusCode, body)
 	}
@@ -41,12 +41,12 @@ func TestResolveAuthorizationAllOrNothing(t *testing.T) {
 		t.Fatalf("code = %q", envelope.Error.Code)
 	}
 	forbidden, _ := envelope.Error.Details["forbidden"].([]any)
-	if len(forbidden) != 1 || forbidden[0] != "billing/main#c" {
+	if len(forbidden) != 1 || forbidden[0] != "billing/dev/main#c" {
 		t.Fatalf("forbidden = %v", envelope.Error.Details["forbidden"])
 	}
 
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodPost, "/v1/resolve",
-		`{"refs":[{"project":"payments","secret":"main","field":"a"},{"project":"payments","secret":"main","field":"b"}]}`, token)
+		`{"refs":[{"project":"payments","env":"dev","secret":"main","field":"a"},{"project":"payments","env":"dev","secret":"main","field":"b"}]}`, token)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("allowed resolve: %d %s", resp.StatusCode, body)
 	}
@@ -56,7 +56,7 @@ func TestResolveAuthorizationAllOrNothing(t *testing.T) {
 	if err := json.Unmarshal(body, &ok); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if ok.Values["payments/main#a"] != "one" || ok.Values["payments/main#b"] != "two" {
+	if ok.Values["payments/dev/main#a"] != "one" || ok.Values["payments/dev/main#b"] != "two" {
 		t.Fatalf("values = %v", ok.Values)
 	}
 }

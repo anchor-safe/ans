@@ -23,20 +23,47 @@ func (s *Server) requireView(w http.ResponseWriter, r *http.Request, op, project
 	return false
 }
 
-func (s *Server) requireViewSecret(w http.ResponseWriter, r *http.Request, op, project, secret string) bool {
-	if s.authorizer.ViewSecret(principalFrom(r.Context()), project, secret) {
+func (s *Server) requireEditProject(w http.ResponseWriter, r *http.Request, op, project string) bool {
+	if s.authorizer.Edit(principalFrom(r.Context()), project) {
 		return true
 	}
-	s.emit(r.Context(), audit.Event{Op: op, Project: project, Secret: secret, Decision: "deny"})
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Decision: "deny"})
+	writeError(w, http.StatusForbidden, codeForbidden, "write access to this project is denied", nil)
+	return false
+}
+
+func (s *Server) requireViewEnv(w http.ResponseWriter, r *http.Request, op, project, env string) bool {
+	if s.authorizer.ViewEnv(principalFrom(r.Context()), project, env) {
+		return true
+	}
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Decision: "deny"})
+	writeError(w, http.StatusForbidden, codeForbidden, "access to this environment is denied", nil)
+	return false
+}
+
+func (s *Server) requireEditEnv(w http.ResponseWriter, r *http.Request, op, project, env string) bool {
+	if s.authorizer.EditEnv(principalFrom(r.Context()), project, env) {
+		return true
+	}
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Decision: "deny"})
+	writeError(w, http.StatusForbidden, codeForbidden, "write access to this environment is denied", nil)
+	return false
+}
+
+func (s *Server) requireViewSecret(w http.ResponseWriter, r *http.Request, op, project, env, secret string) bool {
+	if s.authorizer.ViewSecret(principalFrom(r.Context()), project, env, secret) {
+		return true
+	}
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Secret: secret, Decision: "deny"})
 	writeError(w, http.StatusForbidden, codeForbidden, "access to this secret is denied", nil)
 	return false
 }
 
-func (s *Server) requireEditSecret(w http.ResponseWriter, r *http.Request, op, project, secret string) bool {
-	if s.authorizer.EditSecret(principalFrom(r.Context()), project, secret) {
+func (s *Server) requireEditSecret(w http.ResponseWriter, r *http.Request, op, project, env, secret string) bool {
+	if s.authorizer.EditSecret(principalFrom(r.Context()), project, env, secret) {
 		return true
 	}
-	s.emit(r.Context(), audit.Event{Op: op, Project: project, Secret: secret, Decision: "deny"})
+	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Secret: secret, Decision: "deny"})
 	writeError(w, http.StatusForbidden, codeForbidden, "write access to this secret is denied", nil)
 	return false
 }

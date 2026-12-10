@@ -16,9 +16,26 @@ func requireProject(w http.ResponseWriter, project string) bool {
 	return true
 }
 
-// requireProjectSecret validates the pair used by secret routes.
-func requireProjectSecret(w http.ResponseWriter, project, secret string) bool {
+// requireEnv writes a 400 response when the environment name is invalid.
+func requireEnv(w http.ResponseWriter, env string) bool {
+	if !model.ValidEnv(env) {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid environment name", nil)
+		return false
+	}
+	return true
+}
+
+// requireProjectEnv validates the project/environment pair.
+func requireProjectEnv(w http.ResponseWriter, project, env string) bool {
 	if !requireProject(w, project) {
+		return false
+	}
+	return requireEnv(w, env)
+}
+
+// requireProjectEnvSecret validates the triple used by secret routes.
+func requireProjectEnvSecret(w http.ResponseWriter, project, env, secret string) bool {
+	if !requireProjectEnv(w, project, env) {
 		return false
 	}
 	if !model.ValidSecret(secret) {
@@ -28,9 +45,9 @@ func requireProjectSecret(w http.ResponseWriter, project, secret string) bool {
 	return true
 }
 
-// requireProjectSecretField validates the triple used by field routes.
-func requireProjectSecretField(w http.ResponseWriter, project, secret, field string) bool {
-	if !requireProjectSecret(w, project, secret) {
+// requireProjectEnvSecretField validates the quadruple used by field routes.
+func requireProjectEnvSecretField(w http.ResponseWriter, project, env, secret, field string) bool {
+	if !requireProjectEnvSecret(w, project, env, secret) {
 		return false
 	}
 	if !model.ValidField(field) {

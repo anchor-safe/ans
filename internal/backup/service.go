@@ -29,7 +29,7 @@ type SnapshotSource interface {
 	Snapshot(ctx context.Context) (Document, uint64, error)
 }
 
-// StreamingSnapshotSource writes the schema-3 document directly to w and
+// StreamingSnapshotSource writes the schema-4 document directly to w and
 // returns its meta plus the applied index. When implemented, the backup service
 // avoids materializing the whole document.
 type StreamingSnapshotSource interface {
