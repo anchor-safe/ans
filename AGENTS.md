@@ -1,5 +1,5 @@
 <!-- speckeep:start -->
-## SpecKeep
+## speckeep
 
 Primary context: `.speckeep/`. Languages: docs=English, agent=English, comments=English
 

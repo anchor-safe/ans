@@ -1,6 +1,6 @@
 ---
 name: spk-constitution
-description: SpecKeep phase "constitution" — Create or update the project constitution.
+description: speckeep phase "constitution" — Create or update the project constitution.
 ---
 
 # /spk-constitution

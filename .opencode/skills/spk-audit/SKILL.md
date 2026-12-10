@@ -1,6 +1,6 @@
 ---
 name: spk-audit
-description: SpecKeep phase "audit" — Independent audit in one skill: intent, evidence, diff, loop, scope.
+description: speckeep phase "audit" — Independent audit in one skill: intent, evidence, diff, loop, scope.
 ---
 
 # /spk-audit

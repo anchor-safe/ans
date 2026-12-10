@@ -1,6 +1,6 @@
 ---
 name: spk-grill
-description: SpecKeep phase "grill" — Optional pre-flight: resolve the design tree and recommend do or package.
+description: speckeep phase "grill" — Optional pre-flight: resolve the design tree and recommend do or package.
 ---
 
 # /spk-grill

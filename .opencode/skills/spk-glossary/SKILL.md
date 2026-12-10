@@ -1,6 +1,6 @@
 ---
 name: spk-glossary
-description: SpecKeep phase "glossary" — Create or update the shared domain-language glossary.
+description: speckeep phase "glossary" — Create or update the shared domain-language glossary.
 ---
 
 # /spk-glossary

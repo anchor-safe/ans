@@ -1,6 +1,6 @@
 ---
 name: spk-repo-map
-description: SpecKeep phase "repo-map" — Update REPOSITORY_MAP.md navigation index.
+description: speckeep phase "repo-map" — Update REPOSITORY_MAP.md navigation index.
 ---
 
 # /spk-repo-map

@@ -1,4 +1,4 @@
-# SpecKeep Command Reference
+# speckeep Command Reference
 
 Load this file only when the current phase did not name the command you need. Phase prompts live in `.speckeep/templates/prompts/`; each `/spk-<phase>` skill is self-contained.
 
@@ -45,7 +45,7 @@ Run `./.speckeep/scripts/check-ready.sh <phase> <slug>` before a gated phase. Au
 ## Close (CLI-only)
 
 - `speckeep archive <slug> .` — default: archive artifacts only (PR/manual merge, deferred/abandoned). Completed archives require closed tasks, `Proof:` on every `[x]` task, and `verify: pass` when `workflow.verify: required`; non-completed statuses may park incomplete work. Legacy completed features without `Proof:` must add evidence or be archived with a non-completed status and a reason.
-- `speckeep archive <slug> .` never commits — it only moves artifacts, so the human reviews and commits. `speckeep finish <slug> .` — local close: archive + commit the snapshot + merge `--no-ff` into the base branch + delete the local feature branch. Use only when the user explicitly asks to merge/close. If the worktree is dirty, `finish --commit` commits only the feature scope and refuses unmapped files (`--allow-unmapped` includes them). If the user names a target branch, pass `--into <branch>` (e.g. `--into dev`); it must exist locally. Never pushes or deletes remote branches.
+- `speckeep archive <slug> .` never commits — it only moves artifacts, so the human reviews and commits. `speckeep finish <slug> .` — local close: archive + commit the snapshot + merge `--no-ff` into the base branch + delete the local feature branch. Use only when the user explicitly asks to merge/close. If the worktree is dirty, `finish --commit` commits code and archive as one feature commit and refuses unmapped files (`--allow-unmapped` includes them); `--squash` collapses the feature into one target-branch commit. If the user names a target branch, pass `--into <branch>` (e.g. `--into dev`); it must exist locally. Never pushes or deletes remote branches.
 
 For a stack (`catalog → knowledge → agent`) close the top feature: `speckeep finish <slug> . --stack` merges into the nearest ancestor branch and suggests the next `finish`.
 

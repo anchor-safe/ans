@@ -1,6 +1,6 @@
 ---
 name: spk-package
-description: SpecKeep phase "package" — Package lane: multi-surface/risky work → spec + tasks + implement (+ optional audit).
+description: speckeep phase "package" — Package lane: multi-surface/risky work → spec + tasks + implement (+ optional audit).
 ---
 
 # /spk-package

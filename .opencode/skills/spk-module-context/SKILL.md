@@ -1,6 +1,6 @@
 ---
 name: spk-module-context
-description: SpecKeep phase "module-context" — Document a module: write/refresh module-context/context.md for a folder (purpose, how it works, contracts).
+description: speckeep phase "module-context" — Document a module: write/refresh module-context/context.md for a folder (purpose, how it works, contracts).
 ---
 
 # /spk-module-context
