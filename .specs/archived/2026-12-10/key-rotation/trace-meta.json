@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "key-rotation",
+  "base_sha": "83854efa6503ca095f7bf4184445419565d2affc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T18:49:17Z",
+  "head_sha": "d5ddda991a62d350b8ab3e0376a19bf8d84398e8",
+  "branch": "feature/key-rotation"
+}
