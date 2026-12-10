@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "crow-health",
+  "base_sha": "6c8efaadc49701713eee1238eeb884cb32c07022",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T19:27:49Z",
+  "head_sha": "8f15554b9d6339cc7ee44b9a9e072dbcfd8ac6e0",
+  "branch": "feature/crow-health"
+}
