@@ -378,6 +378,22 @@ The backend cannot write a Kubernetes Secret; the Secret update and node restart
 - Use additive rotation and re-encryption before retiring an old key; see [Key rotation](#key-rotation). Never delete a key still used by live records or backups.
 - Keep the key out of Git, out of CI logs and out of the same backup destination as the data.
 
+### Anchorage custody
+
+`ans-backend anchorage` is the optional custody service that keeps the keyset
+encrypted at rest instead of putting `master.key` in a Secret. It starts
+`moored`, serves the keyset only after an operator casts off, and exports an
+age-encrypted `lifeboat` for recovery. Full API, states and threat model:
+[anchorage.md](anchorage.md).
+
+- A restart of one replica can `take a tow` from a live peer; a full cold start
+  needs the passphrase or a lifeboat, by design.
+- Keep key escrow enabled. The lifeboat is a second offline copy, not a
+  replacement for escrow.
+- Kubernetes Secret storage, TokenReview identity and Helm wiring are not part
+  of this release; the value API still reads `--key-file` until the integration
+  package lands.
+
 ## Upgrades
 
 1. Run the restore drill against the current backup.
