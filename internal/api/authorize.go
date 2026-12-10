@@ -32,24 +32,6 @@ func (s *Server) requireEditProject(w http.ResponseWriter, r *http.Request, op, 
 	return false
 }
 
-func (s *Server) requireViewEnv(w http.ResponseWriter, r *http.Request, op, project, env string) bool {
-	if s.authorizer.ViewEnv(principalFrom(r.Context()), project, env) {
-		return true
-	}
-	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Decision: "deny"})
-	writeError(w, http.StatusForbidden, codeForbidden, "access to this environment is denied", nil)
-	return false
-}
-
-func (s *Server) requireEditEnv(w http.ResponseWriter, r *http.Request, op, project, env string) bool {
-	if s.authorizer.EditEnv(principalFrom(r.Context()), project, env) {
-		return true
-	}
-	s.emit(r.Context(), audit.Event{Op: op, Project: project, Env: env, Decision: "deny"})
-	writeError(w, http.StatusForbidden, codeForbidden, "write access to this environment is denied", nil)
-	return false
-}
-
 func (s *Server) requireViewSecret(w http.ResponseWriter, r *http.Request, op, project, env, secret string) bool {
 	if s.authorizer.ViewSecret(principalFrom(r.Context()), project, env, secret) {
 		return true

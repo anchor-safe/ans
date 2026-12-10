@@ -269,7 +269,7 @@ func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, er
 		Refs []wireRef `json:"refs"`
 	}{Refs: make([]wireRef, 0, len(refs))}
 	for _, ref := range refs {
-		body.Refs = append(body.Refs, wireRef{Project: ref.Project, Env: ref.Env, Secret: ref.Secret, Field: ref.Field})
+		body.Refs = append(body.Refs, wireRef(ref))
 	}
 	var out struct {
 		Values map[string]string `json:"values"`
