@@ -8,6 +8,7 @@
 - `internal/store/` — `Store`/`AuditStore`/`ReferenceStore` contracts and shared test backend — `internal/store/module-context/context.md`
 - `internal/store/raft/` — replicated FSM, Raft node and store adapter — `internal/store/raft/module-context/context.md`
 - `internal/store/refindex/` — application/field reference buckets and index export — `internal/store/refindex/module-context/context.md`, `internal/store/refindex/module-context/changelog/`
+- `internal/anchorage/` — keyset custody service: encrypted envelope, moored/underway, peer tow and lifeboat — `internal/anchorage/module-context/context.md`, `internal/anchorage/module-context/changelog/`
 - `internal/store/backupdoc/` — streaming schema-3 backup document writer — `internal/store/backupdoc/module-context/context.md`, `internal/store/backupdoc/module-context/changelog/`
 - `internal/refresh/` — targeted debounced Argo hard refresh, reconciliation and audit — `internal/refresh/module-context/context.md`, `internal/refresh/module-context/changelog/`
 - `internal/resolve/` — reference grammar, operations and batch resolution — `internal/resolve/module-context/context.md`
@@ -25,6 +26,7 @@
 ## Entry Points
 
 - `cmd/ans-backend/main.go` — backend process: config, store/key bootstrap, API server, refresh wiring, graceful shutdown, offline restore
+- `cmd/ans-backend/anchorage.go` — `ans-backend anchorage` keyset custody mode (file envelope, HTTP API, peer tow)
 - `cmd/ans/main.go` — CLI root: cobra commands, flags and exit codes
 - `internal/api/router.go` — API router, middleware and route table
 - `deploy/plugin/plugin.yaml` — Argo CD CMP sidecar definition

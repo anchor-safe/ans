@@ -1,0 +1,79 @@
+== a status
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+updated: 2026-12-10T20:35:12Z
+== b status after tow
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+peers: http://a:8090
+updated: 2026-12-10T20:35:14Z
+== a store
+600 /data/anchorage-keyset.json
+{"format":"ans-anchorage-1","version":1,"kdf":{"algorithm":"argon2id","time":3,"memory":65536,"threads":4},"salt":"bkMzd
+== restart a
+ Container anchorage-smoke-a-1 Restarting 
+ Container anchorage-smoke-a-1 Started 
+curl: (56) Recv failure: Соединение разорвано другой стороной
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+updated: 2026-12-10T20:35:15Z
+== stop a
+ Container anchorage-smoke-a-1 Stopping 
+ Container anchorage-smoke-a-1 Stopped 
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+peers: http://a:8090
+updated: 2026-12-10T20:35:14Z
+== start a
+ Container anchorage-smoke-a-1 Starting 
+ Container anchorage-smoke-a-1 Started 
+curl: (56) Recv failure: Соединение разорвано другой стороной
+state: moored
+initialized: true
+version: 1
+updated: 2026-12-10T20:35:18Z
+== b while a moored
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+peers: http://a:8090
+updated: 2026-12-10T20:35:14Z
+== cast off a
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+updated: 2026-12-10T20:35:18Z
+
+== cold start without passphrase
+state: moored
+initialized: true
+version: 1
+updated: 2026-12-10T20:34:20Z
+== cast off after cold start
+state: underway
+initialized: true
+version: 1
+primary key: 3298205135
+key ids: [3298205135]
+updated: 2026-12-10T20:35:31Z
+== a log
+a-1  | time=2026-12-10T20:35:28.013Z level=WARN msg="anchorage is moored; cast off over the API or restart with --passphrase-file"
+a-1  | time=2026-12-10T20:35:28.013Z level=INFO msg="anchorage listening" addr=:8090 tls=false
+a-1  | time=2026-12-10T20:35:31.087Z level=INFO msg="anchorage underway" version=1
+a-1  | time=2026-12-10T20:35:31.087Z level=INFO msg="anchorage event" op=cast_off decision=allow remote=172.24.0.1
