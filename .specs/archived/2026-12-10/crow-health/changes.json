@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "slug": "crow-health",
+  "base_sha": "6c8efaadc49701713eee1238eeb884cb32c07022",
+  "head_sha": "8f15554b9d6339cc7ee44b9a9e072dbcfd8ac6e0",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T19:27:49Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "8f15554b9d6339cc7ee44b9a9e072dbcfd8ac6e0",
+      "subject": "feat: Crow's Nest node health"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-10-223000-crow-health.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 56,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "clusterHealthAdapter"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-10-223000-crow-health.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/compose/raft3-smoke.sh",
+      "status": "M",
+      "additions": 42,
+      "deletions": 2,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 11,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "internal/api/cluster_health.go",
+      "status": "A",
+      "additions": 306,
+      "tasks": [
+        "T1.1",
+        "T1.2"
+      ],
+      "anchors": [
+        "clusterHealth",
+        "clusterNode"
+      ]
+    },
+    {
+      "path": "internal/api/cluster_health_test.go",
+      "status": "A",
+      "additions": 266,
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "TestClusterHealthAggregatesMembers"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 29,
+      "deletions": 25,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-10-223000-crow-health.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 36,
+      "deletions": 31,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-10-223000-crow-health.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 34,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "ClusterHealth"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Operations.test.ts",
+      "status": "M",
+      "additions": 104,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Operations.tsx",
+      "status": "M",
+      "additions": 93,
+      "deletions": 3,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "Operations"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    ".specs/active/crow-health/drill.log",
+    ".specs/active/crow-health/evidence.md",
+    ".specs/active/crow-health/spec.md",
+    ".specs/active/crow-health/tasks.md"
+  ],
+  "artifacts": [
+    ".specs/active/crow-health/drill.log",
+    ".specs/active/crow-health/evidence.md",
+    ".specs/active/crow-health/spec.md",
+    ".specs/active/crow-health/tasks.md"
+  ]
+}
