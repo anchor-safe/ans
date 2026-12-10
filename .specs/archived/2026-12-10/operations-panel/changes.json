@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "slug": "operations-panel",
+  "base_sha": "32365f42894eada6a3358d4e441860e5c67a710b",
+  "head_sha": "4626a6ebb07f3e1d24a9085593ceec06e6114605",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T19:01:41Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "4626a6ebb07f3e1d24a9085593ceec06e6114605",
+      "subject": "feat: Read-only operations panel"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-10-210000-operations-panel.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-10-210000-operations-panel.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 58,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 6,
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Operations.test.ts",
+      "status": "A",
+      "additions": 131,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Operations.tsx",
+      "status": "A",
+      "additions": 259,
+      "tasks": [
+        "T2.1",
+        "T2.2"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    ".specs/active/operations-panel/evidence.md",
+    ".specs/active/operations-panel/spec.md",
+    ".specs/active/operations-panel/tasks.md",
+    "ui/src/components/RequireAdmin.test.ts"
+  ],
+  "artifacts": [
+    ".specs/active/operations-panel/evidence.md",
+    ".specs/active/operations-panel/spec.md",
+    ".specs/active/operations-panel/tasks.md"
+  ]
+}

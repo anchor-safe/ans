@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "operations-panel",
+  "base_sha": "32365f42894eada6a3358d4e441860e5c67a710b",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T19:01:41Z",
+  "head_sha": "4626a6ebb07f3e1d24a9085593ceec06e6114605",
+  "branch": "feature/operations-panel"
+}
