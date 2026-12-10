@@ -75,9 +75,12 @@ func (f *fakeBackup) List(context.Context) ([]backup.Object, error) {
 }
 
 func TestBackupAdminAPI(t *testing.T) {
-	last := &backup.RunStatus{StartedAt: time.Unix(1, 0).UTC(), FinishedAt: time.Unix(2, 0).UTC(), OK: true, ObjectKey: "key"}
+	last := &backup.RunStatus{StartedAt: time.Unix(1, 0).UTC(), FinishedAt: time.Unix(2, 0).UTC(), OK: true, ObjectKey: "key", Pruned: 2}
 	service := &fakeBackup{
-		status:  backup.Status{Enabled: true, Bucket: "ans-backups", Prefix: "dev", Schedule: "0 2 * * *", Last: last},
+		status: backup.Status{
+			Enabled: true, Bucket: "ans-backups", Prefix: "dev", Schedule: "0 2 * * *", Last: last,
+			Retention: backup.RetentionStatus{MaxSnapshots: 30, MaxAge: "2160h0m0s", MinSnapshots: 2, Enabled: true},
+		},
 		objects: []backup.Object{{Key: "dev/a.snapshot.json.gz", Size: 10, LastModified: time.Unix(3, 0).UTC()}},
 	}
 	env := newBackupEnv(t, service)
@@ -92,6 +95,9 @@ func TestBackupAdminAPI(t *testing.T) {
 	}
 	if !status.Enabled || status.Bucket != "ans-backups" || status.Last == nil || !status.Last.OK {
 		t.Fatalf("status = %+v", status)
+	}
+	if !status.Retention.Enabled || status.Retention.MaxSnapshots != 30 || status.Retention.MinSnapshots != 2 || status.Last.Pruned != 2 {
+		t.Fatalf("retention status = %+v", status)
 	}
 
 	resp, body = doAuthRequest(t, env.server.URL, http.MethodGet, "/v1/backups", "", testToken)

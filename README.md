@@ -86,7 +86,7 @@ Argo CD namespace when the plugin is enabled:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.6.0 \
+  --version 0.6.1 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -164,7 +164,7 @@ tar -czf "ans-key-$(date +%F).tgz" devkeys/master.key
 docker compose -f deploy/compose/docker-compose.yml start backend
 ```
 
-Restore is the same in reverse. The automated drill is `go test -race ./test/restore`. The full procedure, incident playbook and pre-deployment checklist live in [docs/runbook.md](docs/runbook.md).
+Restore is the same in reverse. The automated drill is `go test -race ./test/restore`. Backup retention is opt-in: set `backup.retention.maxSnapshots` / `maxAge` / `minSnapshots` in Helm values (or `ANS_BACKUP_RETENTION_*`), and grant `DeleteObject` on the backup prefix. The full procedure, incident playbook and pre-deployment checklist live in [docs/runbook.md](docs/runbook.md).
 
 ## Argo CD integration
 

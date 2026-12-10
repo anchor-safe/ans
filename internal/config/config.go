@@ -41,6 +41,19 @@ type ArgoConfig struct {
 	Retries            int
 }
 
+// BackupRetentionConfig controls opt-in pruning of old S3 backup objects.
+// Zero limits disable pruning; MinSnapshots is always a hard floor.
+type BackupRetentionConfig struct {
+	MaxSnapshots int
+	MaxAge       time.Duration
+	MinSnapshots int
+}
+
+// Enabled reports whether either retention limit is configured.
+func (r BackupRetentionConfig) Enabled() bool {
+	return r.MaxSnapshots > 0 || r.MaxAge > 0
+}
+
 // BackupConfig configures logical snapshots to S3-compatible storage.
 // AccessKey and SecretKey are populated from the environment only.
 type BackupConfig struct {
@@ -57,6 +70,7 @@ type BackupConfig struct {
 	KMSKey             string
 	Schedule           string
 	Timeout            time.Duration
+	Retention          BackupRetentionConfig
 	AccessKey          string
 	SecretKey          string
 }
@@ -158,6 +172,9 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("backup-s3-kms-key", "", "KMS key id for SSE-KMS")
 	fs.String("backup-schedule", "", "cron schedule in UTC")
 	fs.Duration("backup-timeout", 0, "backup run timeout")
+	fs.Int("backup-retention-max-snapshots", 0, "maximum snapshots to keep; 0 disables the count limit")
+	fs.Duration("backup-retention-max-age", 0, "maximum snapshot age; 0 disables the age limit")
+	fs.Int("backup-retention-min-snapshots", 0, "snapshots always kept (minimum 1)")
 	fs.Bool("key-escrow-enabled", false, "enable age-encrypted key escrow")
 	fs.String("key-escrow-age-recipient", "", "age X25519 recipient for key escrow")
 	fs.String("key-escrow-s3-endpoint", "", "escrow S3-compatible endpoint as host[:port]")
@@ -221,6 +238,9 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("backup.s3.kms_key", "")
 	v.SetDefault("backup.schedule", "0 2 * * *")
 	v.SetDefault("backup.timeout", "15m")
+	v.SetDefault("backup.retention.max_snapshots", 0)
+	v.SetDefault("backup.retention.max_age", "0s")
+	v.SetDefault("backup.retention.min_snapshots", 2)
 	v.SetDefault("key_escrow.enabled", false)
 	v.SetDefault("key_escrow.recipient", "")
 	v.SetDefault("key_escrow.s3.endpoint", "")
@@ -294,6 +314,9 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"backup-s3-kms-key", "backup.s3.kms_key"},
 		{"backup-schedule", "backup.schedule"},
 		{"backup-timeout", "backup.timeout"},
+		{"backup-retention-max-snapshots", "backup.retention.max_snapshots"},
+		{"backup-retention-max-age", "backup.retention.max_age"},
+		{"backup-retention-min-snapshots", "backup.retention.min_snapshots"},
 		{"key-escrow-enabled", "key_escrow.enabled"},
 		{"key-escrow-age-recipient", "key_escrow.recipient"},
 		{"key-escrow-s3-endpoint", "key_escrow.s3.endpoint"},
@@ -352,8 +375,13 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			KMSKey:             v.GetString("backup.s3.kms_key"),
 			Schedule:           v.GetString("backup.schedule"),
 			Timeout:            v.GetDuration("backup.timeout"),
-			AccessKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_ACCESS_KEY")),
-			SecretKey:          strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_SECRET_KEY")),
+			Retention: BackupRetentionConfig{
+				MaxSnapshots: v.GetInt("backup.retention.max_snapshots"),
+				MaxAge:       v.GetDuration("backup.retention.max_age"),
+				MinSnapshots: v.GetInt("backup.retention.min_snapshots"),
+			},
+			AccessKey: strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_ACCESS_KEY")),
+			SecretKey: strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_SECRET_KEY")),
 		},
 		KeyEscrow: KeyEscrowConfig{
 			Enabled:            v.GetBool("key_escrow.enabled"),
@@ -492,6 +520,18 @@ func (b BackupConfig) Validate() error {
 	}
 	if b.Timeout <= 0 {
 		errs = append(errs, errors.New("backup timeout must be positive"))
+	}
+	if b.Retention.MaxSnapshots < 0 {
+		errs = append(errs, errors.New("backup retention max snapshots must not be negative"))
+	}
+	if b.Retention.MaxAge < 0 {
+		errs = append(errs, errors.New("backup retention max age must not be negative"))
+	}
+	if b.Retention.MinSnapshots < 1 {
+		errs = append(errs, errors.New("backup retention min snapshots must be at least 1"))
+	}
+	if b.Retention.MaxSnapshots > 0 && b.Retention.MinSnapshots > b.Retention.MaxSnapshots {
+		errs = append(errs, errors.New("backup retention min snapshots must not exceed max snapshots"))
 	}
 	switch b.SSE {
 	case "", "none", "AES256":
@@ -674,6 +714,9 @@ func (c Config) Redacted() map[string]string {
 		"backup.sse":                      c.Backup.SSE,
 		"backup.schedule":                 c.Backup.Schedule,
 		"backup.timeout":                  c.Backup.Timeout.String(),
+		"backup.retention.max_snapshots":  fmt.Sprintf("%d", c.Backup.Retention.MaxSnapshots),
+		"backup.retention.max_age":        c.Backup.Retention.MaxAge.String(),
+		"backup.retention.min_snapshots":  fmt.Sprintf("%d", c.Backup.Retention.MinSnapshots),
 		"backup.access_key":               accessKey,
 		"backup.secret_key":               secretKey,
 		"key_escrow.enabled":              fmt.Sprintf("%t", c.KeyEscrow.Enabled),

@@ -45,25 +45,36 @@ func (f SnapshotSourceFunc) Snapshot(ctx context.Context) (Document, uint64, err
 
 // RunStatus is the outcome of one backup attempt.
 type RunStatus struct {
-	StartedAt   time.Time `json:"started_at"`
-	FinishedAt  time.Time `json:"finished_at"`
-	OK          bool      `json:"ok"`
-	Error       string    `json:"error,omitempty"`
-	ObjectKey   string    `json:"object_key,omitempty"`
-	ManifestKey string    `json:"manifest_key,omitempty"`
-	Size        int64     `json:"size,omitempty"`
-	SHA256      string    `json:"sha256,omitempty"`
+	StartedAt      time.Time `json:"started_at"`
+	FinishedAt     time.Time `json:"finished_at"`
+	OK             bool      `json:"ok"`
+	Error          string    `json:"error,omitempty"`
+	ObjectKey      string    `json:"object_key,omitempty"`
+	ManifestKey    string    `json:"manifest_key,omitempty"`
+	Size           int64     `json:"size,omitempty"`
+	SHA256         string    `json:"sha256,omitempty"`
+	Pruned         int       `json:"pruned,omitempty"`
+	RetentionError string    `json:"retention_error,omitempty"`
+}
+
+// RetentionStatus is the value-free retention policy exposed by the admin API.
+type RetentionStatus struct {
+	MaxSnapshots int    `json:"max_snapshots"`
+	MaxAge       string `json:"max_age,omitempty"`
+	MinSnapshots int    `json:"min_snapshots"`
+	Enabled      bool   `json:"enabled"`
 }
 
 // Status is the current service state exposed by the admin API.
 type Status struct {
-	Enabled  bool       `json:"enabled"`
-	Bucket   string     `json:"bucket,omitempty"`
-	Prefix   string     `json:"prefix,omitempty"`
-	Schedule string     `json:"schedule,omitempty"`
-	Running  bool       `json:"running"`
-	Last     *RunStatus `json:"last,omitempty"`
-	NextRun  *time.Time `json:"next_run,omitempty"`
+	Enabled   bool            `json:"enabled"`
+	Bucket    string          `json:"bucket,omitempty"`
+	Prefix    string          `json:"prefix,omitempty"`
+	Schedule  string          `json:"schedule,omitempty"`
+	Running   bool            `json:"running"`
+	Last      *RunStatus      `json:"last,omitempty"`
+	NextRun   *time.Time      `json:"next_run,omitempty"`
+	Retention RetentionStatus `json:"retention"`
 }
 
 // ServiceOptions configures the backup service.
@@ -78,6 +89,7 @@ type ServiceOptions struct {
 	SSE        string
 	Schedule   string
 	Timeout    time.Duration
+	Retention  RetentionPolicy
 	TempDir    string
 	Now        func() time.Time
 	NewRunID   func() string
@@ -114,6 +126,12 @@ func NewService(opts ServiceOptions) *Service {
 		logger = slog.Default()
 	}
 	opts.Logger = logger
+	if opts.Retention.MinSnapshots < 1 {
+		opts.Retention.MinSnapshots = 1
+	}
+	if opts.Retention.MaxSnapshots > 0 && opts.Retention.MinSnapshots > opts.Retention.MaxSnapshots {
+		opts.Retention.MinSnapshots = opts.Retention.MaxSnapshots
+	}
 	return &Service{opts: opts, now: now, id: id}
 }
 
@@ -127,6 +145,12 @@ func (s *Service) Status() Status {
 		Prefix:   s.opts.Prefix,
 		Schedule: s.opts.Schedule,
 		Running:  s.running,
+		Retention: RetentionStatus{
+			MaxSnapshots: s.opts.Retention.MaxSnapshots,
+			MaxAge:       retentionAge(s.opts.Retention.MaxAge),
+			MinSnapshots: s.opts.Retention.MinSnapshots,
+			Enabled:      s.opts.Retention.Enabled(),
+		},
 	}
 	if s.last != nil {
 		copy := *s.last
@@ -363,7 +387,24 @@ func (s *Service) run(ctx context.Context) (*RunStatus, error) {
 	status.ManifestKey = manifestKey
 	status.Size = archive.Size
 	status.SHA256 = archive.SHA256
+	if s.opts.Retention.Enabled() {
+		pruned, pruneErr := PruneBackups(ctx, s.opts.Objects, s.opts.Prefix, clusterID, s.opts.Retention, s.now().UTC())
+		status.Pruned = pruned
+		if pruneErr != nil {
+			status.RetentionError = pruneErr.Error()
+			s.opts.Logger.Warn("backup retention failed", "error", pruneErr, "pruned", pruned)
+		} else {
+			s.opts.Logger.Info("backup retention complete", "pruned", pruned)
+		}
+	}
 	return finish(nil)
+}
+
+func retentionAge(value time.Duration) string {
+	if value <= 0 {
+		return ""
+	}
+	return value.String()
 }
 
 func randomID() string {

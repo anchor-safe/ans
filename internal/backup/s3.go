@@ -138,6 +138,13 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return object, nil
 }
 
+func (s *S3) Delete(ctx context.Context, key string) error {
+	if err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{}); err != nil {
+		return fmt.Errorf("s3 delete %s: %w", key, err)
+	}
+	return nil
+}
+
 func (s *S3) List(ctx context.Context, prefix string) ([]Object, error) {
 	channel := s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true})
 	var out []Object

@@ -212,6 +212,12 @@ spec:
               value: {{ .Values.backup.schedule | quote }}
             - name: ANS_BACKUP_TIMEOUT
               value: {{ .Values.backup.timeout | quote }}
+            - name: ANS_BACKUP_RETENTION_MAX_SNAPSHOTS
+              value: {{ .Values.backup.retention.maxSnapshots | quote }}
+            - name: ANS_BACKUP_RETENTION_MAX_AGE
+              value: {{ .Values.backup.retention.maxAge | quote }}
+            - name: ANS_BACKUP_RETENTION_MIN_SNAPSHOTS
+              value: {{ .Values.backup.retention.minSnapshots | quote }}
             - name: ANS_BACKUP_S3_ACCESS_KEY
               valueFrom:
                 secretKeyRef:

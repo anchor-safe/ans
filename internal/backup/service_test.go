@@ -10,16 +10,19 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
 type memObjects struct {
-	mu   sync.Mutex
-	puts map[string][]byte
-	fail error
-	list []Object
+	mu        sync.Mutex
+	puts      map[string][]byte
+	fail      error
+	list      []Object
+	deletes   []string
+	deleteErr error
 }
 
 func newMemObjects() *memObjects { return &memObjects{puts: map[string][]byte{}} }
@@ -45,7 +48,22 @@ func (m *memObjects) Get(context.Context, string) (io.ReadCloser, error) {
 func (m *memObjects) List(context.Context, string) ([]Object, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return append([]Object(nil), m.list...), nil
+	out := append([]Object(nil), m.list...)
+	for key := range m.puts {
+		out = append(out, Object{Key: key})
+	}
+	return out, nil
+}
+
+func (m *memObjects) Delete(_ context.Context, key string) error {
+	if m.deleteErr != nil {
+		return m.deleteErr
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.deletes = append(m.deletes, key)
+	delete(m.puts, key)
+	return nil
 }
 
 func testService(t *testing.T) (*Service, *memObjects, string) {
@@ -222,6 +240,21 @@ func TestServiceDisabled(t *testing.T) {
 	}
 	if _, err := service.List(context.Background()); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("list error = %v", err)
+	}
+}
+
+func TestServiceRetentionFailureKeepsBackupOK(t *testing.T) {
+	service, objects, _ := testService(t)
+	service.opts.Retention = RetentionPolicy{MaxSnapshots: 1, MinSnapshots: 1}
+	oldSnapshot, oldManifest := pairKeys("ans-backups", "cluster-1", time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC), "old")
+	objects.list = []Object{{Key: oldSnapshot}, {Key: oldManifest}}
+	objects.deleteErr = errors.New("delete denied")
+	status, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !status.OK || status.Pruned != 0 || !strings.Contains(status.RetentionError, "delete denied") {
+		t.Fatalf("status = %+v", status)
 	}
 }
 

@@ -234,7 +234,7 @@ Not protected against:
 ## Constitution Metadata
 
 - Version: 2.0.0
-- Product version: 0.6.0
+- Product version: 0.6.1
 - Ratified: 2026-11-26
 - Last Amended: 2026-12-10
 

@@ -66,4 +66,4 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - Backups and escrow never include the keyset; data backup carries `key_sha256`, escrow wraps the keyset to a public age recipient. Keep the age identity and keyset backup separate from S3.
 - Scheduled backups run only on the leader; the source is a consistent FSM/bbolt export, never a live file copy. Restore is offline into a fresh directory; three-node topology rebuild stays PVC/re-bootstrap.
 - Key escrow uses a separate bucket/credentials; a changed keyset re-escrows over the stable `<store-id>/master.key.age` path (rotation is not implemented). Private age identity is restore-only.
-- `insecure_skip_verify` disables S3 TLS checks, off by default; prefer a custom CA. SSE `none` is only for local MinIO. Retention is bucket lifecycle; the backend has no `DeleteObject`.
+- `insecure_skip_verify` disables S3 TLS checks, off by default; prefer a custom CA. SSE `none` is only for local MinIO. Backup retention is opt-in: after a successful upload the backend may delete complete snapshot/manifest pairs under the current cluster prefix, keeping `min_snapshots`.

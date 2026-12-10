@@ -37,6 +37,10 @@ func TestS3RoundTrip(t *testing.T) {
 <Name>ans-backups</Name><Prefix>prefix/</Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>
 <Contents><Key>prefix/object.json.gz</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified><ETag>"etag"</ETag><Size>5</Size><StorageClass>STANDARD</StorageClass></Contents>
 </ListBucketResult>`)
+		case r.Method == http.MethodDelete:
+			key := strings.TrimPrefix(r.URL.Path, "/ans-backups/")
+			delete(puts, key)
+			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodGet:
 			w.Header().Set("Content-Length", "5")
 			w.Header().Set("Last-Modified", "Thu, 01 Jan 2026 00:00:00 GMT")
@@ -93,6 +97,13 @@ func TestS3RoundTrip(t *testing.T) {
 	}
 	if len(objects) != 1 || objects[0].Key != "prefix/object.json.gz" || objects[0].Size != 5 {
 		t.Fatalf("objects = %+v", objects)
+	}
+
+	if err := client.Delete(ctx, "prefix/object.json.gz"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, ok := puts["prefix/object.json.gz"]; ok {
+		t.Fatal("object was not deleted")
 	}
 }
 

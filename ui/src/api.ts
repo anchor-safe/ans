@@ -181,6 +181,15 @@ export interface BackupRunStatus {
   manifest_key?: string
   size?: number
   sha256?: string
+  pruned?: number
+  retention_error?: string
+}
+
+export interface BackupRetention {
+  max_snapshots: number
+  max_age?: string
+  min_snapshots: number
+  enabled: boolean
 }
 
 export interface BackupStatus {
@@ -191,6 +200,7 @@ export interface BackupStatus {
   running: boolean
   last?: BackupRunStatus
   next_run?: string
+  retention?: BackupRetention
 }
 
 export interface BackupObject {
