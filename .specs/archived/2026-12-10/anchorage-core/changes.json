@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "slug": "anchorage-core",
+  "base_sha": "e22a78731326cc2b1e1fde614ff4c9924236ca56",
+  "head_sha": "11b0636dbcf9f59fd466340654a231ca387c01f5",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T20:44:21Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "11b0636dbcf9f59fd466340654a231ca387c01f5",
+      "subject": "feat: Anchorage core — keyset custody service"
+    }
+  ],
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-10-231500-anchorage-core.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/anchorage.go",
+      "status": "A",
+      "additions": 255,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "runAnchorage"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/anchorage_test.go",
+      "status": "A",
+      "additions": 49,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "cmd/ans/anchorage.go",
+      "status": "A",
+      "additions": 276,
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "newAnchorageCommand"
+      ]
+    },
+    {
+      "path": "cmd/ans/anchorage_test.go",
+      "status": "A",
+      "additions": 70,
+      "tasks": [
+        "T3.4"
+      ],
+      "anchors": [
+        "TestAnchorageCallReadsStatus"
+      ]
+    },
+    {
+      "path": "cmd/ans/main.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-10-231500-anchorage-core.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/anchorage.md",
+      "status": "A",
+      "additions": 117,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 16,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "go.mod",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/blob.go",
+      "status": "A",
+      "additions": 222,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "sealNew"
+      ]
+    },
+    {
+      "path": "internal/anchorage/blob_test.go",
+      "status": "A",
+      "additions": 117,
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "TestSealOpenRoundTrip"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/changelog/2026-12-10-231500-anchorage-core.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/context.md",
+      "status": "A",
+      "additions": 48,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server.go",
+      "status": "A",
+      "additions": 288,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "Handler"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server_test.go",
+      "status": "A",
+      "additions": 217,
+      "tasks": [
+        "T3.3"
+      ],
+      "anchors": [
+        "TestCastOffKeysetReplaceAndMoor"
+      ]
+    },
+    {
+      "path": "internal/anchorage/service.go",
+      "status": "A",
+      "additions": 445,
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "Service"
+      ]
+    },
+    {
+      "path": "internal/anchorage/service_test.go",
+      "status": "A",
+      "additions": 228,
+      "tasks": [
+        "T3.2"
+      ],
+      "anchors": [
+        "TestLifeboatRecovery"
+      ]
+    },
+    {
+      "path": "internal/anchorage/store.go",
+      "status": "A",
+      "additions": 100,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/store_test.go",
+      "status": "A",
+      "additions": 51,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/crypto/keyset.go",
+      "status": "A",
+      "additions": 50,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "GenerateKeyset"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-10-231500-anchorage-core.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    ".specs/active/anchorage-core/compose.log",
+    ".specs/active/anchorage-core/evidence.md",
+    ".specs/active/anchorage-core/smoke.log",
+    ".specs/active/anchorage-core/spec.md",
+    ".specs/active/anchorage-core/tasks.md",
+    "cmd/ans-backend/main.go"
+  ],
+  "artifacts": [
+    ".specs/active/anchorage-core/compose.log",
+    ".specs/active/anchorage-core/evidence.md",
+    ".specs/active/anchorage-core/smoke.log",
+    ".specs/active/anchorage-core/spec.md",
+    ".specs/active/anchorage-core/tasks.md"
+  ]
+}
