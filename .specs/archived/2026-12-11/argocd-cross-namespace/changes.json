@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "slug": "argocd-cross-namespace",
+  "base_sha": "d78b2d5d07e7242cbc7fed981a3a47e9c1663587",
+  "head_sha": "f88bed9f8b89f0fb8ce1364150cf7978f9376246",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-10T23:20:49Z",
+  "dirty": true,
+  "commits": [
+    {
+      "sha": "f88bed9f8b89f0fb8ce1364150cf7978f9376246",
+      "subject": "feat: Argo CD plugin across namespaces"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-11-020000-argocd-cross-namespace.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/files/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 5,
+      "deletions": 3,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-11-020000-argocd-cross-namespace.md",
+      "status": "A",
+      "additions": 7,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/NOTES.txt",
+      "status": "M",
+      "additions": 7,
+      "deletions": 4,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/_helpers.tpl",
+      "status": "M",
+      "additions": 25,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/plugin-token-bootstrap.yaml",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/plugin-token-rbac.yaml",
+      "status": "M",
+      "additions": 36,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/repo-server-patch.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 4,
+      "tasks": [
+        "T1.1",
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 8,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 28,
+      "deletions": 3,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 13,
+      "deletions": 8,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/helm/argocd-cross-namespace.sh",
+      "status": "A",
+      "additions": 66,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-11-020000-argocd-cross-namespace.md",
+      "status": "A",
+      "additions": 6,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    }
+  ],
+  "declared_not_changed": [
+    ".specs/active/argocd-cross-namespace/evidence.md",
+    ".specs/active/argocd-cross-namespace/spec.md",
+    ".specs/active/argocd-cross-namespace/tasks.md"
+  ],
+  "artifacts": [
+    ".specs/active/argocd-cross-namespace/evidence.md",
+    ".specs/active/argocd-cross-namespace/spec.md",
+    ".specs/active/argocd-cross-namespace/tasks.md"
+  ]
+}
