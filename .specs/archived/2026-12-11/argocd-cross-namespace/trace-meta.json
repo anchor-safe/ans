@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "argocd-cross-namespace",
+  "base_sha": "d78b2d5d07e7242cbc7fed981a3a47e9c1663587",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T23:20:49Z",
+  "head_sha": "f88bed9f8b89f0fb8ce1364150cf7978f9376246",
+  "branch": "feature/argocd-cross-namespace"
+}

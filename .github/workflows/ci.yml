@@ -53,6 +53,7 @@ jobs:
           version: v3.18.4
       - run: helm lint deploy/helm
       - run: bash test/helm/anchorage-render.sh
+      - run: bash test/helm/argocd-cross-namespace.sh
       - run: helm template ans deploy/helm --set argocd.enabled=true >/dev/null
       - name: Install kubeconform
         run: |

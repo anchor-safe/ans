@@ -7,6 +7,8 @@
 # missing), and fail the Job on an inconclusive response.
 set -eu
 
+PLUGIN_NAMESPACE="${PLUGIN_NAMESPACE:-$ANS_NAMESPACE}"
+
 ME_BODY="${ME_BODY:-/tmp/ans-plugin-me.json}"
 IDS_BODY="${IDS_BODY:-/tmp/ans-plugin-identities.json}"
 ME_ATTEMPTS="${ME_ATTEMPTS:-20}"
@@ -27,7 +29,7 @@ wait_for_backend() {
 
 # 0 = keep the token, 1 = rotate it, 2 = cannot validate it right now.
 validate_existing_token() {
-  existing="$(kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null || true)"
+  existing="$(kubectl -n "$PLUGIN_NAMESPACE" get secret "$PLUGIN_SECRET" -o jsonpath='{.data.token}' 2>/dev/null | base64 -d 2>/dev/null || true)"
   [ -n "$existing" ] || return 2
   attempt=1
   while :; do
@@ -68,7 +70,7 @@ rotate_or_create() {
   fi
   token="$(printf '%s' "$response" | jq -r '.token // empty')"
   [ -n "$token" ] || { echo "identity response has no token"; return 1; }
-  kubectl -n "$ANS_NAMESPACE" create secret generic "$PLUGIN_SECRET" --from-literal=token="$token" --dry-run=client -o yaml | kubectl -n "$ANS_NAMESPACE" apply -f -
+  kubectl -n "$PLUGIN_NAMESPACE" create secret generic "$PLUGIN_SECRET" --from-literal=token="$token" --dry-run=client -o yaml | kubectl -n "$PLUGIN_NAMESPACE" apply -f -
   echo "plugin token bootstrapped"
 }
 
@@ -78,7 +80,7 @@ main() {
   [ -n "$root_token" ] || { echo "root token is missing"; return 1; }
   body="$(jq -n --arg name "$IDENTITY_NAME" --argjson defaultViewer "$DEFAULT_VIEWER" --argjson canRegister "$CAN_REGISTER_APPS" --argjson bindings "$BINDINGS" '{name:$name,admin:false,default_viewer:$defaultViewer,can_register_apps:$canRegister,bindings:$bindings,expires_in:0}')"
 
-  if [ "$ROTATE_ON_UPGRADE" != "true" ] && kubectl -n "$ANS_NAMESPACE" get secret "$PLUGIN_SECRET" >/dev/null 2>&1; then
+  if [ "$ROTATE_ON_UPGRADE" != "true" ] && kubectl -n "$PLUGIN_NAMESPACE" get secret "$PLUGIN_SECRET" >/dev/null 2>&1; then
     if validate_existing_token; then
       if id="$(identity_id)"; then
         if [ -n "$id" ]; then

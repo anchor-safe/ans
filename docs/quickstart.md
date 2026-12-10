@@ -188,20 +188,25 @@ sidecar is namespace-bound:
 - the sidecar's `ANS_TOKEN` is a `secretKeyRef`, and a Secret reference cannot
   cross namespaces.
 
-To use the plugin, install the chart into the Argo CD namespace and apply the
-rendered patch there:
+For a cross-namespace setup, keep this release in `ans` and point the chart at
+the Argo CD namespace:
 
 ```bash
-helm upgrade --install ans ... -n argocd --set argocd.enabled=true
-kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
+helm upgrade --install ans ... -n ans --create-namespace \
+  --set argocd.enabled=true \
+  --set argocd.namespace=argocd \
+  --set argocd.pluginToken.bootstrap=true
+
+kubectl -n ans get configmap ans-anchor-safe-repo-server-patch \
   -o jsonpath='{.data.patch\.yaml}' \
   | kubectl -n argocd patch deployment argocd-repo-server --patch-file /dev/stdin
 ```
 
-See [argo.md](argo.md). Installing the core elsewhere is fine as long as you do
-not expect the generated patch to work unchanged; a cross-namespace setup needs
-a copy of the scoped token Secret in the Argo CD namespace and a matching
-`secretKeyRef`.
+The chart creates the scoped plugin token Secret in `argocd`; the root token
+stays in `ans`. Helm needs permission to create the Role/RoleBinding there. If
+the token is managed elsewhere, use
+`--set argocd.pluginToken.existingSecret=<name>` instead of bootstrap. See
+[argo.md](argo.md).
 
 ## Without Anchorage
 

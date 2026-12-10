@@ -6,7 +6,8 @@ Cross-package tests that prove the product promises rather than a single unit: n
 
 ## Responsibilities
 
-- Owns: `leak` (plaintext never reaches disk, logs or audit), `restore` (backup/restore drill, negative case without the key), the kind e2e refresh rotation (`REFRESH=1`) and the Anchorage kind e2e (`e2e-kind/anchorage/run.sh`).
+- Owns: `leak` (plaintext never reaches disk, logs or audit), `restore` (backup/restore drill, negative case without the key), the kind e2e refresh rotation (`REFRESH=1`) the Anchorage kind e2e (`e2e-kind/anchorage/run.sh`) and the Helm render checks
+under `test/helm/`.
 - Does not own: API semantics (see `internal/api` tests), crypto or storage unit tests.
 
 ## How it works

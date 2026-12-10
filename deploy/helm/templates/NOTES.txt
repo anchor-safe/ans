@@ -1,3 +1,5 @@
+{{- $argocdNamespace := include "anchor-safe.argocdNamespace" . -}}
+{{- $pluginSecret := include "anchor-safe.pluginTokenSecret" . -}}
 Anchor Safe is installed.
 
 Backend (in-cluster): http://{{ include "anchor-safe.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}{{ include "anchor-safe.basePath" . }}
@@ -8,7 +10,8 @@ production-shaped clusters.
 {{- if .Values.argocd.pluginToken.bootstrap }}
 
 The scoped plugin token is bootstrapped by a post-install Job. Wait for it to
-create `<fullname>-plugin-token` before applying the repo-server patch.
+create `{{ $pluginSecret }}` in `{{ $argocdNamespace }}` before applying the
+repo-server patch.
 {{- end }}
 
 Token:
@@ -20,18 +23,18 @@ CLI:
 
 {{- if .Values.argocd.enabled }}
 
-Argo CD integration (install this release into the Argo CD namespace):
+Argo CD integration (release in `{{ .Release.Namespace }}`, repo-server in `{{ $argocdNamespace }}`):
 
   1. Patch the repo-server (re-apply after every Argo CD upgrade):
      kubectl -n {{ .Release.Namespace }} get configmap {{ include "anchor-safe.fullname" . }}-repo-server-patch \
        -o jsonpath='{.data.patch\.yaml}' \
-       | kubectl -n {{ .Release.Namespace }} patch deployment {{ .Values.argocd.repoServerName }} --patch-file /dev/stdin
+       | kubectl -n {{ $argocdNamespace }} patch deployment {{ .Values.argocd.repoServerName }} --patch-file /dev/stdin
 
   2. Set `plugin.name: ans` in each Application source that should use the plugin.
      There is no marker file; sources without the plugin name render natively.
 
   3. Restart the repo-server after this chart upgrade so the sidecar reloads the CMP config:
-     kubectl -n {{ .Release.Namespace }} rollout restart deploy/{{ .Values.argocd.repoServerName }}
+     kubectl -n {{ $argocdNamespace }} rollout restart deploy/{{ .Values.argocd.repoServerName }}
 
   4. Sync; failures are fail-closed and name the missing reference.
 {{- end }}

@@ -1,6 +1,7 @@
 {{- if and .Values.argocd.enabled .Values.argocd.pluginToken.bootstrap }}
 {{- $fullname := include "anchor-safe.fullname" . }}
-{{- $pluginSecret := default (printf "%s-plugin-token" $fullname) .Values.argocd.pluginToken.secretName }}
+{{- $pluginSecret := include "anchor-safe.pluginTokenSecret" . }}
+{{- $argocdNamespace := include "anchor-safe.argocdNamespace" . }}
 {{- $bindings := .Values.argocd.pluginToken.bindings | default dict }}
 apiVersion: batch/v1
 kind: Job
@@ -48,6 +49,8 @@ spec:
               value: {{ include "anchor-safe.basePath" . | quote }}
             - name: ANS_NAMESPACE
               value: {{ .Release.Namespace | quote }}
+            - name: PLUGIN_NAMESPACE
+              value: {{ $argocdNamespace | quote }}
             - name: ROOT_SECRET
               value: {{ printf "%s-token" $fullname | quote }}
             - name: PLUGIN_SECRET
@@ -112,12 +115,14 @@ spec:
           args:
             - |
               set -eu
-              kubectl -n "$ANS_NAMESPACE" delete secret "$PLUGIN_SECRET" --ignore-not-found
+              kubectl -n "$PLUGIN_NAMESPACE" delete secret "$PLUGIN_SECRET" --ignore-not-found
           env:
             - name: HOME
               value: /tmp
             - name: ANS_NAMESPACE
               value: {{ .Release.Namespace | quote }}
+            - name: PLUGIN_NAMESPACE
+              value: {{ $argocdNamespace | quote }}
             - name: PLUGIN_SECRET
               value: {{ $pluginSecret | quote }}
           securityContext:

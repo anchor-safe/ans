@@ -24,6 +24,11 @@ automounting; TLS is terminated outside the chart.
   `drop-anchor`, uses a memory-backed `/keys`, mounts the token Secret and
   passes `--key-source=anchorage`, `--anchorage-url` and
   `--anchorage-token-file`.
+- Argo CD integration supports a cross-namespace install: `argocd.namespace`
+  points at the repo-server namespace, the bootstrap Job writes the scoped
+  plugin token there with a narrow Role/RoleBinding, and the patch is applied
+  in that namespace. `argocd.pluginToken.existingSecret` covers an externally
+  managed token. Same-namespace output is unchanged.
 - `anchorage-*.yaml` deploys a two-replica Anchorage StatefulSet, a headless
   Service for peer tow, a ClusterIP Service for consumers, a generated token
   Secret, a Role restricted to the envelope Secret, an optional PDB and an

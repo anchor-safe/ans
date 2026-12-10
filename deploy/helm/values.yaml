@@ -172,8 +172,11 @@ resources:
 
 argocd:
   # Enable to create the CMP ConfigMap and the repo-server patch.
-  # Install this chart into the Argo CD namespace so the sidecar can use the token Secret.
   enabled: false
+  # Namespace where the Argo CD repo-server runs. Empty keeps the release
+  # namespace. Set it when ans lives in its own namespace; the chart then
+  # creates the scoped plugin token there and grants its Job narrow RBAC.
+  namespace: ""
   repoServerName: argocd-repo-server
   pluginImage:
     repository: ghcr.io/anchor-safe/ans-plugin
@@ -203,6 +206,10 @@ argocd:
   pluginToken:
     bootstrap: false
     secretName: ""
+    # Existing scoped token Secret in argocd.namespace. Use instead of
+    # bootstrap when the token is managed outside Helm. Mutually exclusive
+    # with bootstrap=true.
+    existingSecret: ""
     identityName: "ans-plugin"
     defaultViewer: true
     canRegisterApps: true
