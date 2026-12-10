@@ -80,3 +80,28 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- join "," $items -}}
 {{- end -}}
+
+{{- define "anchor-safe.argocdNamespace" -}}
+{{- default .Release.Namespace .Values.argocd.namespace -}}
+{{- end -}}
+
+{{- define "anchor-safe.pluginTokenSecret" -}}
+{{- if .Values.argocd.pluginToken.existingSecret -}}
+{{- .Values.argocd.pluginToken.existingSecret -}}
+{{- else if .Values.argocd.pluginToken.bootstrap -}}
+{{- default (printf "%s-plugin-token" (include "anchor-safe.fullname" .)) .Values.argocd.pluginToken.secretName -}}
+{{- else -}}
+{{- printf "%s-token" (include "anchor-safe.fullname" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "anchor-safe.validateArgocd" -}}
+{{- if .Values.argocd.enabled -}}
+{{- if and .Values.argocd.pluginToken.bootstrap .Values.argocd.pluginToken.existingSecret -}}
+{{- fail "argocd.pluginToken.bootstrap and argocd.pluginToken.existingSecret are mutually exclusive" -}}
+{{- end -}}
+{{- if and (ne (include "anchor-safe.argocdNamespace" .) .Release.Namespace) (not .Values.argocd.pluginToken.bootstrap) (not .Values.argocd.pluginToken.existingSecret) -}}
+{{- fail "cross-namespace Argo CD requires argocd.pluginToken.bootstrap=true or argocd.pluginToken.existingSecret" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

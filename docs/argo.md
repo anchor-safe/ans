@@ -21,7 +21,7 @@ docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7
 docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.0  .
 ```
 
-2. Install the chart **into the Argo CD namespace** when the integration is enabled, so the sidecar can read the token Secret:
+2. Install the chart. The simplest layout puts it in the Argo CD namespace:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
@@ -30,6 +30,30 @@ helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
   --set argocd.enabled=true
 ```
 
+### Cross-namespace install
+
+Keep the backend in its own namespace and the plugin in Argo CD:
+
+```bash
+helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
+  --version 0.7.0 \
+  -n ans --create-namespace \
+  --set argocd.enabled=true \
+  --set argocd.namespace=argocd \
+  --set argocd.pluginToken.bootstrap=true
+```
+
+The chart creates the scoped `<fullname>-plugin-token` Secret in `argocd` and a
+Role/RoleBinding for the bootstrap ServiceAccount there. Helm needs permission
+to create those objects in the Argo CD namespace. The root token stays in the
+release namespace.
+
+If the token is managed outside Helm, pass
+`--set argocd.pluginToken.existingSecret=<name>` instead of `bootstrap=true`.
+The Secret must exist in `argocd` and contain a scoped ans token under `token`.
+A cross-namespace install without `bootstrap` or `existingSecret` fails to
+render rather than producing a patch that cannot resolve its Secret.
+
 Use `--set image.repository=...` and `--set argocd.pluginImage.repository=...`
 for a mirror. The GHCR images and chart are public, so no login is required;
 a private mirror needs `helm registry login` and image pull secrets. See
@@ -37,10 +61,11 @@ a private mirror needs `helm registry login` and image pull secrets. See
 
 The first start generates the key at `/keys/master.key` on its own PVC and a 32-character token in `ans-anchor-safe-token`. No unseal, no manual key generation.
 
-3. Patch the repo-server (the chart cannot own a third-party Deployment):
+3. Patch the repo-server (the chart cannot own a third-party Deployment). Read
+   the ConfigMap from the release namespace and patch in the Argo CD namespace:
 
 ```bash
-kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
+kubectl -n ans get configmap ans-anchor-safe-repo-server-patch \
   -o jsonpath='{.data.patch\.yaml}' \
   | kubectl -n argocd patch deployment argocd-repo-server --patch-file /dev/stdin
 ```
