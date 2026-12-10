@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "anchorage-integration",
+  "base_sha": "275c43bda3dd9546eca50c52a904dd7997c49853",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-10T23:13:39Z",
+  "head_sha": "a2391f4f78c7435ac7e0d98a35df004a71d7b142",
+  "branch": "feature/anchorage-integration"
+}
