@@ -12,7 +12,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 ## How it works
 
 - `model`: schema-4 `Index` maps environment names to metadata and secret names to opaque IDs/revisions/fields; `SecretDocument` holds the environment, in-memory values and the persisted ciphertext envelope. Owns name/ID regexes, caps and typed AAD.
-- `crypto`: loads/creates the Tink keyset; `Encrypt` seals a document with AAD, `Decrypt` reverses it and re-validates project/revision.
+- `crypto`: loads/creates the Tink keyset; additive rotation keeps old keys, re-encrypts through the API, and retirement removes only an explicitly unused key; `Encrypt` seals a document with AAD, `Decrypt` reverses it and re-validates project/revision.
 - `store`: `ReadProject` verifies leadership and exposes a reader; `PutProject` is one index CAS plus secret puts/deletes; `authz.Store` keeps hash-only identities.
 - `store/bbolt`: one file; `meta` store id, `projects` indexes, `secrets` `project/<opaque-id>`, identities/hash index. `ExportDocument`/`ImportDocument` round-trip backups.
 - `store/raft`: replicated FSM on `store.db` plus `raft.db`/snapshots; its snapshot uses the shared backup document; export/import expose the same logical state.
@@ -63,7 +63,7 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - Encrypt the index and every changed secret before the single `PutProject`; plaintext must never reach store, logs or audit.
 - A decrypt failure sets `readyz=not_ready` with `key_mismatch`; it is a circuit breaker, not a per-request flag.
 - Caps: 64 KiB per value, 1 MiB per index/secret/body; project metadata never includes values; one leadership check per `ReadProject`.
-- Backups and escrow never include the keyset; data backup carries `key_sha256`, escrow wraps the keyset to a public age recipient. Keep the age identity and keyset backup separate from S3.
+- Backups and escrow never include plaintext; data backup carries `key_sha256` and per-backup `key_ids`, escrow wraps the current keyset to a public age recipient. Keep the age identity and keyset backup separate from S3.
 - Scheduled backups run only on the leader; the source is a consistent FSM/bbolt export, never a live file copy. Restore is offline into a fresh directory; three-node topology rebuild stays PVC/re-bootstrap.
 - Key escrow uses a separate bucket/credentials; a changed keyset re-escrows over the stable `<store-id>/master.key.age` path (rotation is not implemented). Private age identity is restore-only.
 - `insecure_skip_verify` disables S3 TLS checks, off by default; prefer a custom CA. SSE `none` is only for local MinIO. Backup retention is opt-in: after a successful upload the backend may delete complete snapshot/manifest pairs under the current cluster prefix, keeping `min_snapshots`.

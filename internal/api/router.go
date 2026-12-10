@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -77,6 +78,10 @@ type Server struct {
 	keyEscrow    KeyEscrowService
 	clusterAdmin ClusterAdmin
 	metrics      *metrics.Metrics
+
+	maintenance atomic.Bool
+	keyMu       sync.Mutex
+	keyJob      keyRotationStatus
 
 	handler http.Handler
 }
@@ -160,6 +165,12 @@ func New(opts Options) (*Server, error) {
 		r.Get("/me", s.me)
 		r.Group(func(r chi.Router) {
 			r.Use(s.forward)
+			r.Get("/keys/status", s.keyStatus)
+			r.Post("/keys/reencrypt", s.reencryptKeys)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.forward)
+			r.Use(s.requireActive)
 			r.Get("/projects", s.listProjects)
 			r.Post("/projects", s.createProject)
 			r.Get("/projects/{project}", s.getProject)

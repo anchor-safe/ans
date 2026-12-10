@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/anchor-safe/ans/internal/crypto"
 )
 
 // ReadManifest reads and validates a manifest file.
@@ -120,7 +122,21 @@ func VerifyLimit(manifest Manifest, archivePath, keyFile string, maxBytes int64)
 	if err != nil {
 		return Document{}, err
 	}
-	if fingerprint != manifest.KeySHA256 {
+	if len(manifest.KeyIDs) > 0 {
+		available, err := crypto.KeyIDsFromFile(keyFile)
+		if err != nil {
+			return Document{}, err
+		}
+		have := make(map[uint32]struct{}, len(available))
+		for _, id := range available {
+			have[id] = struct{}{}
+		}
+		for _, id := range manifest.KeyIDs {
+			if _, ok := have[id]; !ok {
+				return Document{}, fmt.Errorf("keyset does not contain backup key id %d", id)
+			}
+		}
+	} else if fingerprint != manifest.KeySHA256 {
 		return Document{}, fmt.Errorf("keyset fingerprint does not match the backup")
 	}
 	doc, err := ReadDocumentLimit(archivePath, maxBytes)

@@ -34,7 +34,7 @@ export ANS_TOKEN=dev-token-0123456789
 ./bin/ans get payments/dev/database#db-password; echo
 ```
 
-The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`; a one-shot `init-key` Compose service makes a fresh checkout work without a manual key step. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
+The first start creates `devkeys/master.key` (mode `0600`) and `data/store.db`; a one-shot `drop-anchor` Compose service makes a fresh checkout work without a manual key step. Compose builds the backend from `deploy/backend/Dockerfile` or uses `ANS_BACKEND_IMAGE` when it is already present locally.
 
 If `data/` was created by a pre-0.6 build, run `make dev-reset`: it stops the stack, moves the old dev store to `data.bak.<timestamp>`, and starts again on an empty schema-4 store. `data/raft3` and `devkeys` are preserved.
 
@@ -86,7 +86,7 @@ Argo CD namespace when the plugin is enabled:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.6.1 \
+  --version 0.7.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -129,6 +129,10 @@ ans --token "$ROOT" token revoke <id>
 ```
 
 `viewer` can list, reveal and resolve a bound project, environment or secret; `editor` can also create, replace and delete secrets and fields; a project editor creates environments, and admins manage identities. A project without a binding is invisible; an environment binding exposes only that environment, and a secret binding only that secret. Project, environment and secret grants are additive: the strongest role wins. See [docs/auth.md](docs/auth.md).
+
+## Key rotation
+
+Use `ans-backend key rotate` to add a new primary key, update the shared key Secret and restart every backend node, then start `POST /v1/keys/reencrypt` and watch `GET /v1/keys/status`. Old keys stay for decryption and old backups remain restorable until every backup using them expires. See [docs/runbook.md](docs/runbook.md#key-rotation).
 
 ## Web UI
 

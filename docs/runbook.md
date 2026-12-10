@@ -25,7 +25,7 @@ with:
 ans-backend --init-key --key-file /path/to/master.key
 ```
 
-The Helm chart's pre-install keygen Job does this for Kubernetes; Compose uses
+The Helm chart's pre-install `drop-anchor` Job does this for Kubernetes; Compose uses
 `devkeys/master.key`. A missing key is a deliberate fail-fast, not a reason to
 delete the data file.
 
@@ -272,7 +272,7 @@ ANS_KEY_ESCROW_S3_SECRET_KEY=...
 
 - The leader runs escrow after the store identity is ready; admins can press **Escrow now** on `/backups`.
 - The status shows the public recipient, last result and keyset fingerprint; it never shows the private identity.
-- A changed keyset is re-escrowed; v1 overwrites the stable `<store-id>/master.key.age` object. Key rotation is not implemented.
+- A changed keyset is re-escrowed; v1 overwrites the stable `<store-id>/master.key.age` object with the current keyset, including old keys until retirement. See [Key rotation](#key-rotation).
 - Identity loss makes escrow useless. Store it in a different system from the escrow bucket (password manager, KMS-escrowed secret, offline media).
 - Restore unlocks explicitly:
 
@@ -320,11 +320,62 @@ Record the date, the backup names and the operator in the change log. A restore 
 
 Negative drill: restore `data/` **without** the key and confirm reads fail with `key_mismatch` and no value is returned.
 
+## Key rotation
+
+Rotation is additive: a new AES-256-GCM key becomes primary, old keys stay in the keyset for decryption. Existing records keep their old key until the re-encrypt job rewrites them. Do not retire an old key before re-encryption and backup-inventory checks finish.
+
+1. Take a fresh backup and verify it restores.
+2. Stop writes to the release and rotate a copy of the keyset:
+
+   ```bash
+   kubectl -n argocd get secret ans-anchor-safe-key \
+     -o jsonpath='{.data.master\.key}' | base64 -d > /tmp/master.key
+   ans-backend key rotate --key-file /tmp/master.key --out /tmp/master.key.new
+   ans-backend key info --key-file /tmp/master.key.new
+   ```
+
+3. Replace the key Secret and restart every backend node with the same keyset:
+
+   ```bash
+   kubectl -n argocd create secret generic ans-anchor-safe-key \
+     --from-file=master.key=/tmp/master.key.new \
+     --dry-run=client -o yaml | kubectl apply -f -
+   kubectl -n argocd rollout restart statefulset/ans-anchor-safe
+   kubectl -n argocd rollout status statefulset/ans-anchor-safe
+   ```
+
+4. Confirm every node reports the same key IDs, then start re-encryption as an admin:
+
+   ```bash
+   curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+     "$ANS_BACKEND/v1/keys/reencrypt"
+   curl -fsS -H "Authorization: Bearer $TOKEN" "$ANS_BACKEND/v1/keys/status"
+   ```
+
+   Value routes return `503` while `maintenance` is true. The job rewrites every project index and secret under the new primary. If it fails, old keys are still present; fix the cause and retry. Do not retire anything.
+
+5. Take and verify a new backup. Old backups remain restorable while every key ID in their manifest is still present in the keyset.
+
+6. Retire an old key only after re-encryption and after all backups using it have expired. Run against a stopped store and the backup inventory:
+
+   ```bash
+   ANS_BACKUP_S3_ACCESS_KEY=... ANS_BACKUP_S3_SECRET_KEY=... \
+   ans-backend key retire --key-file /tmp/master.key.new --key-id <old-id> \
+     --data-dir /srv/ans/data \
+     --s3-endpoint minio.example:9000 --s3-bucket ans-backups --s3-prefix ans-backups
+   ```
+
+   The command scans live FSM records and backup manifests. It refuses if the key is still used. If the backup inventory is unavailable or a legacy manifest has no `key_ids`, it refuses unless `--force` is explicitly supplied after manual review. Run it only against a stopped store; in a three-node cluster, confirm the Raft logs have been compacted/snapshotted after re-encryption before retiring a key that old log entries may still reference.
+
+7. Back up the new keyset and escrow it separately. A changed keyset is re-escrowed with all keys it contains.
+
+The backend cannot write a Kubernetes Secret; the Secret update and node restart are operator steps. Keep the pre-rotation keyset until re-encryption and restore verification are complete.
+
 ## Key management
 
 - The keyset must be mode `0600`; the backend refuses looser permissions.
 - **Losing the key loses every stored value.** There is no recovery path and no backdoor.
-- Do not rotate or delete the key file in this build: rotation is not implemented. The keyset format supports multiple keys, so a future `ans rotate` will not require rewriting data.
+- Use additive rotation and re-encryption before retiring an old key; see [Key rotation](#key-rotation). Never delete a key still used by live records or backups.
 - Keep the key out of Git, out of CI logs and out of the same backup destination as the data.
 
 ## Upgrades

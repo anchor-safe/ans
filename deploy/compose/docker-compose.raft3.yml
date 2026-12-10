@@ -27,12 +27,12 @@ x-node: &node
     retries: 12
   restart: unless-stopped
   depends_on:
-    init-key:
+    drop-anchor:
       condition: service_completed_successfully
 
 services:
   # One-shot helper so all nodes share a key on a fresh checkout.
-  init-key:
+  drop-anchor:
     build:
       context: ../..
       dockerfile: deploy/backend/Dockerfile

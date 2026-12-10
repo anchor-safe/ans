@@ -31,6 +31,7 @@ type Manifest struct {
 	Compression   string    `json:"compression"`
 	SSE           string    `json:"sse,omitempty"`
 	KeySHA256     string    `json:"key_sha256"`
+	KeyIDs        []uint32  `json:"key_ids,omitempty"`
 	AppliedIndex  uint64    `json:"applied_index"`
 }
 
@@ -56,6 +57,16 @@ func (m Manifest) Validate() error {
 	}
 	if !isHexDigest(m.SHA256) || !isHexDigest(m.KeySHA256) {
 		return fmt.Errorf("backup: sha256 and key_sha256 must be hex digests")
+	}
+	seenKeys := make(map[uint32]struct{}, len(m.KeyIDs))
+	for _, id := range m.KeyIDs {
+		if id == 0 {
+			return fmt.Errorf("backup: key id must be non-zero")
+		}
+		if _, ok := seenKeys[id]; ok {
+			return fmt.Errorf("backup: duplicate key id %d", id)
+		}
+		seenKeys[id] = struct{}{}
 	}
 	if m.Compression != Compression {
 		return fmt.Errorf("backup: unsupported compression %q", m.Compression)

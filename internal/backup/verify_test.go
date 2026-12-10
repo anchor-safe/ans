@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/anchor-safe/ans/internal/crypto"
 )
 
 func testManifest(t *testing.T, archive *Archive, keyFile string) Manifest {
@@ -119,5 +121,31 @@ func TestVerifyArchive(t *testing.T) {
 	}
 	if _, err := Verify(manifest, archive.Path, otherKey); err == nil {
 		t.Fatal("wrong key fingerprint must fail")
+	}
+}
+
+func TestVerifyAcceptsOldKeyIDsAfterRotation(t *testing.T) {
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "master.key")
+	ring, err := crypto.Create(keyPath)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	archive, err := WriteDocument(dir, validDocument())
+	if err != nil {
+		t.Fatalf("WriteDocument: %v", err)
+	}
+	manifest := testManifest(t, archive, keyPath)
+	manifest.KeyIDs = ring.KeyIDs()
+	if _, _, err := crypto.RotateFile(keyPath, ""); err != nil {
+		t.Fatalf("RotateFile: %v", err)
+	}
+	if _, err := Verify(manifest, archive.Path, keyPath); err != nil {
+		t.Fatalf("Verify after rotation: %v", err)
+	}
+
+	manifest.KeyIDs = append(manifest.KeyIDs, 999999)
+	if _, err := Verify(manifest, archive.Path, keyPath); err == nil {
+		t.Fatal("missing key id must fail")
 	}
 }

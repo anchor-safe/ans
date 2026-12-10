@@ -3,7 +3,7 @@ name: anchor-safe
 services:
   # One-shot helper so a fresh checkout gets a keyset before the backend
   # starts. It is idempotent: an existing key is loaded, never overwritten.
-  init-key:
+  drop-anchor:
     build:
       context: ../..
       dockerfile: deploy/backend/Dockerfile
@@ -66,7 +66,7 @@ services:
       - ../../data:/data
       - ../../devkeys:/keys
     depends_on:
-      init-key:
+      drop-anchor:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
