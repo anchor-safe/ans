@@ -105,6 +105,22 @@ anchorage:
   pdb:
     enabled: true
     minAvailable: 1
+  # Encrypted envelope copy in an S3-compatible bucket. The object is already
+  # ciphertext; the passphrase is never uploaded. Uploads happen on init,
+  # rotation/import and at startup.
+  backup:
+    enabled: false
+    s3:
+      endpoint: ""
+      bucket: ""
+      region: us-east-1
+      prefix: ans-anchorage
+      pathStyle: true
+      secure: true
+      sse: AES256
+      existingSecret: ""
+      accessKeyKey: access-key
+      secretKeyKey: secret-key
   # Argon2id uses about 64 MiB during cast off; keep headroom above it.
   resources:
     requests:

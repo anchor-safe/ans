@@ -61,7 +61,7 @@ Owns the React SPA, the token session, role-aware rendering, client-side routing
 - Client routes live under `/` or `<basePath>/` (`/ans/`, `/ans/projects`, ...); the server returns the shell for unknown non-API paths.
 - Theme: `localStorage["ans.theme"]` is `light` or `dark`; `<html data-theme=...>` and `color-scheme` drive the CSS tokens. Without a saved value the store follows `prefers-color-scheme`.
 - Brand: `HarborBadge` names itself “Anchor Safe”; `HarborMark` is decorative unless a `label` is passed. The favicon is `./favicon.svg`, so it resolves under the active base path.
-- API usage: `/v1/me`, `/v1/projects` (project summaries with visible `envs`), `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/envs`, `/v1/projects/{p}/envs/{e}/secrets`, `/v1/projects/{p}/envs/{e}/secrets/{s}`, `/v1/projects/{p}/envs/{e}/secrets/{s}/fields/{f}`, `/v1/cluster`, `/v1/cluster/health`, `/v1/keys/status`, `/v1/backups/status`, `/v1/key-escrow/status`, `/readyz`, `/v1/identities`.
+- API usage: `/v1/me`, `/v1/projects` (project summaries with visible `envs`), `/v1/projects/{p}`, `POST /v1/projects`, `/v1/projects/{p}/envs`, `/v1/projects/{p}/envs/{e}/secrets`, `/v1/projects/{p}/envs/{e}/secrets/{s}`, `/v1/projects/{p}/envs/{e}/secrets/{s}/fields/{f}`, `/v1/cluster`, `/v1/cluster/health`, `/v1/keys/status`, `/v1/backups/status`, `/v1/key-escrow/status`, `<basePath>/readyz`, `/v1/identities`.
 - UI responses carry `Content-Security-Policy` (`default-src 'self'`, no inline), `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 
 ## Dependencies

@@ -16,14 +16,20 @@ import (
 	"github.com/anchor-safe/ans/internal/keyescrow"
 )
 
+type anchorageBackupStatus struct {
+	LastAt    time.Time `json:"last_at"`
+	LastError string    `json:"last_error"`
+}
+
 type anchorageStatus struct {
-	State        string    `json:"state"`
-	Initialized  bool      `json:"initialized"`
-	Version      uint64    `json:"version"`
-	PrimaryKeyID uint32    `json:"primary_key_id"`
-	KeyIDs       []uint32  `json:"key_ids"`
-	Peers        []string  `json:"peers"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	State        string                 `json:"state"`
+	Initialized  bool                   `json:"initialized"`
+	Version      uint64                 `json:"version"`
+	PrimaryKeyID uint32                 `json:"primary_key_id"`
+	KeyIDs       []uint32               `json:"key_ids"`
+	Peers        []string               `json:"peers"`
+	UpdatedAt    time.Time              `json:"updated_at"`
+	Backup       *anchorageBackupStatus `json:"backup,omitempty"`
 }
 
 type anchorageError struct {
@@ -330,6 +336,13 @@ func printAnchorageStatus(status anchorageStatus) {
 	}
 	if !status.UpdatedAt.IsZero() {
 		fmt.Printf("updated: %s\n", status.UpdatedAt.UTC().Format(time.RFC3339))
+	}
+	if status.Backup != nil {
+		if status.Backup.LastError != "" {
+			fmt.Printf("backup: error: %s\n", status.Backup.LastError)
+		} else if !status.Backup.LastAt.IsZero() {
+			fmt.Printf("backup: %s\n", status.Backup.LastAt.UTC().Format(time.RFC3339))
+		}
 	}
 }
 

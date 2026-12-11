@@ -17,7 +17,9 @@ refresh change hooks.
 
 - `router.go` builds chi routes; all `/v1` routes authenticate and require a key. `/metrics` is unauthenticated Prometheus text.
 - When `Options.BasePath` is set, the authenticated API is mounted at
-  `<basePath>/v1`; `/healthz`, `/readyz` and `/metrics` stay at the root.
+  `<basePath>/v1`; `/healthz` and `/readyz` answer at the root (kubelet and
+  cluster probes) and under the prefix (clients behind a prefix-only proxy);
+  `/metrics` stays at the root.
 - `applications.go` implements `POST /v1/applications/refs`; empty refs clear
   the application/source, and `ReferenceStore` is optional (503 when absent).
   Registration requires admin or the `can_register_apps` capability plus view
@@ -41,7 +43,8 @@ refresh change hooks.
 ## Contracts
 
 - Error envelope `{error:{code,message,details}}`; no-store and request id headers.
-- API root is `/v1` or `<basePath>/v1`; health/readiness/metrics never move.
+- API root is `/v1` or `<basePath>/v1`; health/readiness move with the prefix
+  and stay available at the root; metrics never move.
 - Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs, 403 without `can_register_apps` or referenced-secret view access.
 - `GET /v1/projects` returns visible environments with per-env secret counts, filtered like project detail (project-wide, env-wide or secret bindings).
 - Create environment: `POST /v1/projects/{p}/envs` takes `{name, description?}`; delete is allowed only while empty. Create secret: `POST /v1/projects/{p}/envs/{e}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret. Field names accept mixed case; project and secret names stay lowercase.

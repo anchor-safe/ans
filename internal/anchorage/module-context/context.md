@@ -26,6 +26,9 @@ operator has cast off. One job: custody, not secret storage.
   `moor` wipes both. `tow` copies keyset + KEK + KDF parameters + salt from a
   trusted peer. `reload` re-opens a newer envelope with the loaded KEK so a
   rotation written by one replica reaches the others within seconds.
+- `backup.go` uploads the encrypted envelope to S3 (`latest.json` + a
+  timestamped copy) on init/rotation/import and startup; a failure is recorded
+  in status, not rolled into the local save.
 - `server.go` exposes `/v1/anchorage/*` behind a bearer token, plus open
   `/healthz` and `/readyz`. Readiness reports `anchorage_moored` until cast off.
 - `cmd/ans-backend/anchorage.go` runs the service; `cmd/ans/anchorage.go` is the

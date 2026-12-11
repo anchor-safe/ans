@@ -25,6 +25,8 @@ grep -A1 -F "name: PLUGIN_NAMESPACE" <<<"$same" | grep -Fq 'value: "ans"' \
 if grep -q '^  namespace: argocd$' <<<"$same"; then
   fail "same-namespace render created a cross-namespace Role"
 fi
+grep -A3 -F "name: ans-anchor-safe-cmp" <<<"$same" | grep -Fq "namespace: ans" \
+  || fail "same-namespace CMP ConfigMap is not in the release namespace"
 
 cross=$(render --set argocd.enabled=true \
   --set argocd.namespace=argocd \
@@ -38,6 +40,8 @@ grep -Fq 'resourceNames: ["ans-anchor-safe-plugin-token"]' <<<"$cross" \
   || fail "cross-namespace Role is not limited to the plugin Secret"
 grep -Fq "name: ans-anchor-safe-plugin-token" <<<"$cross" \
   || fail "patch does not reference the plugin Secret"
+grep -A3 -F "name: ans-anchor-safe-cmp" <<<"$cross" | grep -Fq "namespace: argocd" \
+  || fail "CMP ConfigMap is not in the Argo CD namespace"
 
 existing=$(render --set argocd.enabled=true \
   --set argocd.namespace=argocd \
@@ -46,8 +50,8 @@ grep -Fq "name: my-plugin-token" <<<"$existing" || fail "existingSecret is not u
 if grep -q "plugin-token-bootstrap" <<<"$existing"; then
   fail "existingSecret still renders the bootstrap Job"
 fi
-if grep -q "namespace: argocd" <<<"$existing"; then
-  fail "existingSecret still renders cross-namespace RBAC"
+if grep -A4 "kind: Role" <<<"$existing" | grep -q "namespace: argocd"; then
+  fail "existingSecret still renders cross-namespace Role"
 fi
 
 root=$(render --set argocd.enabled=true)

@@ -19,11 +19,15 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/anchor-safe/ans/internal/anchorage"
+	backupstore "github.com/anchor-safe/ans/internal/backup"
 )
 
 // runAnchorage serves the keyset custody service. It is a separate process
 // mode of the same binary: no store, no Raft, no value API.
 func runAnchorage(args []string) error {
+	if len(args) > 0 && args[0] == "restore-envelope" {
+		return runAnchorageRestoreEnvelope(args[1:])
+	}
 	fs := pflag.NewFlagSet("ans-backend anchorage", pflag.ContinueOnError)
 	listen := fs.String("listen", ":8090", "HTTP listen address")
 	dataDir := fs.String("data-dir", "", "directory holding the encrypted keyset envelope")
@@ -40,6 +44,15 @@ func runAnchorage(args []string) error {
 	tlsCert := fs.String("tls-cert", "", "TLS certificate for the listener")
 	tlsKey := fs.String("tls-key", "", "TLS private key for the listener")
 	tlsCA := fs.String("tls-ca", "", "CA bundle for client certificates and peer verification")
+	backupEndpoint := fs.String("backup-s3-endpoint", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_ENDPOINT"), "S3-compatible endpoint for the envelope copy")
+	backupBucket := fs.String("backup-s3-bucket", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_BUCKET"), "bucket for the envelope copy")
+	backupRegion := fs.String("backup-s3-region", envDefault("ANS_ANCHORAGE_BACKUP_S3_REGION", "us-east-1"), "S3 region")
+	backupPrefix := fs.String("backup-s3-prefix", envDefault("ANS_ANCHORAGE_BACKUP_S3_PREFIX", "ans-anchorage"), "object key prefix")
+	backupPathStyle := fs.Bool("backup-s3-path-style", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_PATH_STYLE") == "true", "use path-style S3 addressing")
+	backupSecure := fs.Bool("backup-s3-secure", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_SECURE") != "false", "use TLS for S3")
+	backupCA := fs.String("backup-s3-ca-file", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_CA_FILE"), "S3 CA bundle")
+	backupInsecure := fs.Bool("backup-s3-insecure-skip-verify", os.Getenv("ANS_ANCHORAGE_BACKUP_S3_INSECURE_SKIP_VERIFY") == "true", "skip S3 TLS verification (unsafe)")
+	backupSSE := fs.String("backup-s3-sse", envDefault("ANS_ANCHORAGE_BACKUP_S3_SSE", "none"), "S3 server-side encryption")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -82,12 +95,33 @@ func runAnchorage(args []string) error {
 	} else {
 		store = anchorage.NewFileStore(anchorageStorePath(*dataDir))
 	}
+	var sink anchorage.BackupSink
+	if strings.TrimSpace(*backupBucket) != "" {
+		s3, err := backupstore.NewS3(backupstore.S3Options{
+			Endpoint:           *backupEndpoint,
+			Bucket:             *backupBucket,
+			Region:             *backupRegion,
+			AccessKey:          os.Getenv("ANS_ANCHORAGE_BACKUP_S3_ACCESS_KEY"),
+			SecretKey:          os.Getenv("ANS_ANCHORAGE_BACKUP_S3_SECRET_KEY"),
+			Secure:             *backupSecure,
+			PathStyle:          *backupPathStyle,
+			CAFile:             *backupCA,
+			InsecureSkipVerify: *backupInsecure,
+			SSE:                *backupSSE,
+			Timeout:            30 * time.Second,
+		})
+		if err != nil {
+			return err
+		}
+		sink = anchorage.NewS3Backup(s3, *backupPrefix)
+	}
 	service, err := anchorage.New(anchorage.Options{
 		Store:  store,
 		Token:  tokenValue,
 		Peers:  splitList(*peers),
 		Logger: logger,
 		Client: client,
+		Backup: sink,
 	})
 	if err != nil {
 		return err
@@ -98,6 +132,11 @@ func runAnchorage(args []string) error {
 		passphrase, err = readPassphrase(*passphraseFile)
 		if err != nil {
 			return err
+		}
+	}
+	if sink != nil {
+		if _, err := service.BackupNow(context.Background()); err != nil && !errors.Is(err, anchorage.ErrNotInitialized) {
+			logger.Warn("initial anchorage envelope backup failed", "error", err)
 		}
 	}
 	if *initStore {
@@ -198,6 +237,46 @@ func reloadLoop(ctx context.Context, service *anchorage.Service, logger *slog.Lo
 		case <-ticker.C:
 		}
 	}
+}
+
+func envDefault(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func runAnchorageRestoreEnvelope(args []string) error {
+	fs := pflag.NewFlagSet("ans-backend anchorage restore-envelope", pflag.ContinueOnError)
+	from := fs.String("from", "", "envelope JSON file")
+	dataDir := fs.String("data-dir", "", "Anchorage data directory")
+	force := fs.Bool("force", false, "overwrite an existing envelope")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *from == "" || *dataDir == "" {
+		return errors.New("--from and --data-dir are required")
+	}
+	raw, err := os.ReadFile(*from)
+	if err != nil {
+		return fmt.Errorf("read envelope: %w", err)
+	}
+	if err := anchorage.ValidateEnvelope(raw); err != nil {
+		return err
+	}
+	store := anchorage.NewFileStore(anchorageStorePath(*dataDir))
+	exists, err := store.Exists()
+	if err != nil {
+		return err
+	}
+	if exists && !*force {
+		return errors.New("an envelope already exists; use --force to replace it")
+	}
+	if err := store.Save(raw); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "envelope restored; start Anchorage and cast off")
+	return nil
 }
 
 func towLoop(ctx context.Context, service *anchorage.Service, logger *slog.Logger) {

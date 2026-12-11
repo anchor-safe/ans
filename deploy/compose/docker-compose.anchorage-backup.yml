@@ -1,0 +1,78 @@
+name: ans-anchorage-backup
+
+# Test-only stack: MinIO and Anchorage. The backend runs on the host in
+# deploy/compose/anchorage-backup-smoke.sh so the drill can stop it, wipe its
+# data and restore. Do not use these credentials or passphrase outside tests.
+
+services:
+  minio:
+    image: pgsty/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "ansbackup"
+      MINIO_ROOT_PASSWORD: "ansbackup-secret"
+    ports:
+      - "19100:9000"
+      - "19101:9001"
+    volumes:
+      - minio-data:/data
+    restart: unless-stopped
+
+  minio-init:
+    image: pgsty/mc:latest
+    depends_on:
+      - minio
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until mc alias set local http://minio:9000 ansbackup ansbackup-secret; do sleep 1; done
+        mc mb --ignore-existing local/ans-backups
+        mc mb --ignore-existing local/ans-anchorage
+    restart: "no"
+
+  tools:
+    image: pgsty/mc:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["sleep infinity"]
+    volumes:
+      - ../../data/anchorage-backup/out:/out
+
+  anchorage:
+    build:
+      context: ../..
+      dockerfile: deploy/backend/Dockerfile
+    image: ${ANS_BACKEND_IMAGE:-anchor-safe/ans-backend:anchorage-backup}
+    user: "1000:1000"
+    command:
+      - anchorage
+      - --listen=:8090
+      - --data-dir=/data
+      - --token=anchorage-token
+      - --init
+      - --passphrase-file=/run/secrets/pass
+      - --backup-s3-endpoint=minio:9000
+      - --backup-s3-bucket=ans-anchorage
+      - --backup-s3-prefix=anchorage
+      - --backup-s3-path-style
+      - --backup-s3-secure=false
+      - --backup-s3-sse=none
+    environment:
+      ANS_ANCHORAGE_BACKUP_S3_ACCESS_KEY: "ansbackup"
+      ANS_ANCHORAGE_BACKUP_S3_SECRET_KEY: "ansbackup-secret"
+    volumes:
+      - ../../data/anchorage-backup/anchorage:/data
+      - ../../data/anchorage-backup/pass:/run/secrets/pass:ro
+    ports:
+      - "18090:8090"
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8090/readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  minio-data:

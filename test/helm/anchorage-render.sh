@@ -45,6 +45,20 @@ grep -Fq -- "--anchorage-token-file=/run/secrets/anchorage-token" <<<"$anchorage
 grep -Fq "medium: Memory" <<<"$anchorage" || fail "keys volume is not memory-backed"
 grep -Fq -- '--peers="http://ans-anchor-safe-anchorage-0.ans-anchor-safe-anchorage-headless' <<<"$anchorage" || fail "anchorage replicas have no peers"
 
+backup=$(helm template ans deploy/helm \
+  --set anchorage.enabled=true \
+  --set anchorage.backup.enabled=true \
+  --set anchorage.backup.s3.endpoint=minio:9000 \
+  --set anchorage.backup.s3.bucket=ans-anchorage \
+  --set anchorage.backup.s3.existingSecret=backup-creds)
+grep -Fq "ANS_ANCHORAGE_BACKUP_S3_ENDPOINT" <<<"$backup" || fail "backup endpoint is missing"
+grep -Fq "ANS_ANCHORAGE_BACKUP_S3_BUCKET" <<<"$backup" || fail "backup bucket is missing"
+grep -Fq "ANS_ANCHORAGE_BACKUP_S3_ACCESS_KEY" <<<"$backup" || fail "backup credentials are missing"
+if helm template ans deploy/helm --set anchorage.enabled=true --set anchorage.backup.enabled=true \
+  --set anchorage.backup.s3.endpoint=minio:9000 --set anchorage.backup.s3.bucket=ans-anchorage >/dev/null 2>&1; then
+  fail "backup enabled without a credentials Secret rendered"
+fi
+
 restore=$(helm template ans deploy/helm \
   --set anchorage.enabled=true \
   --set restore.enabled=true \
@@ -65,5 +79,6 @@ fi
 if grep -q "ans-anchor-safe-drop-anchor" <<<"$anchorage"; then
   fail "anchorage mode still renders the drop-anchor resources"
 fi
+
 
 echo "helm anchorage render ok"

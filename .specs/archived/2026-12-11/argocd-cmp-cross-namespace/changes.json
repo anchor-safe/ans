@@ -1,0 +1,353 @@
+{
+  "version": 1,
+  "slug": "argocd-cmp-cross-namespace",
+  "base_sha": "047c8e928a3b1385389ce9ee9bd95c1ce0117de3",
+  "head_sha": "047c8e928a3b1385389ce9ee9bd95c1ce0117de3",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-11T13:11:39Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-11-030000-anchorage-backup.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-11-161200-argocd-cmp-cross-namespace.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-11/anchorage-backup/changes.json",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/anchorage-backup/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/anchorage-backup/specs/anchorage-backup/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/anchorage-backup/summary.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/anchorage-backup/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/specs/argocd-cmp-cross-namespace/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1
+    },
+    {
+      "path": "cmd/ans-backend/anchorage.go",
+      "status": "M",
+      "additions": 79
+    },
+    {
+      "path": "cmd/ans-backend/anchorage_test.go",
+      "status": "M",
+      "additions": 41
+    },
+    {
+      "path": "cmd/ans/anchorage.go",
+      "status": "M",
+      "additions": 20,
+      "deletions": 7
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+      "status": "?"
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1
+    },
+    {
+      "path": "deploy/compose/anchorage-backup-smoke.sh",
+      "status": "?"
+    },
+    {
+      "path": "deploy/compose/docker-compose.anchorage-backup.yml",
+      "status": "?"
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-11-161200-argocd-cmp-cross-namespace.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/anchorage-statefulset.yaml",
+      "status": "M",
+      "additions": 29
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 8,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/cmp-configmap.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 16
+    },
+    {
+      "path": "docs/anchorage.md",
+      "status": "M",
+      "additions": 46
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 6,
+      "deletions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/backup.go",
+      "status": "?"
+    },
+    {
+      "path": "internal/anchorage/backup_test.go",
+      "status": "?"
+    },
+    {
+      "path": "internal/anchorage/blob.go",
+      "status": "M",
+      "additions": 7
+    },
+    {
+      "path": "internal/anchorage/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/anchorage/module-context/context.md",
+      "status": "M",
+      "additions": 3
+    },
+    {
+      "path": "internal/anchorage/service.go",
+      "status": "M",
+      "additions": 73,
+      "deletions": 7
+    },
+    {
+      "path": "internal/api/basepath_test.go",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-11-161200-argocd-cmp-cross-namespace.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "test/helm/anchorage-render.sh",
+      "status": "M",
+      "additions": 15
+    },
+    {
+      "path": "test/helm/argocd-cross-namespace.sh",
+      "status": "M",
+      "additions": 6,
+      "deletions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-11-161200-argocd-cmp-cross-namespace.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "test/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-11-161200-argocd-cmp-cross-namespace.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 15,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "ui/vite.config.ts",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T2.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-11/anchorage-backup/changes.json",
+    ".specs/archived/2026-12-11/anchorage-backup/plan/tasks.md",
+    ".specs/archived/2026-12-11/anchorage-backup/specs/anchorage-backup/spec.md",
+    ".specs/archived/2026-12-11/anchorage-backup/summary.md",
+    ".specs/archived/2026-12-11/anchorage-backup/trace-meta.json",
+    ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/plan/tasks.md",
+    ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/specs/argocd-cmp-cross-namespace/spec.md",
+    ".specs/archived/2026-12-11/argocd-cmp-cross-namespace/trace-meta.json",
+    "Makefile",
+    "cmd/ans-backend/anchorage.go",
+    "cmd/ans-backend/anchorage_test.go",
+    "cmd/ans/anchorage.go",
+    "cmd/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+    "cmd/module-context/context.md",
+    "deploy/compose/anchorage-backup-smoke.sh",
+    "deploy/compose/docker-compose.anchorage-backup.yml",
+    "deploy/helm/templates/anchorage-statefulset.yaml",
+    "deploy/helm/values.yaml",
+    "docs/anchorage.md",
+    "internal/anchorage/backup.go",
+    "internal/anchorage/backup_test.go",
+    "internal/anchorage/blob.go",
+    "internal/anchorage/module-context/changelog/2026-12-11-030000-anchorage-backup.md",
+    "internal/anchorage/module-context/context.md",
+    "internal/anchorage/service.go",
+    "test/helm/anchorage-render.sh"
+  ],
+  "declared_not_changed": [
+    ".specs/active/argocd-cmp-cross-namespace/live-verify.log"
+  ],
+  "artifacts": [
+    ".specs/active/argocd-cmp-cross-namespace/live-verify.log",
+    ".specs/active/argocd-cmp-cross-namespace/spec.md",
+    ".specs/active/argocd-cmp-cross-namespace/tasks.md"
+  ]
+}

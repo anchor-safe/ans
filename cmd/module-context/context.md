@@ -16,6 +16,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - `ans-backend anchorage` is a separate mode: it serves the keyset custody API (`moored`/`underway`, cast off, moor, keyset, lifeboat, peer tow) and never opens the value store. `ans anchorage ...` is the matching operator CLI; point `--backend` at the Anchorage service. `--kube-secret` switches the envelope to a Kubernetes Secret.
 - `ans-backend --key-source=anchorage` fetches the keyset from Anchorage at startup, retries while moored and writes it to the 0600 `--key-file`; in Kubernetes that path is a memory-backed volume.
 - `ans anchorage keyset --out` and `replace --in` implement the offline rotation path.
+- `ans-backend anchorage restore-envelope --from file --data-dir dir` restores an S3 envelope copy into a file store; Kubernetes users recreate the envelope Secret instead.
 - The Anchorage process runs a tow loop while moored and a reload loop every 5 seconds while underway, so peer rotations converge without a restart.
 - In Raft mode the backend also passes a `ClusterHealth` adapter: local `raft.Stats()`, the configured peer ID→API URL map and `VerifyLeader`. Compose already sets `--raft-probe-urls`; Helm derives them from the headless Service.
 - The HTTP server sets read/write/idle/header limits; `/readyz` requires a known

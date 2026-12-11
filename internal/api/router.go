@@ -160,6 +160,12 @@ func New(opts Options) (*Server, error) {
 	}
 	r.Get("/healthz", s.health)
 	r.Get("/readyz", s.ready)
+	if prefix := strings.TrimSuffix(s.basePath, "/"); prefix != "" {
+		// Probe endpoints answer at the root for kubelet, and under the
+		// prefix for deployments where only /<base>/ is exposed.
+		r.Get(prefix+"/healthz", s.health)
+		r.Get(prefix+"/readyz", s.ready)
+	}
 	r.Route(withBase(s.basePath, "/v1"), func(r chi.Router) {
 		r.Use(noStore)
 		r.Use(s.authenticate)

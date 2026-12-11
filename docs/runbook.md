@@ -67,8 +67,10 @@ basePath: /ans
 ```
 
 The UI is available at `/ans/`, the API at `/ans/v1`, and client-side routes
-under `/ans/...`. `/healthz`, `/readyz` and `/metrics` stay at the root for
-probes and scraping. The chart passes the prefix to the backend and to the
+under `/ans/...`. `/healthz` and `/readyz` answer both at the root (kubelet
+probes, cluster health) and under the prefix (`/ans/healthz`, `/ans/readyz`),
+so a proxy that exposes only `/ans/` still works; `/metrics` stays at the root
+for scraping. The chart passes the prefix to the backend and to the
 repo-server sidecar (`ANS_BACKEND=.../ans`), so `ans generate` uses the same
 path. External CLI users set `--backend https://host/ans`. Empty `basePath`
 keeps the previous root behavior.
@@ -390,6 +392,10 @@ age-encrypted `lifeboat` for recovery. Full API, states and threat model:
   needs the passphrase or a lifeboat, by design.
 - Keep key escrow enabled. The lifeboat is a second offline copy, not a
   replacement for escrow.
+- `anchorage.backup.enabled=true` uploads the encrypted envelope to S3 on
+  init/rotation/startup (`latest.json` + timestamped copies). Restore it with
+  `ans-backend anchorage restore-envelope` or by recreating the envelope Secret;
+  the passphrase is still required.
 - Helm: set `anchorage.enabled=true`, then run one
   `ans anchorage cast-off --init` command from the pod. The backend fetches the
   keyset and starts without a keyset Secret.
