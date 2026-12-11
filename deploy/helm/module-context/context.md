@@ -26,19 +26,24 @@ automounting; TLS is terminated outside the chart.
   `--anchorage-token-file`.
 - Argo CD integration supports a cross-namespace install: `argocd.namespace`
   points at the repo-server namespace, the bootstrap Job writes the scoped
-  plugin token there with a narrow Role/RoleBinding, and the patch is applied
-  in that namespace. `argocd.pluginToken.existingSecret` covers an externally
+  plugin token there with a narrow Role/RoleBinding, and the patch and CMP
+  ConfigMap are created in that namespace. `argocd.pluginToken.existingSecret` covers an externally
   managed token. Same-namespace output is unchanged.
 - `anchorage-*.yaml` deploys a two-replica Anchorage StatefulSet, a headless
   Service for peer tow, a ClusterIP Service for consumers, a generated token
   Secret, a Role restricted to the envelope Secret, an optional PDB and an
   ingress-only NetworkPolicy. Replicas receive a `--peers` list built from the
   headless DNS names so a restarted replica takes a tow.
+- `anchorage.backup` uploads the encrypted envelope to S3 on init/rotation/
+  startup; `existingSecret` supplies the credentials and the container gets
+  `ANS_ANCHORAGE_BACKUP_S3_*`.
 - Anchorage runs with `automountServiceAccountToken: false` and a projected
   token/CA under `/run/secrets`; its container root stays read-only. The memory
   limit defaults to 512Mi because Argon2id needs about 64MiB plus headroom.
 - `repo-server-patch.yaml` adds the `ans-plugin` sidecar, Helm home, credential
   Secret mount and optional CMP fields.
+- With `anchorage.enabled=true` the backend gets a `/healthz` startup probe
+  (600s budget) so liveness does not restart it while Anchorage is moored.
 - `plugin-token-bootstrap.yaml` optionally creates/rotates a scoped ans identity
   and writes `<fullname>-plugin-token`; `plugin-token-rbac.yaml` grants the Job
   Secret access.

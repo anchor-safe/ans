@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "argocd-cmp-cross-namespace",
+  "base_sha": "047c8e928a3b1385389ce9ee9bd95c1ce0117de3",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-11T13:11:39Z",
+  "head_sha": "047c8e928a3b1385389ce9ee9bd95c1ce0117de3",
+  "branch": "feature/argocd-cmp-cross-namespace"
+}

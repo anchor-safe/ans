@@ -47,7 +47,10 @@ func TestAPIBasePath(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("root API = %d, want 404", resp.StatusCode)
 	}
-	for _, path := range []string{"/healthz", "/readyz"} {
+	for _, path := range []string{
+		"/healthz", "/readyz", // probes and cluster health read the root
+		"/ans/healthz", "/ans/readyz", // clients behind a prefix-only proxy
+	} {
 		resp, _ = e.request(t, http.MethodGet, path, "", "")
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s = %d, want 200", path, resp.StatusCode)

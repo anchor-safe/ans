@@ -339,6 +339,8 @@ export const api = {
   keyStatus: () => request<KeyStatus>('/v1/keys/status'),
 
   readiness: async (): Promise<Readiness> => {
+    // The backend also serves readiness under the base path, so the UI works
+    // when only /<base>/ is exposed by a reverse proxy.
     const response = await fetch(apiPath('/readyz'))
     let payload: { status?: string; reason?: string } = {}
     try {

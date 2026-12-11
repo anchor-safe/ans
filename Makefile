@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: build build-embedded test test-race lint vet verify dev dev-reset dev-raft3 raft3-down raft3-smoke audit-drill helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-e2e-kind-anchorage test-raft test-authz test-scopes test-cmp test-refresh e2e-raft clean
+.PHONY: build build-embedded test test-race lint vet verify dev dev-reset dev-raft3 raft3-down raft3-smoke audit-drill helm-lint ui ui-check ui-dev test-ui test-embedded test-e2e-kind test-e2e-kind-anchorage anchorage-backup-smoke test-raft test-authz test-scopes test-cmp test-refresh e2e-raft clean
 
 build:
 	$(GO) build ./...
@@ -46,6 +46,9 @@ test-e2e-kind:
 
 test-e2e-kind-anchorage:
 	test/e2e-kind/anchorage/run.sh
+
+anchorage-backup-smoke:
+	deploy/compose/anchorage-backup-smoke.sh
 
 test-raft:
 	$(GO) test -race ./internal/store/raft/... ./test/raft/...

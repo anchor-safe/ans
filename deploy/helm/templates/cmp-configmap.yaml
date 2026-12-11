@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "anchor-safe.fullname" . }}-cmp
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "anchor-safe.argocdNamespace" . }}
   labels:
     {{- include "anchor-safe.labels" . | nindent 4 }}
 data:

@@ -64,6 +64,35 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- if .Values.anchorage.backup.enabled }}
+            {{- if not .Values.anchorage.backup.s3.existingSecret }}
+            {{- fail "anchorage.backup.s3.existingSecret is required when anchorage.backup.enabled is true" }}
+            {{- end }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_ENDPOINT
+              value: {{ required "anchorage.backup.s3.endpoint is required" .Values.anchorage.backup.s3.endpoint | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_BUCKET
+              value: {{ required "anchorage.backup.s3.bucket is required" .Values.anchorage.backup.s3.bucket | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_REGION
+              value: {{ .Values.anchorage.backup.s3.region | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_PREFIX
+              value: {{ .Values.anchorage.backup.s3.prefix | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_PATH_STYLE
+              value: {{ .Values.anchorage.backup.s3.pathStyle | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_SECURE
+              value: {{ .Values.anchorage.backup.s3.secure | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_SSE
+              value: {{ .Values.anchorage.backup.s3.sse | quote }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.anchorage.backup.s3.existingSecret }}
+                  key: {{ .Values.anchorage.backup.s3.accessKeyKey }}
+            - name: ANS_ANCHORAGE_BACKUP_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.anchorage.backup.s3.existingSecret }}
+                  key: {{ .Values.anchorage.backup.s3.secretKeyKey }}
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.anchorage.port }}

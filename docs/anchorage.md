@@ -148,6 +148,52 @@ CI runs the same script from `.github/workflows/kind-e2e.yml` for changes to
 `cmd/ans-backend`, `internal/anchorage`, `deploy/backend`, `deploy/helm` or the
 script itself.
 
+## Envelope backup
+
+The encrypted envelope can be copied to an S3-compatible bucket. Nothing
+plaintext is uploaded; the passphrase and age identity stay offline.
+
+```yaml
+anchorage:
+  backup:
+    enabled: true
+    s3:
+      endpoint: minio.example:9000
+      bucket: ans-anchorage
+      prefix: ans-anchorage
+      existingSecret: ans-backup-s3
+```
+
+`existingSecret` must contain `access-key` and `secret-key` (keys are
+configurable). Uploads happen on init, rotation/import and startup:
+`<prefix>/latest.json` is the restore target, plus a timestamped copy for
+history. `/v1/anchorage/status` reports the last upload and error; a failed
+upload never rolls back the local envelope.
+
+Restore a file store:
+
+```bash
+# download <prefix>/latest.json from S3 first
+ans-backend anchorage restore-envelope \
+  --from latest.json --data-dir /var/lib/ans-anchorage
+# start Anchorage, then cast off
+```
+
+Restore a Kubernetes Secret:
+
+```bash
+kubectl -n ans create secret generic ans-anchor-safe-anchorage-keyset \
+  --from-file=keyset=latest.json --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n ans rollout restart statefulset/ans-anchor-safe-anchorage
+# cast off one replica; the second takes a tow
+```
+
+The envelope copy is an extra artifact, not a replacement for key escrow. If
+the passphrase is lost, the envelope is useless; if the envelope is lost, the
+lifeboat/escrow keyset still recovers the data. Full DR order: restore the
+envelope (or import a lifeboat), cast off, let the backend `fetch-key`, then
+restore the data snapshot.
+
 ## API
 
 Every `/v1` call requires `Authorization: Bearer <token>`. `/healthz` and

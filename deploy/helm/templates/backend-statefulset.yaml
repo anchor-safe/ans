@@ -320,6 +320,14 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
             failureThreshold: 6
+          {{- if .Values.anchorage.enabled }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz

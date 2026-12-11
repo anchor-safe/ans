@@ -36,15 +36,27 @@ var (
 	ErrInvalidKeyset = errors.New("invalid keyset")
 )
 
+// BackupStatus is the last envelope upload result.
+type BackupStatus struct {
+	LastAt    time.Time `json:"last_at,omitempty"`
+	LastError string    `json:"last_error,omitempty"`
+}
+
+// BackupSink persists the encrypted envelope outside the cluster.
+type BackupSink interface {
+	Save(ctx context.Context, envelope []byte) error
+}
+
 // Status is the secret-free service view.
 type Status struct {
-	State        State     `json:"state"`
-	Initialized  bool      `json:"initialized"`
-	Version      uint64    `json:"version"`
-	PrimaryKeyID uint32    `json:"primary_key_id,omitempty"`
-	KeyIDs       []uint32  `json:"key_ids,omitempty"`
-	Peers        []string  `json:"peers,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	State        State         `json:"state"`
+	Initialized  bool          `json:"initialized"`
+	Version      uint64        `json:"version"`
+	PrimaryKeyID uint32        `json:"primary_key_id,omitempty"`
+	KeyIDs       []uint32      `json:"key_ids,omitempty"`
+	Peers        []string      `json:"peers,omitempty"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+	Backup       *BackupStatus `json:"backup,omitempty"`
 }
 
 // Options configures a Service.
@@ -56,6 +68,7 @@ type Options struct {
 	KDF    KDFParams
 	Client *http.Client
 	Now    func() time.Time
+	Backup BackupSink
 }
 
 // Service owns the keyset state machine. The keyset and KEK live only in
@@ -68,6 +81,10 @@ type Service struct {
 	kdf    KDFParams
 	client *http.Client
 	now    func() time.Time
+	backup BackupSink
+
+	backupAt  time.Time
+	backupErr string
 
 	mu        sync.RWMutex
 	state     State
@@ -94,6 +111,7 @@ func New(opts Options) (*Service, error) {
 		kdf:    opts.KDF,
 		client: opts.Client,
 		now:    opts.Now,
+		backup: opts.Backup,
 		state:  Moored,
 	}
 	if s.logger == nil {
@@ -149,6 +167,7 @@ func (s *Service) Init(ctx context.Context, passphrase string) (Status, error) {
 	if err := s.store.Save(raw); err != nil {
 		return Status{}, err
 	}
+	_ = s.recordBackup(ctx, raw)
 	wipe(keyset)
 	wipe(kek)
 	s.mu.Lock()
@@ -247,7 +266,52 @@ func (s *Service) Status() Status {
 	if len(s.keyIDs) > 0 {
 		out.KeyIDs = append([]uint32(nil), s.keyIDs...)
 	}
+	if s.backup != nil {
+		out.Backup = &BackupStatus{LastAt: s.backupAt, LastError: s.backupErr}
+	}
 	return out
+}
+
+// recordBackup uploads the encrypted envelope and records the result. A failed
+// backup never rolls back a successful local save.
+func (s *Service) recordBackup(ctx context.Context, envelope []byte) error {
+	if s.backup == nil {
+		return nil
+	}
+	err := s.backup.Save(ctx, envelope)
+	s.mu.Lock()
+	if err == nil {
+		s.backupAt = s.now().UTC()
+		s.backupErr = ""
+	} else {
+		s.backupErr = err.Error()
+	}
+	s.mu.Unlock()
+	if err != nil {
+		s.logger.Warn("anchorage envelope backup failed", "error", err)
+	}
+	return err
+}
+
+// BackupNow uploads the current encrypted envelope.
+func (s *Service) BackupNow(ctx context.Context) (BackupStatus, error) {
+	if s.backup == nil {
+		return BackupStatus{}, errors.New("anchorage backup is not configured")
+	}
+	raw, err := s.store.Load()
+	if errors.Is(err, ErrStoreEmpty) {
+		return BackupStatus{}, ErrNotInitialized
+	}
+	if err != nil {
+		return BackupStatus{}, err
+	}
+	if err := s.recordBackup(ctx, raw); err != nil {
+		return BackupStatus{LastError: err.Error()}, err
+	}
+	s.mu.RLock()
+	status := BackupStatus{LastAt: s.backupAt, LastError: s.backupErr}
+	s.mu.RUnlock()
+	return status, nil
 }
 
 // Underway reports whether the keyset is loaded.
@@ -307,6 +371,7 @@ func (s *Service) ReplaceKeyset(ctx context.Context, keyset []byte) (Status, err
 	if err := s.store.Save(raw); err != nil {
 		return Status{}, err
 	}
+	_ = s.recordBackup(ctx, raw)
 	primary, ids, err := crypto.InspectKeyset(keyset)
 	if err != nil {
 		return Status{}, ErrInvalidKeyset
@@ -398,6 +463,7 @@ func (s *Service) Import(ctx context.Context, passphrase string, keyset []byte) 
 		wipe(kek)
 		return Status{}, err
 	}
+	_ = s.recordBackup(ctx, raw)
 	s.mu.Lock()
 	wipe(s.keyset)
 	wipe(s.kek)

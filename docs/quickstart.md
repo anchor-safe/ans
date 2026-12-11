@@ -205,8 +205,12 @@ kubectl -n ans get configmap ans-anchor-safe-repo-server-patch \
 The chart creates the scoped plugin token Secret in `argocd`; the root token
 stays in `ans`. Helm needs permission to create the Role/RoleBinding there. If
 the token is managed elsewhere, use
-`--set argocd.pluginToken.existingSecret=<name>` instead of bootstrap. See
-[argo.md](argo.md).
+`--set argocd.pluginToken.existingSecret=<name>` instead of bootstrap.
+
+With `anchorage.enabled=true`, do this in two phases: install with
+`--set argocd.enabled=false`, cast off Anchorage, then upgrade with
+`argocd.enabled=true`. The plugin-token bootstrap hook waits for the backend,
+and the backend waits for Anchorage. See [argo.md](argo.md).
 
 ## Without Anchorage
 

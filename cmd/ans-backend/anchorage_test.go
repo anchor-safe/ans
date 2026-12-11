@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/anchor-safe/ans/internal/anchorage"
 )
 
 func TestAnchorageStorePath(t *testing.T) {
@@ -45,5 +48,43 @@ func TestReadPassphrase(t *testing.T) {
 	}
 	if _, err := readPassphrase(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("missing passphrase file was accepted")
+	}
+}
+
+func TestRestoreEnvelope(t *testing.T) {
+	source := t.TempDir()
+	sourceStore := anchorage.NewFileStore(anchorageStorePath(source))
+	service, err := anchorage.New(anchorage.Options{Store: sourceStore, KDF: anchorage.DefaultKDF(), Logger: testLogger()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := service.Init(context.Background(), "correct horse battery staple"); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	raw, err := sourceStore.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	from := filepath.Join(t.TempDir(), "envelope.json")
+	if err := os.WriteFile(from, raw, 0o600); err != nil {
+		t.Fatalf("write envelope: %v", err)
+	}
+
+	target := t.TempDir()
+	if err := runAnchorageRestoreEnvelope([]string{"--from", from, "--data-dir", target}); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	restored, err := anchorage.NewFileStore(anchorageStorePath(target)).Load()
+	if err != nil {
+		t.Fatalf("load restored: %v", err)
+	}
+	if string(restored) != string(raw) {
+		t.Fatal("restored envelope differs")
+	}
+	if err := runAnchorageRestoreEnvelope([]string{"--from", from, "--data-dir", target}); err == nil {
+		t.Fatal("second restore without --force was accepted")
+	}
+	if err := runAnchorageRestoreEnvelope([]string{"--from", from, "--data-dir", target, "--force"}); err != nil {
+		t.Fatalf("forced restore: %v", err)
 	}
 }

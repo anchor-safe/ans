@@ -48,6 +48,12 @@ Role/RoleBinding for the bootstrap ServiceAccount there. Helm needs permission
 to create those objects in the Argo CD namespace. The root token stays in the
 release namespace.
 
+If `anchorage.enabled=true`, install in two phases: first with
+`--set argocd.enabled=false`, cast off Anchorage, then upgrade with
+`--set argocd.enabled=true`. The plugin-token bootstrap hook waits for the
+backend, and the backend waits for Anchorage; a single install would block
+until Helm times out.
+
 If the token is managed outside Helm, pass
 `--set argocd.pluginToken.existingSecret=<name>` instead of `bootstrap=true`.
 The Secret must exist in `argocd` and contain a scoped ans token under `token`.

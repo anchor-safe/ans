@@ -218,6 +218,13 @@ func openEnvelopeWithKEK(raw, kek []byte) (sealedKeyset, error) {
 	}, nil
 }
 
+// ValidateEnvelope checks that raw is a well-formed anchorage envelope without
+// decrypting it.
+func ValidateEnvelope(raw []byte) error {
+	_, _, err := inspectEnvelope(raw)
+	return err
+}
+
 // inspectEnvelope reads metadata without decrypting.
 func inspectEnvelope(raw []byte) (uint64, time.Time, error) {
 	env, err := decodeEnvelope(raw)

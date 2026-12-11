@@ -6,8 +6,8 @@ Cross-package tests that prove the product promises rather than a single unit: n
 
 ## Responsibilities
 
-- Owns: `leak` (plaintext never reaches disk, logs or audit), `restore` (backup/restore drill, negative case without the key), the kind e2e refresh rotation (`REFRESH=1`) the Anchorage kind e2e (`e2e-kind/anchorage/run.sh`) and the Helm render checks
-under `test/helm/`.
+- Owns: `leak` (plaintext never reaches disk, logs or audit), `restore` (backup/restore drill, negative case without the key), the kind e2e refresh rotation (`REFRESH=1`) the Anchorage kind e2e (`e2e-kind/anchorage/run.sh`) the Helm render checks under `test/helm/` and the
+Compose Anchorage backup drill (`deploy/compose/anchorage-backup-smoke.sh`).
 - Does not own: API semantics (see `internal/api` tests), crypto or storage unit tests.
 
 ## How it works
@@ -21,6 +21,7 @@ under `test/helm/`.
 
 - `test/leak/leak_test.go` — plaintext leakage proof (`TestMarkerNeverReachesDiskLogsOrAudit`).
 - `test/restore/restore_test.go` — backup/restore drill (`TestRestoreDrill`).
+- `test/helm/argocd-cross-namespace.sh` — CMP ConfigMap/RBAC placement for same- and cross-namespace Argo CD.
 - `test/e2e-kind/run.sh` — plugin sync and `REFRESH=1` secret rotation/hard-refresh/audit path.
 
 ## Public contracts

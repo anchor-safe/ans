@@ -25,6 +25,21 @@ describe('api client', () => {
     setUnauthorizedHandler(null)
   })
 
+  it('reads readiness under the base path', async () => {
+    const existing = document.querySelector('base')
+    existing?.remove()
+    const base = document.createElement('base')
+    base.href = '/ans/'
+    document.head.appendChild(base)
+    try {
+      respond(200, { status: 'ready' })
+      await expect(api.readiness()).resolves.toMatchObject({ status: 'ready', http: 200 })
+      expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/ans/readyz')
+    } finally {
+      base.remove()
+    }
+  })
+
   it('sends the bearer token', async () => {
     setToken('ans_abc')
     respond(200, { projects: [] })
