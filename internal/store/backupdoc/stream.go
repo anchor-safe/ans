@@ -18,6 +18,8 @@ type Buckets struct {
 	Projects   string
 	Secrets    string
 	Identities string
+	Users      string
+	Sessions   string // optional: only Raft snapshots include sessions
 	Audit      string
 	AppRefs    string
 }
@@ -58,6 +60,20 @@ func Write(ctx context.Context, w io.Writer, tx *bolt.Tx, meta backup.Meta, buck
 	}
 	if _, err := io.WriteString(w, ","); err != nil {
 		return err
+	}
+	if err := writeMap(ctx, w, "users", tx.Bucket([]byte(buckets.Users))); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(w, ","); err != nil {
+		return err
+	}
+	if buckets.Sessions != "" {
+		if err := writeMap(ctx, w, "sessions", tx.Bucket([]byte(buckets.Sessions))); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, ","); err != nil {
+			return err
+		}
 	}
 	if err := writeArray(ctx, w, "audit", tx.Bucket([]byte(buckets.Audit))); err != nil {
 		return err

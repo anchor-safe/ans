@@ -10,12 +10,14 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 )
 
 type identityView struct {
 	ID              string                `json:"id"`
 	Name            string                `json:"name"`
+	Kind            authz.IdentityKind    `json:"kind,omitempty"`
 	Admin           bool                  `json:"admin"`
 	DefaultViewer   bool                  `json:"default_viewer"`
 	CanRegisterApps bool                  `json:"can_register_apps"`
@@ -33,6 +35,7 @@ func viewOfIdentity(identity authz.Identity, now time.Time) identityView {
 	return identityView{
 		ID:              identity.ID,
 		Name:            identity.Name,
+		Kind:            identity.Kind,
 		Admin:           identity.Admin,
 		DefaultViewer:   identity.DefaultViewer,
 		CanRegisterApps: identity.CanRegisterApps,
@@ -249,6 +252,10 @@ func (s *Server) rotateIdentity(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	if existing.EffectiveKind() == authz.IdentityKindUser {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, "user identities have no token to rotate", nil)
+		return
+	}
 	var req struct {
 		ExpiresIn *int64 `json:"expires_in"`
 	}
@@ -310,6 +317,15 @@ func (s *Server) deleteIdentity(w http.ResponseWriter, r *http.Request) {
 	if id == "root" {
 		writeError(w, http.StatusBadRequest, codeInvalidArgument, "the root credential cannot be deleted", nil)
 		return
+	}
+	if s.users != nil {
+		if _, err := s.users.GetUserByIdentity(r.Context(), id); err == nil {
+			writeError(w, http.StatusConflict, codeConflict, "identity is linked to a user; disable or delete the user first", nil)
+			return
+		} else if !errors.Is(err, authn.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
 	}
 	event := s.fillAudit(r.Context(), audit.Event{Op: "identity_delete", Decision: "allow"})
 	if audited, ok := s.auditLog.(authz.AuditedStore); ok {

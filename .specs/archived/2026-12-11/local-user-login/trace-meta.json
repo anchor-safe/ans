@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "local-user-login",
+  "base_sha": "d98e4f6dcffaf3fe525a724becb11d26ce877a85",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-11T15:27:45Z",
+  "head_sha": "d98e4f6dcffaf3fe525a724becb11d26ce877a85",
+  "branch": "feature/local-user-login"
+}

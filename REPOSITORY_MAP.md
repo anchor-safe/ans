@@ -3,9 +3,10 @@
 ## Modules & Context
 
 - `internal/` — backend core: model/crypto, bbolt/Raft storage, HTTP API, audit, backups, escrow, restore — `internal/module-context/context.md`, `internal/module-context/changelog/`
-- `internal/api/` — `/v1` routes, auth, write change hooks, reference registration — `internal/api/module-context/context.md`, `internal/api/module-context/changelog/`
+- `internal/api/` — `/v1` routes, bearer/session auth, users, write change hooks, reference registration — `internal/api/module-context/context.md`, `internal/api/module-context/changelog/`
+- `internal/authn/` — local users, Argon2id credentials, lockout and login sessions — `internal/authn/module-context/context.md`, `internal/authn/module-context/changelog/`
 - `internal/metrics/` — Prometheus registry and value-free backend metrics — `internal/metrics/module-context/context.md`, `internal/metrics/module-context/changelog/`
-- `internal/store/` — `Store`/`AuditStore`/`ReferenceStore` contracts and shared test backend — `internal/store/module-context/context.md`
+- `internal/store/` — `Store`/`AuditStore`/`ReferenceStore` contracts, users/sessions persistence and shared test backend — `internal/store/module-context/context.md`, `internal/store/module-context/changelog/`
 - `internal/store/raft/` — replicated FSM, Raft node and store adapter — `internal/store/raft/module-context/context.md`
 - `internal/store/refindex/` — application/field reference buckets and index export — `internal/store/refindex/module-context/context.md`, `internal/store/refindex/module-context/changelog/`
 - `internal/anchorage/` — keyset custody service: encrypted envelope, moored/underway, peer tow and lifeboat — `internal/anchorage/module-context/context.md`, `internal/anchorage/module-context/changelog/`
@@ -29,6 +30,7 @@
 - `cmd/ans-backend/anchorage.go` — `ans-backend anchorage` keyset custody mode (file envelope, HTTP API, peer tow)
 - `cmd/ans/main.go` — CLI root: cobra commands, flags and exit codes
 - `internal/api/router.go` — API router, middleware and route table
+- `internal/authn/password.go` — Argon2id hashing, policy and temporary passwords
 - `deploy/plugin/plugin.yaml` — Argo CD CMP sidecar definition
 - `deploy/backend/Dockerfile`, `deploy/plugin/Dockerfile` — container builds
 

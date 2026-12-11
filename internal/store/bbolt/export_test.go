@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -35,6 +36,15 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.PutIdentity(ctx, identity); err != nil {
 		t.Fatalf("PutIdentity: %v", err)
 	}
+	user := authn.User{
+		ID: "user-1", Username: "alice", IdentityID: identity.ID,
+		PasswordHash: "hash", Source: authn.SourceLocal,
+		CreatedAt: time.Unix(1, 0).UTC(), UpdatedAt: time.Unix(1, 0).UTC(),
+		PasswordChangedAt: time.Unix(1, 0).UTC(),
+	}
+	if err := source.PutUser(ctx, user); err != nil {
+		t.Fatalf("PutUser: %v", err)
+	}
 	if err := source.AppendAudit(ctx, []audit.Event{{
 		Time: time.Unix(1_700_000_000, 0).UTC().Format(time.RFC3339Nano), Op: "reveal", Caller: "alice", Decision: "allow",
 	}}, audit.Retention{}); err != nil {
@@ -57,7 +67,7 @@ func TestExportImportDocument(t *testing.T) {
 	if err := source.Close(); err != nil {
 		t.Fatalf("Close source: %v", err)
 	}
-	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 4 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Audit) != 1 || len(doc.Refs) != 1 {
+	if doc.Meta.StoreID == "" || doc.Meta.SchemaVersion != 4 || len(doc.Projects) != 1 || len(doc.Secrets) != 1 || len(doc.Identities) != 1 || len(doc.Users) != 1 || len(doc.Audit) != 1 || len(doc.Refs) != 1 {
 		t.Fatalf("document = %+v", doc)
 	}
 
@@ -93,6 +103,10 @@ func TestExportImportDocument(t *testing.T) {
 	gotIdentity, err := restored.GetIdentityByHash(ctx, identity.TokenHash)
 	if err != nil || gotIdentity.ID != identity.ID || !gotIdentity.DefaultViewer {
 		t.Fatalf("identity = %+v, err = %v", gotIdentity, err)
+	}
+	gotUser, err := restored.GetUserByUsername(ctx, "alice")
+	if err != nil || gotUser.ID != user.ID || gotUser.IdentityID != identity.ID {
+		t.Fatalf("user = %+v, err = %v", gotUser, err)
 	}
 	if gotIdentity.ExpiresAt == nil || !gotIdentity.ExpiresAt.Equal(expiry) {
 		t.Fatalf("restored expiry = %v, want %v", gotIdentity.ExpiresAt, expiry)

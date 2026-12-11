@@ -13,6 +13,7 @@ import Environment from './pages/Environment'
 import Backups from './pages/Backups'
 import Operations from './pages/Operations'
 import Login from './pages/Login'
+import Password from './pages/Password'
 import Project from './pages/Project'
 import Projects from './pages/Projects'
 
@@ -37,6 +38,14 @@ export default function App() {
       <UnauthorizedBridge />
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route
+          path="/password"
+          element={
+            <RequireAuth>
+              <Password />
+            </RequireAuth>
+          }
+        />
         <Route
           element={
             <RequireAuth>

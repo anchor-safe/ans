@@ -15,7 +15,8 @@ Minimum viable production profile:
   the backend.
 - TLS terminates in front of the backend; the Service is never exposed directly.
 - Backups, escrow and retention are on, and a restore has been proven.
-- The root token is break-glass only; people and CI use scoped identities.
+- The root token is break-glass only; people use local users or OIDC, and CI
+  uses scoped identities.
 - Audit events leave the cluster to a SIEM, and the alerts below are wired.
 - The image is pinned by digest, not by a mutable tag.
 
@@ -55,10 +56,15 @@ not own it.
 
 - Rotate the generated root token immediately and keep it in a vault as
   break-glass. It never expires and cannot be revoked through the API.
-- Create one identity per person and per CI system with the narrowest bindings.
+- For people, enable `auth.password.enabled` and create one local user per
+  person in **Access → Users**; each user is linked to one identity. For larger
+  teams, prefer OIDC (a later release) because password auth has no MFA.
+- Create one identity per CI system with the narrowest bindings.
 - Avoid `defaultViewer` unless the identity really must read every project.
 - Give the Argo CD plugin its own scoped identity (`argocd.pluginToken`).
 - Audit denies and allows; ship them off-cluster (see below).
+- Password sessions last 12 hours by default; password change, reset and disable
+  revoke them. There is no self-service reset or MFA for local users.
 
 ## Backup, escrow and disaster recovery
 

@@ -10,6 +10,16 @@ listen: ":8080"
 basePath: ""
 logLevel: info
 
+# Local username/password login for the UI. Tokens remain the machine
+# credential and the default for CLI/Argo. Password auth issues ordinary
+# short-lived bearer tokens; it does not create cookie sessions.
+auth:
+  password:
+    enabled: false
+    sessionTTL: 12h
+    lockoutThreshold: 5
+    lockoutWindow: 15m
+
 # Bearer token used by the CLI, the plugin and the API.
 # When empty, Helm generates 32 random characters and preserves them on upgrade.
 token: ""

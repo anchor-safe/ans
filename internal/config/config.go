@@ -94,6 +94,14 @@ type KeyEscrowConfig struct {
 	SecretKey          string
 }
 
+// PasswordAuthConfig controls local username/password login.
+type PasswordAuthConfig struct {
+	Enabled          bool
+	SessionTTL       time.Duration
+	LockoutThreshold int
+	LockoutWindow    time.Duration
+}
+
 // Config is the resolved backend configuration.
 type Config struct {
 	Listen             string
@@ -112,6 +120,7 @@ type Config struct {
 	Backup             BackupConfig
 	KeyEscrow          KeyEscrowConfig
 	Argo               ArgoConfig
+	PasswordAuth       PasswordAuthConfig
 
 	RaftEnabled   bool
 	RaftID        string
@@ -168,6 +177,10 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String("raft-tls-cert", "", "peer TLS certificate")
 	fs.String("raft-tls-key", "", "peer TLS private key")
 	fs.String("raft-tls-ca", "", "peer TLS CA bundle")
+	fs.Bool("auth-password-enabled", false, "enable local username/password login")
+	fs.Duration("auth-password-session-ttl", 0, "password login session lifetime")
+	fs.Int("auth-password-lockout-threshold", 0, "failed logins before lockout")
+	fs.Duration("auth-password-lockout-window", 0, "lockout duration")
 	fs.Bool("init-key", false, "generate the keyset and exit")
 	fs.Bool("backup-enabled", false, "enable S3-compatible backups")
 	fs.String("backup-s3-endpoint", "", "S3-compatible endpoint as host[:port]")
@@ -239,6 +252,10 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("raft_tls_cert", "")
 	v.SetDefault("raft_tls_key", "")
 	v.SetDefault("raft_tls_ca", "")
+	v.SetDefault("auth.password.enabled", false)
+	v.SetDefault("auth.password.session_ttl", "12h")
+	v.SetDefault("auth.password.lockout_threshold", 5)
+	v.SetDefault("auth.password.lockout_window", "15m")
 	v.SetDefault("init_key", false)
 	v.SetDefault("backup.enabled", false)
 	v.SetDefault("backup.s3.endpoint", "")
@@ -320,6 +337,10 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"raft-tls-cert", "raft_tls_cert"},
 		{"raft-tls-key", "raft_tls_key"},
 		{"raft-tls-ca", "raft_tls_ca"},
+		{"auth-password-enabled", "auth.password.enabled"},
+		{"auth-password-session-ttl", "auth.password.session_ttl"},
+		{"auth-password-lockout-threshold", "auth.password.lockout_threshold"},
+		{"auth-password-lockout-window", "auth.password.lockout_window"},
 		{"init-key", "init_key"},
 		{"backup-enabled", "backup.enabled"},
 		{"backup-s3-endpoint", "backup.s3.endpoint"},
@@ -407,6 +428,12 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			},
 			AccessKey: strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_ACCESS_KEY")),
 			SecretKey: strings.TrimSpace(os.Getenv("ANS_BACKUP_S3_SECRET_KEY")),
+		},
+		PasswordAuth: PasswordAuthConfig{
+			Enabled:          v.GetBool("auth.password.enabled"),
+			SessionTTL:       v.GetDuration("auth.password.session_ttl"),
+			LockoutThreshold: v.GetInt("auth.password.lockout_threshold"),
+			LockoutWindow:    v.GetDuration("auth.password.lockout_window"),
 		},
 		KeyEscrow: KeyEscrowConfig{
 			Enabled:            v.GetBool("key_escrow.enabled"),
@@ -673,6 +700,17 @@ func (c Config) Validate() error {
 		}
 	} else if c.RaftSingle || c.RaftBootstrap {
 		errs = append(errs, errors.New("raft flags require raft-enabled"))
+	}
+	if c.PasswordAuth.Enabled {
+		if c.PasswordAuth.SessionTTL <= 0 {
+			errs = append(errs, errors.New("auth password session ttl must be positive"))
+		}
+		if c.PasswordAuth.LockoutThreshold <= 0 {
+			errs = append(errs, errors.New("auth password lockout threshold must be positive"))
+		}
+		if c.PasswordAuth.LockoutWindow <= 0 {
+			errs = append(errs, errors.New("auth password lockout window must be positive"))
+		}
 	}
 	if err := c.Argo.Validate(); err != nil {
 		errs = append(errs, err)

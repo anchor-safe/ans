@@ -1,0 +1,587 @@
+{
+  "version": 1,
+  "slug": "local-user-login",
+  "base_sha": "d98e4f6dcffaf3fe525a724becb11d26ce877a85",
+  "head_sha": "d98e4f6dcffaf3fe525a724becb11d26ce877a85",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-11T15:27:45Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": ".speckeep/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-11/local-user-login/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/local-user-login/specs/local-user-login/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-11/local-user-login/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "Makefile",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?"
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 3
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 10,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 8,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 10,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "docs/auth.md",
+      "status": "M",
+      "additions": 68,
+      "deletions": 12,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/production.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 19,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/auth.go",
+      "status": "M",
+      "additions": 87,
+      "deletions": 4,
+      "tasks": [
+        "T2.1",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/auth_password.go",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/auth_password_test.go",
+      "status": "?",
+      "tasks": [
+        "T2.1",
+        "T2.2",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "internal/api/identities.go",
+      "status": "M",
+      "additions": 16,
+      "tasks": [
+        "T1.2",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/api/me.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 10,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 97,
+      "deletions": 39,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/users.go",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/authn/authn.go",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authn/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/authn/module-context/context.md",
+      "status": "?",
+      "tasks": [
+        "T1.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/authn/password.go",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authn/password_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/authn/storetest/storetest.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/authz/authz.go",
+      "status": "M",
+      "additions": 26,
+      "deletions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/authz/authz_test.go",
+      "status": "M",
+      "additions": 14,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/backup/document.go",
+      "status": "M",
+      "additions": 24,
+      "deletions": 3,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/backup/document_test.go",
+      "status": "M",
+      "additions": 11,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 38,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/backupdoc/stream.go",
+      "status": "M",
+      "additions": 16
+    },
+    {
+      "path": "internal/store/bbolt/export.go",
+      "status": "M",
+      "additions": 45,
+      "deletions": 1,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/export_test.go",
+      "status": "M",
+      "additions": 15,
+      "deletions": 1,
+      "tasks": [
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity.go",
+      "status": "M",
+      "additions": 18,
+      "deletions": 6,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/identity_test.go",
+      "status": "M",
+      "additions": 18
+    },
+    {
+      "path": "internal/store/bbolt/users.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/bbolt/users_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/fsm.go",
+      "status": "M",
+      "additions": 56,
+      "deletions": 16,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity.go",
+      "status": "M",
+      "additions": 21,
+      "deletions": 7,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/raft/identity_test.go",
+      "status": "M",
+      "additions": 11
+    },
+    {
+      "path": "internal/store/raft/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/store/raft/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 3
+    },
+    {
+      "path": "internal/store/raft/snapshot.go",
+      "status": "M",
+      "additions": 78,
+      "deletions": 3,
+      "tasks": [
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/store/raft/users.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/store/raft/users_test.go",
+      "status": "?"
+    },
+    {
+      "path": "test/helm/auth-password-render.sh",
+      "status": "?",
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "test/module-context/context.md",
+      "status": "M",
+      "additions": 1
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-11-181500-local-user-login.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/App.tsx",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 78,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/TempPasswordDialog.tsx",
+      "status": "?",
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/UsersPanel.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/UsersPanel.tsx",
+      "status": "?",
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Access.tsx",
+      "status": "M",
+      "additions": 66,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Login.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Login.tsx",
+      "status": "M",
+      "additions": 150,
+      "deletions": 29,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Password.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Password.tsx",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-11/local-user-login/plan/tasks.md",
+    ".specs/archived/2026-12-11/local-user-login/specs/local-user-login/spec.md",
+    ".specs/archived/2026-12-11/local-user-login/trace-meta.json",
+    "cmd/module-context/changelog/2026-12-11-181500-local-user-login.md",
+    "cmd/module-context/context.md",
+    "internal/config/module-context/changelog/2026-12-11-181500-local-user-login.md",
+    "internal/module-context/changelog/2026-12-11-181500-local-user-login.md",
+    "internal/store/backupdoc/stream.go",
+    "internal/store/bbolt/identity_test.go",
+    "internal/store/raft/identity_test.go",
+    "internal/store/raft/module-context/changelog/2026-12-11-181500-local-user-login.md",
+    "internal/store/raft/module-context/context.md",
+    "internal/store/raft/users_test.go",
+    "test/module-context/context.md"
+  ],
+  "declared_not_changed": [
+    ".specs/active/local-user-login/evidence.md",
+    ".specs/active/local-user-login/live-smoke.log",
+    "internal/api/api_test.go",
+    "internal/api/identities_test.go",
+    "internal/authz/store.go",
+    "internal/config/config_test.go",
+    "internal/restore/restore.go",
+    "internal/store/raft/store.go",
+    "internal/store/storetest/storetest.go",
+    "test/restore/restore_test.go",
+    "ui/src/auth.ts",
+    "ui/src/components/TokenDialog.tsx",
+    "ui/src/pages/Access.test.ts"
+  ],
+  "artifacts": [
+    ".specs/active/local-user-login/evidence.md",
+    ".specs/active/local-user-login/live-smoke.log",
+    ".specs/active/local-user-login/spec.md",
+    ".specs/active/local-user-login/tasks.md"
+  ]
+}

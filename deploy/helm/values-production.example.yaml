@@ -17,6 +17,14 @@ image:
 basePath: /ans
 logLevel: info
 
+# Local users for people; tokens remain for CLI, CI and the Argo plugin.
+auth:
+  password:
+    enabled: true
+    sessionTTL: 12h
+    lockoutThreshold: 5
+    lockoutWindow: 15m
+
 persistence:
   dataSize: 20Gi
   # storageClass: fast-ssd

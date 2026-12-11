@@ -16,6 +16,7 @@ Minimal, self-hosted secret store for Kubernetes and GitOps. It keeps secret val
 - Every value operation requires a bearer token with a viewer/editor role on a project, a `project/env`, or a `project/env/secret`.
 - One JSON audit event per operation on stdout; values never appear in logs or audit.
 - The embedded React UI edits a secret as a whole: masked by default, one Reveal, Fields/JSON, atomic save.
+- The UI can sign in with a pasted token or a local username/password; admins create users in **Access → Users**. Password login issues an ordinary short-lived token, so the CLI and plugin stay token-based.
 - Secret changes can hard-refresh only the Argo CD applications registered for the changed field (opt-in, audited).
 - The data file contains ciphertext only.
 

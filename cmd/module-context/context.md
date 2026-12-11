@@ -23,6 +23,9 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
   Raft leader.
 - `ANS_BASE_PATH`/`basePath` moves the UI and `/v1` under a runtime prefix while
   health/metrics stay at the root; `ui.NewWithBase` receives the same prefix.
+- `ANS_AUTH_PASSWORD_ENABLED`, `_SESSION_TTL`, `_LOCKOUT_THRESHOLD` and
+  `_LOCKOUT_WINDOW` configure local password login. CLI and plugin auth remain
+  token-only; user administration is the HTTP/UI surface.
 - A missing or unreadable key stops startup; `--init-key` is the only path that
   creates a key. `readyz` still reports `key_missing`/`key_mismatch` when the
   process is running with a bad key.

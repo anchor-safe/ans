@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -30,6 +31,12 @@ func validDocument() Document {
 				Name:      "alice",
 				TokenHash: "hash-1",
 				CreatedAt: time.Unix(1, 0).UTC(),
+			},
+		},
+		Users: map[string]authn.User{
+			"user-1": {
+				ID: "user-1", Username: "alice", IdentityID: "id-1",
+				PasswordHash: "hash", CreatedAt: time.Unix(1, 0).UTC(),
 			},
 		},
 		Audit: []audit.Record{{
@@ -70,6 +77,10 @@ func TestDocumentValidate(t *testing.T) {
 		{"secret key", func(d *Document) { d.Secrets["bad"] = model.Record{} }},
 		{"identity key", func(d *Document) { d.Identities["other"] = authz.Identity{ID: "id-1", TokenHash: "hash"} }},
 		{"identity hash", func(d *Document) { d.Identities["id-1"] = authz.Identity{ID: "id-1"} }},
+		{"user key", func(d *Document) {
+			d.Users["other"] = authn.User{ID: "user-1", Username: "alice", IdentityID: "id-1", PasswordHash: "hash"}
+		}},
+		{"user hash", func(d *Document) { d.Users["user-1"] = authn.User{ID: "user-1", Username: "alice", IdentityID: "id-1"} }},
 		{"audit id", func(d *Document) { d.Audit[0].ID = 0 }},
 		{"audit order", func(d *Document) { d.Audit = append(d.Audit, d.Audit[0]) }},
 		{"audit incomplete", func(d *Document) { d.Audit[0].Op = "" }},

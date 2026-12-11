@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/crypto"
 	"github.com/anchor-safe/ans/internal/metrics"
@@ -35,6 +36,11 @@ type Options struct {
 	AuditRetention   audit.Retention
 	Keys             *crypto.KeyRing
 	Identities       authz.Store
+	Users            authn.Store
+	PasswordAuth     bool
+	SessionTTL       time.Duration
+	LockoutThreshold int
+	LockoutWindow    time.Duration
 	Audit            *audit.Logger
 	Token            string
 	Logger           *slog.Logger
@@ -63,6 +69,13 @@ type Server struct {
 	auditSlots       chan struct{}
 	keys             *crypto.KeyRing
 	identities       authz.Store
+	users            authn.Store
+	passwordAuth     bool
+	sessionTTL       time.Duration
+	lockoutThreshold int
+	lockoutWindow    time.Duration
+	passwordSlots    chan struct{}
+	loginLimiter     *loginLimiter
 	authorizer       authz.Authorizer
 	rootToken        string
 	audit            *audit.Logger
@@ -108,6 +121,24 @@ func New(opts Options) (*Server, error) {
 			references = candidate
 		}
 	}
+	users := opts.Users
+	if users == nil {
+		if candidate, ok := opts.Store.(authn.Store); ok {
+			users = candidate
+		}
+	}
+	sessionTTL := opts.SessionTTL
+	if sessionTTL <= 0 {
+		sessionTTL = 12 * time.Hour
+	}
+	lockoutThreshold := opts.LockoutThreshold
+	if lockoutThreshold <= 0 {
+		lockoutThreshold = 5
+	}
+	lockoutWindow := opts.LockoutWindow
+	if lockoutWindow <= 0 {
+		lockoutWindow = 15 * time.Minute
+	}
 	audited, _ := opts.Store.(store.AuditedStore)
 	s := &Server{
 		store:               opts.Store,
@@ -121,6 +152,13 @@ func New(opts Options) (*Server, error) {
 		auditSlots:          make(chan struct{}, maxConcurrentDenyAudit),
 		keys:                opts.Keys,
 		identities:          opts.Identities,
+		users:               users,
+		passwordAuth:        opts.PasswordAuth && users != nil,
+		sessionTTL:          sessionTTL,
+		lockoutThreshold:    lockoutThreshold,
+		lockoutWindow:       lockoutWindow,
+		passwordSlots:       make(chan struct{}, 2),
+		loginLimiter:        newLoginLimiter(),
 		rootToken:           opts.Token,
 		audit:               opts.Audit,
 		logger:              opts.Logger,
@@ -168,49 +206,69 @@ func New(opts Options) (*Server, error) {
 	}
 	r.Route(withBase(s.basePath, "/v1"), func(r chi.Router) {
 		r.Use(noStore)
-		r.Use(s.authenticate)
-		r.Use(s.requireKey)
-		r.Get("/cluster", s.cluster)
-		r.Get("/cluster/node", s.clusterNode)
-		r.Get("/me", s.me)
+		r.Get("/auth/methods", s.authMethods)
+		if s.passwordAuth {
+			r.Group(func(r chi.Router) {
+				r.Use(s.forward)
+				r.Post("/auth/login", s.loginPassword)
+			})
+		}
 		r.Group(func(r chi.Router) {
+			r.Use(s.authenticate)
 			r.Use(s.forward)
-			r.Get("/keys/status", s.keyStatus)
-			r.Get("/cluster/health", s.clusterHealth)
-			r.Post("/keys/reencrypt", s.reencryptKeys)
+			r.Post("/auth/logout", s.logoutPassword)
+			r.Post("/auth/password", s.changePassword)
 		})
 		r.Group(func(r chi.Router) {
-			r.Use(s.forward)
-			r.Use(s.requireActive)
-			r.Get("/projects", s.listProjects)
-			r.Post("/projects", s.createProject)
-			r.Get("/projects/{project}", s.getProject)
-			r.Delete("/projects/{project}", s.deleteProject)
-			r.Post("/projects/{project}/envs", s.createEnv)
-			r.Delete("/projects/{project}/envs/{env}", s.deleteEnv)
-			r.Post("/projects/{project}/envs/{env}/secrets", s.createSecret)
-			r.Get("/projects/{project}/envs/{env}/secrets/{secret}", s.getSecret)
-			r.Put("/projects/{project}/envs/{env}/secrets/{secret}", s.putSecret)
-			r.Delete("/projects/{project}/envs/{env}/secrets/{secret}", s.deleteSecret)
-			r.Put("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.putField)
-			r.Get("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.getField)
-			r.Delete("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.deleteField)
-			r.Post("/resolve", s.resolve)
-			r.Post("/applications/refs", s.registerApplicationRefs)
-			r.Get("/identities", s.listIdentities)
-			r.Post("/identities", s.createIdentity)
-			r.Put("/identities/{id}", s.updateIdentity)
-			r.Post("/identities/{id}/rotate", s.rotateIdentity)
-			r.Delete("/identities/{id}", s.deleteIdentity)
-			r.Get("/backups/status", s.backupStatus)
-			r.Get("/backups", s.backupList)
-			r.Post("/backups/run", s.backupRun)
-			r.Get("/key-escrow/status", s.keyEscrowStatus)
-			r.Post("/key-escrow/run", s.keyEscrowRun)
-			r.Get("/audit", s.listAudit)
-			r.Post("/cluster/voters", s.clusterAddVoter)
-			r.Post("/cluster/voters/{id}/remove", s.clusterRemoveVoter)
-			r.Post("/cluster/leader-transfer", s.clusterTransferLeader)
+			r.Use(s.authenticate)
+			r.Use(s.requireKey)
+			r.Get("/cluster", s.cluster)
+			r.Get("/cluster/node", s.clusterNode)
+			r.Get("/me", s.me)
+			r.Group(func(r chi.Router) {
+				r.Use(s.forward)
+				r.Get("/keys/status", s.keyStatus)
+				r.Get("/cluster/health", s.clusterHealth)
+				r.Post("/keys/reencrypt", s.reencryptKeys)
+			})
+			r.Group(func(r chi.Router) {
+				r.Use(s.forward)
+				r.Use(s.requireActive)
+				r.Get("/projects", s.listProjects)
+				r.Post("/projects", s.createProject)
+				r.Get("/projects/{project}", s.getProject)
+				r.Delete("/projects/{project}", s.deleteProject)
+				r.Post("/projects/{project}/envs", s.createEnv)
+				r.Delete("/projects/{project}/envs/{env}", s.deleteEnv)
+				r.Post("/projects/{project}/envs/{env}/secrets", s.createSecret)
+				r.Get("/projects/{project}/envs/{env}/secrets/{secret}", s.getSecret)
+				r.Put("/projects/{project}/envs/{env}/secrets/{secret}", s.putSecret)
+				r.Delete("/projects/{project}/envs/{env}/secrets/{secret}", s.deleteSecret)
+				r.Put("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.putField)
+				r.Get("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.getField)
+				r.Delete("/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}", s.deleteField)
+				r.Post("/resolve", s.resolve)
+				r.Post("/applications/refs", s.registerApplicationRefs)
+				r.Get("/identities", s.listIdentities)
+				r.Post("/identities", s.createIdentity)
+				r.Put("/identities/{id}", s.updateIdentity)
+				r.Post("/identities/{id}/rotate", s.rotateIdentity)
+				r.Delete("/identities/{id}", s.deleteIdentity)
+				r.Get("/backups/status", s.backupStatus)
+				r.Get("/backups", s.backupList)
+				r.Post("/backups/run", s.backupRun)
+				r.Get("/key-escrow/status", s.keyEscrowStatus)
+				r.Post("/key-escrow/run", s.keyEscrowRun)
+				r.Get("/audit", s.listAudit)
+				r.Post("/cluster/voters", s.clusterAddVoter)
+				r.Post("/cluster/voters/{id}/remove", s.clusterRemoveVoter)
+				r.Post("/cluster/leader-transfer", s.clusterTransferLeader)
+				r.Get("/users", s.listUsers)
+				r.Post("/users", s.createUser)
+				r.Put("/users/{id}", s.updateUser)
+				r.Post("/users/{id}/password", s.resetUserPassword)
+				r.Post("/users/{id}/revoke", s.revokeUserSessions)
+			})
 		})
 	})
 	if opts.UI != nil {

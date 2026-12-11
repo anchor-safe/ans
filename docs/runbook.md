@@ -29,6 +29,25 @@ The Helm chart's pre-install `drop-anchor` Job does this for Kubernetes; Compose
 `devkeys/master.key`. A missing key is a deliberate fail-fast, not a reason to
 delete the data file.
 
+## Local password login
+
+Password auth is off unless `auth.password.enabled=true` (Helm) or
+`ANS_AUTH_PASSWORD_ENABLED=true` (backend). It issues ordinary bearer sessions,
+so token CLI/plugin flows are unchanged.
+
+- Admins create users in **Access → Users**; the temporary password is shown once.
+- `auth_login` allow/deny events are audited without passwords or hashes.
+- A locked account is visible in the UI as `locked`; an admin reset clears the
+  lockout and revokes sessions.
+- Five failures by default lock the account for 15 minutes across replicas;
+  per-process limits add a first line of defence.
+- If the password is lost, reset it. There is no email recovery.
+- `password_change_required` means the temporary password is still active; use
+  the Password page or `POST /v1/auth/password`.
+
+Disable password auth with `auth.password.enabled=false`; existing users and
+sessions remain in the store but login stops working. Token auth is unaffected.
+
 ## Request and write behavior
 
 - The API server enforces a 5s header timeout, 30s read timeout, 60s write

@@ -11,6 +11,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
@@ -25,6 +26,7 @@ func (s *Store) ExportDocument(context.Context) (backup.Document, error) {
 		Projects:   map[string]model.Record{},
 		Secrets:    map[string]model.Record{},
 		Identities: map[string]authz.Identity{},
+		Users:      map[string]authn.User{},
 	}
 	err := s.db.View(func(tx *bolt.Tx) error {
 		meta := tx.Bucket([]byte(metaBucket))
@@ -63,6 +65,19 @@ func (s *Store) ExportDocument(context.Context) (backup.Document, error) {
 					return fmt.Errorf("decode identity: %w", err)
 				}
 				doc.Identities[identity.ID] = identity
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		users := tx.Bucket([]byte(usersBucket))
+		if users != nil {
+			if err := users.ForEach(func(_, v []byte) error {
+				var user authn.User
+				if err := json.Unmarshal(v, &user); err != nil {
+					return fmt.Errorf("decode user: %w", err)
+				}
+				doc.Users[user.ID] = user
 				return nil
 			}); err != nil {
 				return err
@@ -180,7 +195,36 @@ func ImportDocument(dir string, doc backup.Document) error {
 			if err := identities.Put([]byte(identity.ID), raw); err != nil {
 				return err
 			}
-			if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
+			if identity.TokenHash != "" {
+				if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
+					return err
+				}
+			}
+		}
+		users, err := tx.CreateBucketIfNotExists([]byte(usersBucket))
+		if err != nil {
+			return err
+		}
+		names, err := tx.CreateBucketIfNotExists([]byte(usernamesBucket))
+		if err != nil {
+			return err
+		}
+		links, err := tx.CreateBucketIfNotExists([]byte(userIdentitiesBucket))
+		if err != nil {
+			return err
+		}
+		for _, user := range doc.Users {
+			raw, err := json.Marshal(user)
+			if err != nil {
+				return err
+			}
+			if err := users.Put([]byte(user.ID), raw); err != nil {
+				return err
+			}
+			if err := names.Put([]byte(user.Username), []byte(user.ID)); err != nil {
+				return err
+			}
+			if err := links.Put([]byte(user.IdentityID), []byte(user.ID)); err != nil {
 				return err
 			}
 		}

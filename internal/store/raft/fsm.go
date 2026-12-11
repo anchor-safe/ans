@@ -13,6 +13,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -20,23 +21,33 @@ import (
 )
 
 const (
-	metaBucket      = "meta"
-	projectsBucket  = "projects"
-	secretsBucket   = "secrets"
-	auditBucket     = "audit"
-	auditMetaBucket = "audit_meta"
-	identityKey     = "identity"
-	schemaVersion   = 1
+	metaBucket           = "meta"
+	projectsBucket       = "projects"
+	secretsBucket        = "secrets"
+	auditBucket          = "audit"
+	auditMetaBucket      = "audit_meta"
+	usersBucket          = "users"
+	usernamesBucket      = "usernames"
+	userIdentitiesBucket = "user_identities"
+	sessionsBucket       = "sessions"
+	userSessionsBucket   = "user_sessions"
+	identityKey          = "identity"
+	schemaVersion        = 1
 
-	opInitMeta       = "init_meta"
-	opPutProject     = "put_project"
-	opDeleteProject  = "delete_project"
-	opPutIdentity    = "put_identity"
-	opDeleteIdentity = "delete_identity"
-	opAppendAudit    = "append_audit"
-	opPruneAudit     = "prune_audit"
-	opPutAppRefs     = "put_app_refs"
-	opDeleteAppRefs  = "delete_app_refs"
+	opInitMeta           = "init_meta"
+	opPutProject         = "put_project"
+	opDeleteProject      = "delete_project"
+	opPutIdentity        = "put_identity"
+	opDeleteIdentity     = "delete_identity"
+	opPutUser            = "put_user"
+	opDeleteUser         = "delete_user"
+	opPutSession         = "put_session"
+	opDeleteSession      = "delete_session"
+	opDeleteUserSessions = "delete_user_sessions"
+	opAppendAudit        = "append_audit"
+	opPruneAudit         = "prune_audit"
+	opPutAppRefs         = "put_app_refs"
+	opDeleteAppRefs      = "delete_app_refs"
 
 	codeConflict         = "revision_conflict"
 	codeInvalid          = "invalid"
@@ -80,6 +91,10 @@ type command struct {
 	DeleteSecrets []string        `json:"delete_secrets,omitempty"`
 	Identity      *authz.Identity `json:"identity,omitempty"`
 	IdentityID    string          `json:"identity_id,omitempty"`
+	User          *authn.User     `json:"user,omitempty"`
+	UserID        string          `json:"user_id,omitempty"`
+	Session       *authn.Session  `json:"session,omitempty"`
+	TokenHash     string          `json:"token_hash,omitempty"`
 	Audit         []audit.Event   `json:"audit,omitempty"`
 	AuditMax      int             `json:"audit_max,omitempty"`
 	AuditBefore   string          `json:"audit_before,omitempty"`
@@ -113,6 +128,21 @@ func NewFSM(db *bolt.DB) (*FSM, error) {
 		if _, err := tx.CreateBucketIfNotExists([]byte(identityHashesBucket)); err != nil {
 			return err
 		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(usersBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(usernamesBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(userIdentitiesBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(sessionsBucket)); err != nil {
+			return err
+		}
+		if _, err := tx.CreateBucketIfNotExists([]byte(userSessionsBucket)); err != nil {
+			return err
+		}
 		if _, err := tx.CreateBucketIfNotExists([]byte(auditBucket)); err != nil {
 			return err
 		}
@@ -143,6 +173,16 @@ func (f *FSM) Apply(log *hraft.Log) any {
 		return f.applyPutIdentity(cmd)
 	case opDeleteIdentity:
 		return f.applyDeleteIdentity(cmd)
+	case opPutUser:
+		return f.applyPutUser(cmd)
+	case opDeleteUser:
+		return f.applyDeleteUser(cmd)
+	case opPutSession:
+		return f.applyPutSession(cmd)
+	case opDeleteSession:
+		return f.applyDeleteSession(cmd)
+	case opDeleteUserSessions:
+		return f.applyDeleteUserSessions(cmd)
 	case opAppendAudit:
 		return f.applyAppendAudit(cmd)
 	case opPruneAudit:

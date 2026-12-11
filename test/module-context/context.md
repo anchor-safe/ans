@@ -22,6 +22,7 @@ Compose Anchorage backup drill (`deploy/compose/anchorage-backup-smoke.sh`).
 - `test/leak/leak_test.go` — plaintext leakage proof (`TestMarkerNeverReachesDiskLogsOrAudit`).
 - `test/restore/restore_test.go` — backup/restore drill (`TestRestoreDrill`).
 - `test/helm/argocd-cross-namespace.sh` — CMP ConfigMap/RBAC placement for same- and cross-namespace Argo CD.
+- `test/helm/auth-password-render.sh` — password-auth Helm env wiring, off by default.
 - `test/e2e-kind/run.sh` — plugin sync and `REFRESH=1` secret rotation/hard-refresh/audit path.
 
 ## Public contracts
