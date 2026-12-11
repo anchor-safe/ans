@@ -1,0 +1,76 @@
+# Prometheus alert rules for Anchor Safe.
+#
+# Load into Prometheus with rule_files, or wrap in a PrometheusRule for the
+# Prometheus Operator. Adjust the job label to match your scrape configuration;
+# the examples assume a job named "ans".
+groups:
+  - name: anchor-safe
+    rules:
+      - alert: AnsDown
+        expr: up{job="ans"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Anchor Safe backend is not scrapeable"
+          description: "No successful scrape for 5 minutes; check the pod and Service."
+
+      - alert: AnsNotReady
+        expr: ans_ready == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Anchor Safe is not ready"
+          description: "Readiness has been failing for 5 minutes; inspect /readyz and the Raft leader."
+
+      - alert: AnsAuditDropped
+        expr: increase(ans_audit_dropped_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Anchor Safe dropped audit events"
+          description: "The audit queue overflowed; audit retention or the sink is failing."
+
+      - alert: AnsHighErrorRate
+        expr: |
+          sum(rate(ans_http_requests_total{status=~"5.."}[5m]))
+            /
+          sum(rate(ans_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Anchor Safe 5xx rate above 5%"
+          description: "More than 5% of requests failed for 10 minutes."
+
+      - alert: AnsHighLatency
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(ans_http_request_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Anchor Safe p99 latency above 2s"
+          description: "Requests are slow for 10 minutes; check disk, Raft and audit."
+
+      - alert: AnsBackupJobFailed
+        expr: kube_job_failed{job_name=~".*ans.*backup.*"} > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Anchor Safe backup Job failed"
+          description: "A scheduled backup or restore Job has failed; check its logs and the S3 bucket."
+
+      - alert: AnsRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace="ans"}[15m]) > 2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Anchor Safe pods are restarting"
+          description: "More than two container restarts in 15 minutes."

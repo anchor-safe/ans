@@ -25,6 +25,7 @@ helm-lint:
 	helm lint deploy/helm
 	bash test/helm/anchorage-render.sh
 	bash test/helm/argocd-cross-namespace.sh
+	bash test/helm/production-profile.sh
 
 ui:
 	cd ui && npm ci && npm run build

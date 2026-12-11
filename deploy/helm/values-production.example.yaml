@@ -1,0 +1,134 @@
+# Production profile for Anchor Safe.
+#
+# This is an example, not a drop-in default: replace every host, bucket and
+# Secret name, then run `helm template` against your cluster before installing.
+#
+# Install order with Anchorage enabled:
+#   1. helm upgrade --install ans deploy/helm -n ans -f values-production.yaml \
+#        --set argocd.enabled=false
+#   2. cast off Anchorage (see docs/production.md)
+#   3. helm upgrade ans deploy/helm -n ans -f values-production.yaml
+
+image:
+  # Pin by digest in a real production rollout.
+  tag: "0.7.0"
+  pullPolicy: IfNotPresent
+
+basePath: /ans
+logLevel: info
+
+persistence:
+  dataSize: 20Gi
+  # storageClass: fast-ssd
+
+# Survive a node drain without losing Raft quorum.
+pdb:
+  enabled: true
+  minAvailable: 2
+
+# Restrict ingress to the release namespace and Argo CD.
+networkPolicy:
+  enabled: true
+  extraNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: argocd
+
+# TLS terminates at the ingress controller; the backend stays HTTP inside the
+# cluster. Do not expose the Service directly.
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "2m"
+  hosts:
+    - host: ans.example.com
+      paths:
+        - path: /ans
+          pathType: Prefix
+  tls:
+    - secretName: ans-tls
+      hosts:
+        - ans.example.com
+
+# Encrypted logical snapshots. The Secret must contain access-key/secret-key.
+backup:
+  enabled: true
+  schedule: "0 2 * * *"
+  timeout: 15m
+  retention:
+    maxSnapshots: 30
+    maxAge: "2160h"
+    minSnapshots: 2
+  s3:
+    endpoint: s3.example.com
+    bucket: ans-backups
+    region: us-east-1
+    prefix: ans-backups
+    pathStyle: true
+    secure: true
+    existingSecret: ans-backup-s3
+
+# Give the backend (and the backup path) a real resource budget.
+resources:
+  requests:
+    cpu: 200m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# Anchorage keeps the keyset out of a Kubernetes Secret. The passphrase stays
+# offline; losing it means losing the keyset unless escrow is configured.
+anchorage:
+  enabled: true
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  pdb:
+    enabled: true
+    minAvailable: 1
+  backup:
+    enabled: true
+    s3:
+      endpoint: s3.example.com
+      bucket: ans-anchorage
+      region: us-east-1
+      prefix: ans-anchorage
+      pathStyle: true
+      secure: true
+      existingSecret: ans-anchorage-backup-s3
+
+# age-encrypted escrow. Generate an identity with `age-keygen -o ans-escrow.key`
+# and put the recipient here; keep the private identity offline.
+keyEscrow:
+  enabled: false
+  recipient: ""
+  s3:
+    endpoint: s3.example.com
+    bucket: ans-key-escrow
+    region: us-east-1
+    pathStyle: true
+    secure: true
+    existingSecret: ans-escrow-s3
+
+# Argo CD plugin in its own namespace. Re-apply the repo-server patch after
+# every Argo CD upgrade; see docs/production.md.
+argocd:
+  enabled: true
+  namespace: argocd
+  repoServerName: argocd-repo-server
+  pluginToken:
+    bootstrap: true
+    identityName: ans-plugin
+    defaultViewer: true
+    canRegisterApps: true
+  refresh:
+    enabled: false
+    url: https://argocd.example.com
+    appNamespace: argocd
+    existingSecret: ans-argocd-refresh-token

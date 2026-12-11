@@ -201,6 +201,18 @@ Select the plugin with `plugin.name: ans` in the Application source; it fails th
 - `/readyz` returns `key_mismatch` — the loaded key cannot decrypt existing data. Restore the matching key from backup.
 - `401` on every call — `--token` does not match `ANS_TOKEN` on the backend.
 
+## Production
+
+[docs/production.md](docs/production.md) is the go-live profile: topology, TLS
+and network policy, backup/escrow objectives, restore drill, alerts and the
+upgrade order. The example values are in
+[deploy/helm/values-production.example.yaml](deploy/helm/values-production.example.yaml);
+prometheus alert rules are in
+[deploy/observability/ans-alerts.yaml](deploy/observability/ans-alerts.yaml).
+
+Before exposing an installation, read [SECURITY.md](SECURITY.md) and rotate the
+generated root token. Anchor Safe is pre-1.0 and schema 4 has no migration path.
+
 ## Development
 
 ```bash
@@ -208,3 +220,9 @@ make build
 make verify   # go vet + go test -race ./...
 make dev      # docker compose up
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full gate list and review rules.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

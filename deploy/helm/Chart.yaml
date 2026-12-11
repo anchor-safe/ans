@@ -4,3 +4,8 @@ description: Anchor Safe secret store with Argo CD reference resolution
 type: application
 version: 0.7.0
 appVersion: "0.7.0"
+home: https://github.com/anchor-safe/ans
+sources:
+  - https://github.com/anchor-safe/ans
+annotations:
+  artifacthub.io/license: Apache-2.0

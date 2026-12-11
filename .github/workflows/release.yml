@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   packages: write
+  id-token: write
 
 jobs:
   release:
@@ -88,6 +89,17 @@ jobs:
               "ghcr.io/${{ steps.version.outputs.owner }}/${image}:${{ steps.version.outputs.version }}"
           done
 
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign image digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cosign sign --yes \
+            "ghcr.io/${{ steps.version.outputs.owner }}/ans-backend@${{ steps.backend.outputs.digest }}"
+          cosign sign --yes \
+            "ghcr.io/${{ steps.version.outputs.owner }}/ans-plugin@${{ steps.plugin.outputs.digest }}"
+
       - uses: azure/setup-helm@v4
         with:
           version: ${{ steps.version.outputs.helm_version }}
@@ -109,6 +121,8 @@ jobs:
             --app-version "${{ steps.version.outputs.version }}"
           helm push "dist/anchor-safe-${{ steps.version.outputs.version }}.tgz" \
             "oci://ghcr.io/${{ steps.version.outputs.owner }}/charts"
+          cosign sign --yes \
+            "ghcr.io/${{ steps.version.outputs.owner }}/charts/anchor-safe:${{ steps.version.outputs.version }}"
 
       - name: Record image digests
         shell: bash

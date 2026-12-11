@@ -26,11 +26,32 @@ dispatch:
    - `latest` tags for both
 3. Packages and pushes the chart:
    - `oci://ghcr.io/<owner>/charts/anchor-safe:<version>`
-4. Attaches the chart package, checksums, and image digests to the GitHub
+4. Signs both images and the chart with cosign keyless signing (GitHub OIDC).
+5. Attaches the chart package, checksums, and image digests to the GitHub
    Release.
 
 `<owner>` is the lower-cased GitHub repository owner (`anchor-safe` for this
 repository).
+
+## Verify a release
+
+Images and the chart carry keyless cosign signatures and build provenance. SBOMs
+are published as registry attestations.
+
+```bash
+cosign verify \
+  --certificate-identity-regexp 'https://github.com/anchor-safe/ans/.github/workflows/release.yml@refs/tags/v.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/anchor-safe/ans-backend@sha256:<digest>
+
+cosign verify \
+  --certificate-identity-regexp 'https://github.com/anchor-safe/ans/.github/workflows/release.yml@refs/tags/v.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/anchor-safe/charts/anchor-safe:0.7.0
+```
+
+`dist/image-digests.txt` in the GitHub Release records the digests. Pin
+production deployments by digest instead of a mutable tag.
 
 ## Versioning
 

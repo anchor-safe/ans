@@ -45,6 +45,8 @@ delete the data file.
 
 ## Metrics and lifecycle
 
+- Production alert rules live in `deploy/observability/ans-alerts.yaml`; the
+  go-live checklist is in [production.md](production.md).
 - `GET /metrics` exposes Prometheus text: `ans_http_requests_total`,
   `ans_http_request_duration_seconds`, `ans_ready`, `ans_up` and
   `ans_audit_dropped_total`. It is unauthenticated like `/healthz`; keep it on
