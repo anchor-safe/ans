@@ -1,0 +1,17 @@
+# Live smoke — password login
+
+## Before retry fix (2s delay)
+login: must_change=True token=True
+change: token=True must_change=False
+me: 200
+value: {"project":"demo","env":"dev","secret":"main","field":"value","value":"k3s-070-value","revision":2,"project_revision":4}
+after disable: 401
+root: 200
+
+## After retry fix (no delay)
+login: must_change=True token=True
+change: token=True must_change=False
+me: 200
+value: {"project":"demo","env":"dev","secret":"main","field":"value","value":"k3s-070-value","revision":2,"project_revision":4}
+after disable: 401
+root: 200

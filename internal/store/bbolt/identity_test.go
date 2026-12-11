@@ -47,3 +47,21 @@ func TestIdentityPersistsAcrossReopen(t *testing.T) {
 		t.Fatalf("identity = %+v", got)
 	}
 }
+
+func TestUserIdentityHasNoToken(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer store.Close()
+	identity := authz.Identity{ID: "id-1", Name: "alice", Kind: authz.IdentityKindUser, CreatedAt: time.Unix(1, 0).UTC()}
+	if err := store.PutIdentity(context.Background(), identity); err != nil {
+		t.Fatalf("PutIdentity: %v", err)
+	}
+	if _, err := store.GetIdentityByHash(context.Background(), ""); err == nil {
+		t.Fatal("user identity resolved by empty hash")
+	}
+	if err := store.DeleteIdentity(context.Background(), identity.ID); err != nil {
+		t.Fatalf("DeleteIdentity: %v", err)
+	}
+}

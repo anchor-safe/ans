@@ -23,8 +23,15 @@ var (
 
 func (f *FSM) applyPutIdentity(cmd command) ApplyResult {
 	identity := cmd.Identity
-	if identity == nil || identity.ID == "" || identity.Name == "" || identity.TokenHash == "" {
-		return ApplyResult{Code: codeInvalid, Message: "identity id, name and token hash are required"}
+	if identity == nil || identity.ID == "" || identity.Name == "" {
+		return ApplyResult{Code: codeInvalid, Message: "identity id and name are required"}
+	}
+	kind := identity.EffectiveKind()
+	if kind == authz.IdentityKindUser && identity.TokenHash != "" {
+		return ApplyResult{Code: codeInvalid, Message: "user identity must not have a token hash"}
+	}
+	if kind == authz.IdentityKindToken && identity.TokenHash == "" {
+		return ApplyResult{Code: codeInvalid, Message: "token identity requires a token hash"}
 	}
 	if err := authz.ValidateBindings(identity.Bindings); err != nil {
 		return ApplyResult{Code: codeInvalid, Message: err.Error()}
@@ -39,12 +46,14 @@ func (f *FSM) applyPutIdentity(cmd command) ApplyResult {
 	err = f.db.Update(func(tx *bolt.Tx) error {
 		identities := tx.Bucket([]byte(identitiesBucket))
 		hashes := tx.Bucket([]byte(identityHashesBucket))
-		if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
-			return errIdentityConflict
+		if kind == authz.IdentityKindToken {
+			if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
+				return errIdentityConflict
+			}
 		}
 		if current := identities.Get([]byte(identity.ID)); current != nil {
 			var previous authz.Identity
-			if err := json.Unmarshal(current, &previous); err == nil && previous.TokenHash != identity.TokenHash {
+			if err := json.Unmarshal(current, &previous); err == nil && previous.TokenHash != "" && previous.TokenHash != identity.TokenHash {
 				if err := hashes.Delete([]byte(previous.TokenHash)); err != nil {
 					return err
 				}
@@ -52,6 +61,9 @@ func (f *FSM) applyPutIdentity(cmd command) ApplyResult {
 		}
 		if err := identities.Put([]byte(identity.ID), raw); err != nil {
 			return err
+		}
+		if kind == authz.IdentityKindUser {
+			return nil
 		}
 		if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
 			return err
@@ -88,8 +100,10 @@ func (f *FSM) applyDeleteIdentity(cmd command) ApplyResult {
 		if err := identities.Delete([]byte(cmd.IdentityID)); err != nil {
 			return err
 		}
-		if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
-			return err
+		if identity.TokenHash != "" {
+			if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
+				return err
+			}
 		}
 		if err := appendAuditTx(tx, cmd.Audit, cmd.AuditMax); err != nil {
 			return fmt.Errorf("%w: %v", errAuditUnavailable, err)

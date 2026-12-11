@@ -11,6 +11,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/backup"
 	"github.com/anchor-safe/ans/internal/model"
@@ -47,15 +48,16 @@ func (f *FSM) Snapshot() (hraft.FSMSnapshot, error) {
 // ExportDocument returns the consistent logical document used by both Raft
 // snapshots and S3 backups.
 func (f *FSM) ExportDocument() (backup.Document, error) {
-	return f.export()
+	return f.export(false)
 }
 
-func (f *FSM) export() (backup.Document, error) {
+func (f *FSM) export(includeSessions bool) (backup.Document, error) {
 	doc := backup.Document{
 		Schema:     backup.Schema,
 		Projects:   map[string]model.Record{},
 		Secrets:    map[string]model.Record{},
 		Identities: map[string]authz.Identity{},
+		Users:      map[string]authn.User{},
 	}
 	err := f.db.View(func(tx *bolt.Tx) error {
 		var meta Meta
@@ -98,6 +100,35 @@ func (f *FSM) export() (backup.Document, error) {
 				return err
 			}
 		}
+		users := tx.Bucket([]byte(usersBucket))
+		if users != nil {
+			if err := users.ForEach(func(_, v []byte) error {
+				var user authn.User
+				if err := json.Unmarshal(v, &user); err != nil {
+					return err
+				}
+				doc.Users[user.ID] = user
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		if includeSessions {
+			sessions := tx.Bucket([]byte(sessionsBucket))
+			if sessions != nil {
+				doc.Sessions = map[string]authn.Session{}
+				if err := sessions.ForEach(func(_, v []byte) error {
+					var session authn.Session
+					if err := json.Unmarshal(v, &session); err != nil {
+						return err
+					}
+					doc.Sessions[session.TokenHash] = session
+					return nil
+				}); err != nil {
+					return err
+				}
+			}
+		}
 		refs, err := refindex.List(tx)
 		if err != nil {
 			return err
@@ -132,6 +163,8 @@ func (s *fsmSnapshot) Persist(sink hraft.SnapshotSink) error {
 		Projects:   projectsBucket,
 		Secrets:    secretsBucket,
 		Identities: identitiesBucket,
+		Users:      usersBucket,
+		Sessions:   sessionsBucket,
 		Audit:      auditBucket,
 		AppRefs:    refindex.AppBucket,
 	}); err != nil {
@@ -230,7 +263,49 @@ func (f *FSM) Restore(rc io.ReadCloser) error {
 			if err := identities.Put([]byte(identity.ID), raw); err != nil {
 				return err
 			}
-			if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
+			if identity.TokenHash != "" {
+				if err := hashes.Put([]byte(identity.TokenHash), []byte(identity.ID)); err != nil {
+					return err
+				}
+			}
+		}
+		users := tx.Bucket([]byte(usersBucket))
+		names := tx.Bucket([]byte(usernamesBucket))
+		links := tx.Bucket([]byte(userIdentitiesBucket))
+		sessions := tx.Bucket([]byte(sessionsBucket))
+		sessionIndex := tx.Bucket([]byte(userSessionsBucket))
+		for _, bucket := range []*bolt.Bucket{users, names, links, sessions, sessionIndex} {
+			cursor := bucket.Cursor()
+			for k, _ := cursor.First(); k != nil; k, _ = cursor.Next() {
+				if err := cursor.Delete(); err != nil {
+					return err
+				}
+			}
+		}
+		for _, user := range doc.Users {
+			raw, err := json.Marshal(user)
+			if err != nil {
+				return err
+			}
+			if err := users.Put([]byte(user.ID), raw); err != nil {
+				return err
+			}
+			if err := names.Put([]byte(user.Username), []byte(user.ID)); err != nil {
+				return err
+			}
+			if err := links.Put([]byte(user.IdentityID), []byte(user.ID)); err != nil {
+				return err
+			}
+		}
+		for _, session := range doc.Sessions {
+			raw, err := json.Marshal(session)
+			if err != nil {
+				return err
+			}
+			if err := sessions.Put([]byte(session.TokenHash), raw); err != nil {
+				return err
+			}
+			if err := sessionIndex.Put([]byte(session.UserID+"/"+session.TokenHash), []byte{1}); err != nil {
 				return err
 			}
 		}

@@ -55,6 +55,7 @@ jobs:
       - run: bash test/helm/anchorage-render.sh
       - run: bash test/helm/argocd-cross-namespace.sh
       - run: bash test/helm/production-profile.sh
+      - run: bash test/helm/auth-password-render.sh
       - run: helm template ans deploy/helm --set argocd.enabled=true >/dev/null
       - name: Install kubeconform
         run: |

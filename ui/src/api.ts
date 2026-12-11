@@ -115,6 +115,9 @@ export interface Me {
   admin: boolean
   default_viewer?: boolean
   bindings: Record<string, string>
+  auth_method?: string
+  user_id?: string
+  must_change_password?: boolean
 }
 
 export interface ProjectEnvSummary {
@@ -160,12 +163,46 @@ export interface Secret {
 export interface Identity {
   id: string
   name: string
+  kind?: 'token' | 'user'
   admin: boolean
   default_viewer?: boolean
   bindings: Record<string, string>
   created_at: string
   expires_at: string | null
   expired: boolean
+}
+
+export interface AuthMethods {
+  methods: string[]
+}
+
+export interface User {
+  id: string
+  username: string
+  identity_id: string
+  disabled: boolean
+  must_change_password: boolean
+  locked: boolean
+  locked_until?: string | null
+  last_login_at?: string | null
+  source: string
+  created_at: string
+  updated_at: string
+}
+
+export interface LoginResult {
+  token: string
+  expires_at: string
+  must_change_password: boolean
+  user: User
+  identity: Identity
+}
+
+export interface CreatedUser {
+  user: User
+  identity: Identity
+  temporary_password: string
+  must_change_password: boolean
 }
 
 export interface CreatedIdentity extends Identity {
@@ -392,6 +429,47 @@ export const api = {
     request<void>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`, {
       method: 'DELETE',
     }),
+
+  authMethods: () => request<AuthMethods>('/v1/auth/methods', { token: '' }),
+
+  login: (username: string, password: string) =>
+    request<LoginResult>('/v1/auth/login', {
+      method: 'POST',
+      body: { username, password },
+      token: '',
+    }),
+
+  logout: () => request<void>('/v1/auth/logout', { method: 'POST', body: {} }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<LoginResult>('/v1/auth/password', {
+      method: 'POST',
+      body: { current_password: currentPassword, new_password: newPassword },
+    }),
+
+  users: () => request<{ users: User[] }>('/v1/users').then((r) => r.users ?? []),
+
+  createUser: (username: string, options: { identityId?: string; identity?: { name: string; admin: boolean; default_viewer: boolean } }) =>
+    request<CreatedUser>('/v1/users', {
+      method: 'POST',
+      body: {
+        username,
+        ...(options.identityId === undefined ? {} : { identity_id: options.identityId }),
+        ...(options.identity === undefined ? {} : { identity: options.identity }),
+      },
+    }),
+
+  updateUser: (id: string, patch: { username?: string; identity_id?: string; disabled?: boolean; must_change_password?: boolean }) =>
+    request<User>(`/v1/users/${encodeURIComponent(id)}`, { method: 'PUT', body: patch }),
+
+  resetUserPassword: (id: string) =>
+    request<{ user: User; temporary_password: string; must_change_password: boolean }>(
+      `/v1/users/${encodeURIComponent(id)}/password`,
+      { method: 'POST', body: {} },
+    ),
+
+  revokeUserSessions: (id: string) =>
+    request<void>(`/v1/users/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: {} }),
 
   identities: () => request<{ identities: Identity[] }>('/v1/identities').then((r) => r.identities ?? []),
 

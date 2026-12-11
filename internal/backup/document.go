@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/anchor-safe/ans/internal/audit"
+	"github.com/anchor-safe/ans/internal/authn"
 	"github.com/anchor-safe/ans/internal/authz"
 	"github.com/anchor-safe/ans/internal/model"
 	"github.com/anchor-safe/ans/internal/store"
@@ -32,8 +33,12 @@ type Document struct {
 	Projects   map[string]model.Record   `json:"projects"`
 	Secrets    map[string]model.Record   `json:"secrets,omitempty"`
 	Identities map[string]authz.Identity `json:"identities,omitempty"`
-	Audit      []audit.Record            `json:"audit,omitempty"`
-	Refs       []store.AppRef            `json:"app_refs,omitempty"`
+	Users      map[string]authn.User     `json:"users,omitempty"`
+	// Sessions are written only in Raft FSM snapshots. S3 backups never
+	// include them, so a restore cannot resurrect a live login token.
+	Sessions map[string]authn.Session `json:"sessions,omitempty"`
+	Audit    []audit.Record           `json:"audit,omitempty"`
+	Refs     []store.AppRef           `json:"app_refs,omitempty"`
 }
 
 // Validate checks the envelope and identity references without decrypting any
@@ -66,8 +71,24 @@ func (d Document) Validate() error {
 		if strings.TrimSpace(id) == "" || identity.ID != id {
 			return fmt.Errorf("backup: identity key %q does not match id %q", id, identity.ID)
 		}
-		if strings.TrimSpace(identity.TokenHash) == "" {
+		if identity.EffectiveKind() == authz.IdentityKindToken && strings.TrimSpace(identity.TokenHash) == "" {
 			return fmt.Errorf("backup: identity %q has no token hash", id)
+		}
+		if identity.EffectiveKind() == authz.IdentityKindUser && identity.TokenHash != "" {
+			return fmt.Errorf("backup: user identity %q has a token hash", id)
+		}
+	}
+	for id, user := range d.Users {
+		if strings.TrimSpace(id) == "" || user.ID != id {
+			return fmt.Errorf("backup: user key %q does not match id %q", id, user.ID)
+		}
+		if strings.TrimSpace(user.Username) == "" || strings.TrimSpace(user.IdentityID) == "" || strings.TrimSpace(user.PasswordHash) == "" {
+			return fmt.Errorf("backup: user %q is incomplete", id)
+		}
+	}
+	for hash, session := range d.Sessions {
+		if strings.TrimSpace(hash) == "" || session.TokenHash != hash || session.UserID == "" || session.IdentityID == "" || session.ExpiresAt.IsZero() {
+			return fmt.Errorf("backup: invalid session %q", hash)
 		}
 	}
 	for i, record := range d.Audit {

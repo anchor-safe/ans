@@ -125,3 +125,14 @@ func TestRestoreRejectsSchemaOne(t *testing.T) {
 		t.Fatal("schema-1 snapshot must be rejected by the schema-4 build")
 	}
 }
+
+func TestUserIdentityHasNoToken(t *testing.T) {
+	fsm := newTestFSM(t)
+	identity := authz.Identity{ID: "id-1", Name: "alice", Kind: authz.IdentityKindUser, CreatedAt: time.Unix(1, 0).UTC()}
+	if result := applyRaw(t, fsm, command{Op: opPutIdentity, Identity: &identity}); result.Code != "" {
+		t.Fatalf("put user identity: %+v", result)
+	}
+	if _, err := fsm.GetIdentityByHash(""); err == nil {
+		t.Fatal("user identity resolved by empty hash")
+	}
+}

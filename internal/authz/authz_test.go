@@ -318,3 +318,17 @@ func TestIdentityExpiryJSON(t *testing.T) {
 		t.Fatalf("finite identity expiry missing: %s", raw)
 	}
 }
+
+func TestIdentityKind(t *testing.T) {
+	var legacy Identity
+	if legacy.EffectiveKind() != IdentityKindToken {
+		t.Fatalf("legacy kind = %q", legacy.EffectiveKind())
+	}
+	user := Identity{Kind: IdentityKindUser}
+	if user.EffectiveKind() != IdentityKindUser {
+		t.Fatalf("user kind = %q", user.EffectiveKind())
+	}
+	if (Identity{Kind: IdentityKindToken}).EffectiveKind() != IdentityKindToken {
+		t.Fatal("token kind changed")
+	}
+}

@@ -85,10 +85,31 @@ func ParseScope(scope string) (project, env, secret string, ok bool) {
 	}
 }
 
-// Identity is a replicated caller record. Only a token hash is stored.
+// IdentityKind distinguishes machine tokens from user-backed identities.
+// An empty kind is the historical token identity.
+type IdentityKind string
+
+const (
+	// IdentityKindToken authenticates with a bearer token hash.
+	IdentityKindToken IdentityKind = "token"
+	// IdentityKindUser is linked to a local user and has no token hash.
+	IdentityKindUser IdentityKind = "user"
+)
+
+// EffectiveKind returns the normalized identity kind.
+func (i Identity) EffectiveKind() IdentityKind {
+	if i.Kind == IdentityKindUser {
+		return IdentityKindUser
+	}
+	return IdentityKindToken
+}
+
+// Identity is a replicated caller record. Token identities store only a token
+// hash; user identities store none and are reached through authn sessions.
 type Identity struct {
 	ID              string          `json:"id"`
 	Name            string          `json:"name"`
+	Kind            IdentityKind    `json:"kind,omitempty"`
 	Admin           bool            `json:"admin"`
 	DefaultViewer   bool            `json:"default_viewer,omitempty"`
 	CanRegisterApps bool            `json:"can_register_apps,omitempty"`
@@ -199,7 +220,10 @@ func (i Identity) CanEditSecret(project, env, secret string) bool {
 // Principal is an authenticated caller: the root credential or an identity.
 type Principal struct {
 	Identity
-	Root bool
+	Root               bool
+	AuthMethod         string
+	UserID             string
+	MustChangePassword bool
 }
 
 // IsAdmin reports whether the principal may do anything.

@@ -17,8 +17,10 @@ automounting; TLS is terminated outside the chart.
 ## How it works
 
 - `values.yaml` controls images, Raft, persistence, backup (including opt-in
-  retention), escrow and `argocd`: plugin image/helm credentials plus
-  `argocd.refresh`.
+  retention), escrow, `auth.password` and `argocd`: plugin image/helm
+  credentials plus `argocd.refresh`. `auth.password` is off by default and
+  wires `ANS_AUTH_PASSWORD_*`; it never creates a Secret or cookie. The
+  production example enables it.
 - `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh and mounts an
   optional Argo CA Secret. With `anchorage.enabled=true` it skips `copy-key` and
   `drop-anchor`, uses a memory-backed `/keys`, mounts the token Secret and

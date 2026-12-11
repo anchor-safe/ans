@@ -188,6 +188,16 @@ spec:
                   key: token
             - name: ANS_BASE_PATH
               value: {{ include "anchor-safe.basePath" . | quote }}
+            {{- if .Values.auth.password.enabled }}
+            - name: ANS_AUTH_PASSWORD_ENABLED
+              value: "true"
+            - name: ANS_AUTH_PASSWORD_SESSION_TTL
+              value: {{ .Values.auth.password.sessionTTL | quote }}
+            - name: ANS_AUTH_PASSWORD_LOCKOUT_THRESHOLD
+              value: {{ .Values.auth.password.lockoutThreshold | quote }}
+            - name: ANS_AUTH_PASSWORD_LOCKOUT_WINDOW
+              value: {{ .Values.auth.password.lockoutWindow | quote }}
+            {{- end }}
             {{- if .Values.argocd.refresh.enabled }}
             {{- if not .Values.argocd.refresh.existingSecret }}
             {{- fail "argocd.refresh.existingSecret is required when argocd.refresh.enabled is true" }}

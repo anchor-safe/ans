@@ -1,6 +1,10 @@
 # Authentication and Authorization
 
-Every `/v1` call carries a bearer token. The token resolves to a principal: the root credential from configuration or a replicated identity with project, `project/env`, `project/env/secret`, or default-viewer access. The backend authorizes each operation; the UI and CLI only reflect the result.
+Every `/v1` call carries a bearer token. The token resolves to a principal: the
+root credential, a replicated identity token, or a short-lived session issued by
+a local username/password login. The backend authorizes each operation; the UI
+and CLI only reflect the result. Password login changes how a person obtains a
+token, not how the API is called.
 
 ## Roles
 
@@ -18,9 +22,8 @@ An identity can opt into a **viewer-by-default** baseline (`default_viewer: true
 
 ## Bootstrap access
 
-There is no user database and no bootstrap username or password: every caller
-presents a bearer token. The first administrator is the root token from
-configuration. The Helm chart generates it (unless `token` is set) and stores it
+The first administrator is the root token from configuration. It is the only
+credential that exists before any user or identity is created. The Helm chart generates it (unless `token` is set) and stores it
 in the `<fullname>-token` Secret, which is `ans-anchor-safe-token` for a release
 named `ans`:
 
@@ -45,17 +48,66 @@ kubectl -n argocd port-forward svc/ans-anchor-safe 18080:80
 # open http://127.0.0.1:18080/ans/ and paste the token
 ```
 
-The root token never expires, has full access (identities, audit, backups,
-escrow) and cannot be revoked through the API. Rotate it by changing the Secret
-value and restarting the StatefulSet. Treat it as break-glass: create a personal
-admin identity for daily use and scoped identities for people and services:
-
-```bash
-ans --token "$ANS_TOKEN" token create --name alice --admin
-ans --token "$ANS_TOKEN" token create --name bob --env payments/dev:viewer
-```
+The root token never expires, has full access (identities, users, audit,
+backups, escrow) and cannot be revoked through the API. Rotate it by changing the
+Secret value and restarting the StatefulSet. Treat it as break-glass: create a
+personal admin user or identity for daily use.
 
 If every scoped admin is lost, the root token still works.
+
+## Local users and password login
+
+Password auth is opt-in (`auth.password.enabled` / `ANS_AUTH_PASSWORD_ENABLED`).
+When enabled, the UI login page offers **Token** and **Login** tabs. A successful
+password login returns a normal bearer token with a 12-hour default lifetime;
+the browser keeps it in `sessionStorage` exactly like a pasted token. There are
+no cookies and no CSRF surface.
+
+Each user is linked **one-to-one** to an identity:
+
+- The identity owns every binding (`viewer`/`editor`) and the admin flag.
+- A user created in the UI gets a `kind=user` identity with no token hash.
+- Linking an existing token identity is allowed; that token keeps working.
+- An identity linked to a user cannot be deleted until the user is removed.
+
+Admins manage users in **Access → Users**:
+
+1. Create the user. A 24-character temporary password is returned once.
+2. Hand it over over a trusted channel; it is never shown again.
+3. The user must change it at the first login; until then only password change,
+   logout and `/v1/me` work.
+4. **Reset** generates a new temporary password and revokes every session.
+   **Disable** blocks login and revokes sessions; **Sessions** revokes only the
+   active sessions.
+
+Security properties:
+
+- Argon2id (32 MiB, 3 passes, 2 lanes) with a per-user salt.
+- Unknown usernames run a dummy hash, so timing does not reveal existence.
+- Five failures (configurable) lock the account for 15 minutes across replicas;
+  per-IP and per-username limits run on each backend process as a first line.
+- Only two concurrent password hashes run per process to bound memory.
+- Password changes, resets and disables bump the session epoch and revoke every
+  session. Logout revokes one session.
+- Passwords and hashes never reach logs, audit or the API. The hash is in the
+  replicated store and in data backups; session tokens are excluded from S3
+  backups so a restore cannot resurrect a live login.
+- Password login has no MFA. For MFA, use an OIDC identity provider (Keycloak,
+  Entra ID, Authelia) when that method lands; local users remain the small or
+  air-gapped option.
+
+```bash
+# Admin creates a user through the API (the UI does the same)
+curl -sS -X POST "$ANS_BACKEND/v1/users" \
+  -H "Authorization: Bearer $ANS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","identity":{"name":"alice","bindings":{"payments":"viewer"}}}'
+```
+
+The response contains `temporary_password` exactly once. Do not log it.
+
+The user record reserves `source`, `external_issuer` and `external_subject` for
+a future OIDC/LDAP mapping. No external login or import ships in this release.
 
 ## Tokens
 
@@ -133,13 +185,17 @@ This release changes the storage schema to 4 (project index with environments, o
 - `insecure_skip_verify` disables S3 TLS certificate checking and removes MITM protection. It is off by default, explicit, and visible in redacted config; prefer a custom CA for internal endpoints.
 - Key escrow wraps the keyset to a public age recipient; the private identity is restore-only and never reaches the server, S3 or the UI. Losing the identity loses the escrow path.
 - There is no automatic expiry cleanup or last-used tracking. Expired identities stay listed until revoked; rotate or extend them deliberately. Perpetual tokens and the root token do not expire.
+- Password login has no MFA, no self-service reset and no email delivery. An admin reset is the only recovery path.
+- Password hashes are replicated and included in data backups. Protect the backup bucket and the cluster admin role with the same care as the keyset.
+- Sessions are bearer tokens: a stolen session works until it expires or is revoked. Logout, password change/reset and disable revoke them.
 - The plugin's values pass through Argo's renderer and cache; authorization limits which projects or secrets it can read, not what Argo does with them.
 
 ## Failure codes
 
 | Code | Meaning | Action |
 |---|---|---|
-| `unauthenticated` | missing, unknown, revoked or expired token | reissue or rotate the token |
+| `unauthenticated` | missing, unknown, revoked or expired token | reissue, rotate, or sign in again |
+| `password_change_required` | temporary password still active | change the password before other calls |
 | `forbidden` | authenticated, wrong role or project | ask an admin for a binding |
 | `not_ready` | identity state unavailable (no quorum) | retry |
 | `schema_unsupported` | a pre-schema-4 project is present | start with a fresh store; old data is not migrated |

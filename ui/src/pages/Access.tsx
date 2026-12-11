@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { ApiError, api, describeError, type CreatedIdentity, type Identity } from '../api'
 import ConfirmDialog from '../components/ConfirmDialog'
 import TokenDialog from '../components/TokenDialog'
+import UsersPanel from '../components/UsersPanel'
 import { ErrorState } from '../components/States'
 import { KeyIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../components/icons'
 import {
@@ -198,9 +199,52 @@ function EnvInput({
   )
 }
 
+function AccessTabs({
+  tab,
+  onChange,
+  usersAvailable,
+}: {
+  tab: 'identities' | 'users'
+  onChange: (tab: 'identities' | 'users') => void
+  usersAvailable: boolean
+}) {
+  if (!usersAvailable) {
+    return null
+  }
+  return (
+    <div role="tablist" aria-label="Access section" className="mt-4 inline-flex rounded-control bg-surface-muted p-1">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'identities'}
+        onClick={() => onChange('identities')}
+        className={`rounded-control px-3 py-1.5 text-xs font-medium transition-colors ${
+          tab === 'identities' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+        }`}
+      >
+        Identities
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'users'}
+        onClick={() => onChange('users')}
+        className={`rounded-control px-3 py-1.5 text-xs font-medium transition-colors ${
+          tab === 'users' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
+        }`}
+      >
+        Users
+      </button>
+    </div>
+  )
+}
+
 export default function Access() {
   const { data, error, loading, reload } = useApi(() => api.identities(), [])
   const projects = useApi(() => api.projects(), [])
+  const methods = useApi(() => api.authMethods(), [])
+  const [tab, setTab] = useState<'identities' | 'users'>('identities')
+  const usersAvailable = (methods.data?.methods ?? []).includes('password')
   const [name, setName] = useState('')
   const [admin, setAdmin] = useState(false)
   const [defaultViewer, setDefaultViewer] = useState(false)
@@ -386,6 +430,26 @@ export default function Access() {
     }
   }
 
+  if (tab === 'users' && usersAvailable) {
+    return (
+      <section>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Workspace</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Access</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+              Local accounts for people, linked one-to-one to identities. Bindings and tokens stay on the identity.
+            </p>
+          </div>
+        </div>
+        <AccessTabs tab={tab} onChange={setTab} usersAvailable={usersAvailable} />
+        <div className="mt-4">
+          <UsersPanel />
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -402,6 +466,8 @@ export default function Access() {
           New identity
         </Button>
       </div>
+
+      <AccessTabs tab={tab} onChange={setTab} usersAvailable={usersAvailable} />
 
       <TokenDialog identity={created} onClose={() => setCreated(null)} />
 

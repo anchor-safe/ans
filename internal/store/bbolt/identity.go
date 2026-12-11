@@ -116,8 +116,15 @@ func (s *Store) PutIdentityWithAudit(_ context.Context, identity authz.Identity,
 }
 
 func putIdentityTx(tx *bolt.Tx, identity authz.Identity) error {
-	if identity.ID == "" || identity.TokenHash == "" {
-		return fmt.Errorf("identity id and token hash are required")
+	if identity.ID == "" {
+		return fmt.Errorf("identity id is required")
+	}
+	kind := identity.EffectiveKind()
+	if kind == authz.IdentityKindUser && identity.TokenHash != "" {
+		return fmt.Errorf("user identity must not have a token hash")
+	}
+	if kind == authz.IdentityKindToken && identity.TokenHash == "" {
+		return fmt.Errorf("token identity requires a token hash")
 	}
 	raw, err := json.Marshal(identity)
 	if err != nil {
@@ -131,12 +138,14 @@ func putIdentityTx(tx *bolt.Tx, identity authz.Identity) error {
 	if err != nil {
 		return err
 	}
-	if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
-		return authz.ErrConflict
+	if kind == authz.IdentityKindToken {
+		if existing := hashes.Get([]byte(identity.TokenHash)); existing != nil && string(existing) != identity.ID {
+			return authz.ErrConflict
+		}
 	}
 	if current := identities.Get([]byte(identity.ID)); current != nil {
 		var old authz.Identity
-		if err := json.Unmarshal(current, &old); err == nil && old.TokenHash != identity.TokenHash {
+		if err := json.Unmarshal(current, &old); err == nil && old.TokenHash != "" && old.TokenHash != identity.TokenHash {
 			if err := hashes.Delete([]byte(old.TokenHash)); err != nil {
 				return err
 			}
@@ -144,6 +153,9 @@ func putIdentityTx(tx *bolt.Tx, identity authz.Identity) error {
 	}
 	if err := identities.Put([]byte(identity.ID), raw); err != nil {
 		return err
+	}
+	if kind == authz.IdentityKindUser {
+		return nil
 	}
 	return hashes.Put([]byte(identity.TokenHash), []byte(identity.ID))
 }
@@ -189,7 +201,7 @@ func deleteIdentityTx(tx *bolt.Tx, id string) error {
 	if err := identities.Delete([]byte(id)); err != nil {
 		return err
 	}
-	if hashes != nil {
+	if hashes != nil && identity.TokenHash != "" {
 		if err := hashes.Delete([]byte(identity.TokenHash)); err != nil {
 			return err
 		}
