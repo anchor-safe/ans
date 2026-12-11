@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # CMP sidecar image: the `ans` filter plus pinned helm and kustomize.
-FROM --platform=$BUILDPLATFORM golang:1.26.11 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
