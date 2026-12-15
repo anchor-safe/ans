@@ -46,7 +46,7 @@ reference.
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.3 -n ans --create-namespace \
+  --version 0.7.4 -n ans --create-namespace \
   --set token="$TOKEN" \
   --set anchorage.enabled=true
 ```

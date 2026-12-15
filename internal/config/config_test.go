@@ -519,6 +519,32 @@ func TestAuditValidation(t *testing.T) {
 	}
 }
 
+func TestArgoConfigSyncDefaultAndOverrides(t *testing.T) {
+	cfg, err := load(t, nil)
+	if err != nil {
+		t.Fatalf("Load defaults: %v", err)
+	}
+	if !cfg.Argo.SyncEnabled {
+		t.Fatal("argocd.refresh.sync should default to true")
+	}
+	t.Setenv("ANS_ARGOCD_REFRESH_SYNC", "false")
+	cfg, err = load(t, nil)
+	if err != nil {
+		t.Fatalf("Load env override: %v", err)
+	}
+	if cfg.Argo.SyncEnabled {
+		t.Fatal("ANS_ARGOCD_REFRESH_SYNC=false was ignored")
+	}
+	t.Setenv("ANS_ARGOCD_REFRESH_SYNC", "true")
+	cfg, err = load(t, map[string]string{"argocd-refresh-sync": "false"})
+	if err != nil {
+		t.Fatalf("Load flag override: %v", err)
+	}
+	if cfg.Argo.SyncEnabled {
+		t.Fatal("--argocd-refresh-sync=false was ignored")
+	}
+}
+
 func TestArgoConfigEnvironment(t *testing.T) {
 	t.Setenv("ANS_ARGOCD_REFRESH_ENABLED", "true")
 	t.Setenv("ANS_ARGOCD_URL", "https://argocd.example")

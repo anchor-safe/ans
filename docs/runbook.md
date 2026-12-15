@@ -457,17 +457,18 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 - For a passwork migration, keep the existing Helm repository Secret and `HELM_*` plugin parameters, switch `plugin.name` to `ans`, and replace `<pap:...>` with `<ans:...>`. Remove the passwork sidecar only after the apps render correctly.
 - The plugin runs only when the Application sets `plugin.name: ans`; a source without it renders natively.
 
-### Automatic Argo refresh
+### Automatic Argo refresh + sync
 
-Secret changes can hard-refresh only the applications that registered the changed field.
+Secret changes hard-refresh only the applications that registered the changed field, then sync those applications by default.
 
-- Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs only `applications, get`. Create it with [docs/argo.md](argo.md#create-the-refresh-token).
+- Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs `applications, get` and `applications, sync` (unless `argocd.refresh.sync=false` keeps refresh-only behavior). Create it with [docs/argo.md](argo.md#create-the-refresh-token).
+- Sync uses ordinary apply semantics without prune/force/replace so existing Secrets update in place; `409 already in progress` is benign.
 - Registration is automatic from `ans generate`; the Application must set `plugin.name: ans`.
-- Check `argo_refresh` audit events: `curl /v1/audit?op=argo_refresh` with an admin/view token.
+- Check `argo_refresh` and `argo_sync` audit events: `curl /v1/audit?op=argo_refresh` / `op=argo_sync` with an admin/view token.
 - A 10s per-app debounce limits rotation storms; tune `debounce` and `concurrency` if Argo load is high.
 - The index is backed up with the store. After an upgrade/old-backup restore it may be empty; hard-refresh the ans apps once or let their next render populate it.
-- Refresh failure is fail-open for the secret write; inspect audit `decision=error` and retry. A deleted application is removed on 404.
-- On restart, indexed apps are refreshed in a staggered pass. This does not restart workloads unless the rendered manifest changed.
+- Refresh/sync failure is fail-open for the secret write; inspect audit `decision=error` and retry. A deleted application is removed on 404.
+- On restart, indexed apps are refreshed in a staggered pass without syncing, so a backend restart does not trigger a mass sync.
 - One Argo instance is supported in this release; disabling the feature requires no data migration.
 
 ## Access control

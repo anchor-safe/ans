@@ -47,7 +47,7 @@ cosign verify \
 cosign verify \
   --certificate-identity-regexp 'https://github.com/anchor-safe/ans/.github/workflows/release.yml@refs/tags/v.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/anchor-safe/charts/anchor-safe:0.7.3
+  ghcr.io/anchor-safe/charts/anchor-safe:0.7.4
 ```
 
 `dist/image-digests.txt` in the GitHub Release records the digests. Pin
@@ -66,8 +66,8 @@ The release tag is the source of truth. Keep these equal before tagging:
 the release workflow passes them as build arguments.
 
 ```bash
-git tag v0.7.3
-git push origin v0.7.3
+git tag v0.7.4
+git push origin v0.7.4
 ```
 
 ## Install from GHCR
@@ -78,7 +78,7 @@ registry login.
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.3 \
+  --version 0.7.4 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -107,10 +107,10 @@ or a chart extension.
 ## Local equivalents
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.3 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.3  .
-helm package deploy/helm --destination dist --version 0.7.3 --app-version 0.7.3
-helm push dist/anchor-safe-0.7.3.tgz oci://ghcr.io/anchor-safe/charts
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.4 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.4  .
+helm package deploy/helm --destination dist --version 0.7.4 --app-version 0.7.4
+helm push dist/anchor-safe-0.7.4.tgz oci://ghcr.io/anchor-safe/charts
 ```
 
 Use the same version checks locally before tagging; the release workflow will

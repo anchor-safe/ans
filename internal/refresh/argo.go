@@ -35,6 +35,52 @@ func NewArgoClient(baseURL, token, appNamespace string, httpClient *http.Client)
 	}
 }
 
+// Sync requests an apply-only sync for one application. It never sends a
+// secret value and leaves prune/force/replace disabled so existing resources
+// are updated in place.
+func (c *ArgoClient) Sync(ctx context.Context, app store.AppRef) error {
+	if c == nil || c.BaseURL == "" {
+		return fmt.Errorf("argo client is not configured")
+	}
+	u, err := url.Parse(c.BaseURL + "/api/v1/applications/" + url.PathEscape(app.AppName) + "/sync")
+	if err != nil {
+		return fmt.Errorf("build argo URL: %w", err)
+	}
+	query := u.Query()
+	namespace := app.AppNamespace
+	if namespace == "" {
+		namespace = c.AppNamespace
+	}
+	if namespace != "" {
+		query.Set("appNamespace", namespace)
+	}
+	u.RawQuery = query.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewBufferString(`{"prune":false,"dryRun":false}`))
+	if err != nil {
+		return fmt.Errorf("build argo request: %w", err)
+	}
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	httpClient := c.HTTP
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("call argo: %w", err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &StatusError{Status: resp.StatusCode, Message: strings.TrimSpace(resp.Status)}
+	}
+	return nil
+}
+
 // Refresh requests a hard refresh for one application. It never sends a secret
 // value.
 func (c *ArgoClient) Refresh(ctx context.Context, app store.AppRef) error {

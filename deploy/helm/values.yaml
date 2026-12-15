@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/anchor-safe/ans-backend
-  tag: "0.7.3"
+  tag: "0.7.4"
   pullPolicy: IfNotPresent
 
 # The backend listens on this address inside the container.
@@ -223,11 +223,13 @@ argocd:
   repoServerName: argocd-repo-server
   pluginImage:
     repository: ghcr.io/anchor-safe/ans-plugin
-    tag: "0.7.3"
+    tag: "0.7.4"
     pullPolicy: IfNotPresent
 
-  # Automatic hard refresh of affected applications after a secret change.
-  # Disabled by default; requires an Argo CD API URL and a scoped token Secret.
+  # Automatic hard refresh + sync of affected applications after a secret
+  # change. Disabled by default; requires an Argo CD API URL and a scoped token
+  # Secret. `sync` calls the Argo CD sync API after a successful hard refresh
+  # for real secret changes (never during startup reconciliation).
   refresh:
     enabled: false
     url: ""
@@ -242,6 +244,7 @@ argocd:
     concurrency: 4
     timeout: 30s
     retries: 5
+    sync: true
 
   # Optional bootstrap of a scoped ans identity for the repo-server sidecar.
   # When enabled, the sidecar reads <fullname>-plugin-token instead of the root

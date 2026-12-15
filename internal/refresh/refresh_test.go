@@ -3,9 +3,11 @@ package refresh
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -33,6 +35,52 @@ func (f *fakeRefresher) Refresh(_ context.Context, app store.AppRef) error {
 	}
 	f.next++
 	return err
+}
+
+type fakeSyncer struct {
+	mu             sync.Mutex
+	order          []string
+	refreshResults []error
+	syncResults    []error
+	refreshNext    int
+	syncNext       int
+}
+
+func (f *fakeSyncer) Refresh(_ context.Context, _ store.AppRef) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.order = append(f.order, "refresh")
+	var err error
+	if f.refreshNext < len(f.refreshResults) {
+		err = f.refreshResults[f.refreshNext]
+	}
+	f.refreshNext++
+	return err
+}
+
+func (f *fakeSyncer) Sync(_ context.Context, _ store.AppRef) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.order = append(f.order, "sync")
+	var err error
+	if f.syncNext < len(f.syncResults) {
+		err = f.syncResults[f.syncNext]
+	}
+	f.syncNext++
+	return err
+}
+
+func (f *fakeSyncer) calls() (refresh, syncCount int, order []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, item := range f.order {
+		if item == "refresh" {
+			refresh++
+		} else if item == "sync" {
+			syncCount++
+		}
+	}
+	return refresh, syncCount, append([]string(nil), f.order...)
 }
 
 func (f *fakeRefresher) apps() []store.AppRef {
@@ -238,6 +286,157 @@ func TestCoordinatorSkipsRefreshWhileFollower(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if got := len(argo.apps()); got != 0 {
 		t.Fatalf("follower refreshed %d apps", got)
+	}
+}
+
+func TestCoordinatorRefreshesThenSyncs(t *testing.T) {
+	st := storetest.NewMemory()
+	argo := &fakeSyncer{}
+	c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+	c.opts.Argo = argo
+	c.opts.Sync = true
+	c.Start(context.Background())
+	defer c.Close()
+	if err := st.UpsertAppRefs(context.Background(), testApp("apply", "helm/apply", "payments/dev/database#password")); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+	waitFor(t, func() bool { _, syncCount, _ := argo.calls(); return syncCount == 1 })
+	_, _, order := argo.calls()
+	if len(order) != 2 || order[0] != "refresh" || order[1] != "sync" {
+		t.Fatalf("call order = %v", order)
+	}
+	waitFor(t, func() bool {
+		refresh, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_refresh"})
+		synced, syncErr := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+		return err == nil && syncErr == nil && len(refresh.Records) == 1 && len(synced.Records) == 1 &&
+			refresh.Records[0].Decision == "allow" && synced.Records[0].Decision == "allow"
+	})
+}
+
+func TestCoordinatorSkipsSyncOnReconcile(t *testing.T) {
+	st := storetest.NewMemory()
+	if err := st.UpsertAppRefs(context.Background(), testApp("reconcile", "helm/reconcile", "payments/dev/database#password")); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	argo := &fakeSyncer{}
+	c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+	c.opts.Argo = argo
+	c.opts.Sync = true
+	c.opts.DisableReconciliation = false
+	c.Start(context.Background())
+	defer c.Close()
+	waitFor(t, func() bool { refresh, _, _ := argo.calls(); return refresh == 1 })
+	time.Sleep(50 * time.Millisecond)
+	refresh, syncCount, _ := argo.calls()
+	if refresh != 1 || syncCount != 0 {
+		t.Fatalf("reconcile calls = refresh:%d sync:%d", refresh, syncCount)
+	}
+	records, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+	if err != nil {
+		t.Fatalf("list sync audit: %v", err)
+	}
+	if len(records.Records) != 0 {
+		t.Fatalf("reconcile audited argo_sync: %+v", records.Records)
+	}
+}
+
+func TestCoordinatorSkipsSyncWhenRefreshFails(t *testing.T) {
+	st := storetest.NewMemory()
+	argo := &fakeSyncer{refreshResults: []error{&StatusError{Status: http.StatusForbidden}}}
+	c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+	c.opts.Argo = argo
+	c.opts.Sync = true
+	c.Start(context.Background())
+	defer c.Close()
+	if err := st.UpsertAppRefs(context.Background(), testApp("broken", "helm/broken", "payments/dev/database#password")); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+	waitFor(t, func() bool {
+		result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_refresh"})
+		return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "error"
+	})
+	time.Sleep(50 * time.Millisecond)
+	refresh, syncCount, _ := argo.calls()
+	if refresh != 1 || syncCount != 0 {
+		t.Fatalf("refresh error still synced: refresh=%d sync=%d", refresh, syncCount)
+	}
+}
+
+func TestCoordinatorSyncFailureAndConflictAudit(t *testing.T) {
+	t.Run("error", func(t *testing.T) {
+		st := storetest.NewMemory()
+		argo := &fakeSyncer{syncResults: []error{&StatusError{Status: http.StatusForbidden}}}
+		c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+		c.opts.Argo = argo
+		c.opts.Sync = true
+		c.Start(context.Background())
+		defer c.Close()
+		if err := st.UpsertAppRefs(context.Background(), testApp("sync-fail", "helm/sync-fail", "payments/dev/database#password")); err != nil {
+			t.Fatalf("upsert: %v", err)
+		}
+		c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+		waitFor(t, func() bool {
+			result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+			return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "error"
+		})
+	})
+	t.Run("conflict", func(t *testing.T) {
+		st := storetest.NewMemory()
+		argo := &fakeSyncer{syncResults: []error{&StatusError{Status: http.StatusConflict}}}
+		c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+		c.opts.Argo = argo
+		c.opts.Sync = true
+		c.Start(context.Background())
+		defer c.Close()
+		if err := st.UpsertAppRefs(context.Background(), testApp("sync-busy", "helm/sync-busy", "payments/dev/database#password")); err != nil {
+			t.Fatalf("upsert: %v", err)
+		}
+		c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+		waitFor(t, func() bool {
+			result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+			return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "allow"
+		})
+	})
+}
+
+func TestArgoClientSync(t *testing.T) {
+	var method, path, query, auth, contentType, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, query, auth = r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
+		contentType = r.Header.Get("Content-Type")
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	client := NewArgoClient(srv.URL, "argo-token", "argocd", srv.Client())
+	if err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox", AppNamespace: "argocd"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if method != http.MethodPost || path != "/api/v1/applications/blackbox/sync" || query != "appNamespace=argocd" || auth != "Bearer argo-token" {
+		t.Fatalf("method=%q path=%q query=%q auth=%q", method, path, query, auth)
+	}
+	if !strings.HasPrefix(contentType, "application/json") {
+		t.Fatalf("content-type = %q", contentType)
+	}
+	if body != `{"prune":false,"dryRun":false}` {
+		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestArgoClientSyncStatusError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
+	err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox"})
+	var status *StatusError
+	if !errors.As(err, &status) || status.Status != http.StatusForbidden {
+		t.Fatalf("error = %v", err)
 	}
 }
 

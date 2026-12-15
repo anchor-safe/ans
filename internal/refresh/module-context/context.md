@@ -8,23 +8,27 @@ debounce, retries, final refresh audit and startup reconciliation.
 
 ## Responsibilities
 
-- Owns: `Change`/`Kind`, `ChangeSink`, `Refresher`, `ArgoClient`, `Coordinator`,
-  per-application debounce, refresh retries, 404 index cleanup, final
-  `argo_refresh` audit.
+- Owns: `Change`/`Kind`, `ChangeSink`, `Refresher`, `Syncer`, `ArgoClient`,
+  `Coordinator`, per-application debounce, refresh/sync retries, 404 index
+  cleanup, final `argo_refresh`/`argo_sync` audit.
 - Does not own: the reference index storage (`internal/store`), secret writes
-  (`internal/api`), or Argo's own sync.
+  (`internal/api`), or Argo's sync policy semantics.
 
 ## How it works
 
 - `api` enqueues value-free `Change` values after a successful write.
 - `Coordinator` resolves targets through `store.ReferenceStore`, coalesces them
-  per application, and sends `GET .../applications/{name}?refresh=hard`.
-- Only the Raft leader schedules refreshes. Startup reconciliation lists indexed
-  apps and refreshes them in a staggered pass; the pass repeats when a node
-  becomes leader after failover. The pending queue is in memory.
-- A 2xx Argo response with a `ComparisonError` or `InvalidSpecError` condition
-  is a refresh failure, not a success.
-- The final result is one audit event per application with no values.
+  per application, and sends `GET .../applications/{name}?refresh=hard`; when
+  sync is enabled (`argocd.refresh.sync`, default true) it then sends
+  `POST .../applications/{name}/sync` with `{"prune":false,"dryRun":false}`.
+- Startup reconciliation and leader-failover passes use `KindReconcile` and
+  refresh only; sync is skipped for reconciliation, refresh errors and
+  comparison/invalid-spec failures. Sync `409` is treated as already in
+  progress; 5xx responses follow the existing retry/backoff policy.
+- Only the Raft leader schedules refreshes/syncs. The pending queue is in memory.
+- A 2xx refresh response with a `ComparisonError` or `InvalidSpecError`
+  condition is a refresh failure, not a success.
+- The final result is one audit event per operation/application with no values.
 
 ## Key files
 
@@ -36,12 +40,18 @@ debounce, retries, final refresh audit and startup reconciliation.
 ## Public contracts
 
 - `ChangeSink` is consumed by `internal/api`.
-- `Refresher` and `StatusError` are implemented by `ArgoClient`.
-- Audit operation name `argo_refresh`; application/app_namespace/decision fields.
+- `Refresher` and `StatusError` are implemented by `ArgoClient`; optional
+  `Syncer` is implemented by `ArgoClient.Sync`.
+- Orders: hard refresh first, then sync with apply-only body (never
+  prune/force/replace); sync is skipped for `KindReconcile`.
+- Audit operation names `argo_refresh` and `argo_sync`; application/app_namespace/decision fields.
 
 ## Gotchas
 
-- Refresh is fail-open for the secret write; never move it into the write path.
+- Refresh/sync are fail-open for the secret write; never move them into the write path.
+- Startup reconciliation and leader failover are refresh-only: never mass-sync.
+- A 403 from missing `applications, sync` RBAC is audited as `argo_sync` error
+  while refresh still succeeds; a 409 is benign already-in-progress.
 - No secret value may enter Argo, audit or logs.
 - One Argo instance is supported; app key is namespace/name plus source.
 - A 404 removes the application from the index; a 10s debounce limits rotation

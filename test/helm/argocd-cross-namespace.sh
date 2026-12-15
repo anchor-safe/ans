@@ -67,4 +67,16 @@ err=$(helm template ans deploy/helm -n ans \
 grep -Fq "cross-namespace Argo CD requires" <<<"$err" \
   || fail "cross-namespace failure message is missing"
 
+refresh=$(render --set argocd.refresh.enabled=true \
+  --set argocd.refresh.url=https://argocd.example.com \
+  --set argocd.refresh.existingSecret=refresh-token)
+grep -A1 -F "name: ANS_ARGOCD_REFRESH_SYNC" <<<"$refresh" | grep -Fq 'value: "true"' \
+  || fail "refresh sync does not default to true"
+refresh_off=$(render --set argocd.refresh.enabled=true \
+  --set argocd.refresh.url=https://argocd.example.com \
+  --set argocd.refresh.existingSecret=refresh-token \
+  --set argocd.refresh.sync=false)
+grep -A1 -F "name: ANS_ARGOCD_REFRESH_SYNC" <<<"$refresh_off" | grep -Fq 'value: "false"' \
+  || fail "refresh sync=false is not wired"
+
 echo "argocd cross-namespace render ok"

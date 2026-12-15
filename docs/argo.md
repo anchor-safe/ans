@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.3 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.3  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.4 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.4  .
 ```
 
 2. Install the chart. The simplest layout puts it in the Argo CD namespace:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.3 \
+  --version 0.7.4 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -36,7 +36,7 @@ Keep the backend in its own namespace and the plugin in Argo CD:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.3 \
+  --version 0.7.4 \
   -n ans --create-namespace \
   --set argocd.enabled=true \
   --set argocd.namespace=argocd \
@@ -243,22 +243,29 @@ as an ans reference and would be deployed literally. After cutover, remove the
 passwork sidecar and its vault credentials; the Helm repository Secret remains
 infrastructure.
 
-## Automatic refresh on secret change
+## Automatic refresh and sync on secret change
 
 The plugin registers the applications and fields it rendered. When a secret
 field is committed, the backend hard-refreshes only the applications registered
-for that field. No ApplicationSet label or manual annotation is required; the
-Application keeps `plugin.name: ans`, which is also the selection contract.
+for that field, then requests an Argo CD sync so the refreshed manifests are
+applied without a manual sync. No ApplicationSet label or manual annotation is
+required; the Application keeps `plugin.name: ans`, which is also the selection
+contract.
 
-- The index is field-level and replicated with the store and backups.
+- Refresh runs first (fresh render + comparison), then sync applies the result
+  with ordinary apply semantics: no `prune`, `force` or `replace`, so an
+  existing Secret is updated in place rather than recreated.
 - Same-value writes do not refresh; field/secret/environment/project deletion does.
 - Refreshes are coalesced per application with a 10s debounce and bounded
   concurrency; a 404 removes the deleted application from the index.
-- Refresh is best-effort and audited as `argo_refresh`; a failed Argo call never
-  rolls back the secret write. A 2xx response still audits `error` when Argo
-  reports a `ComparisonError` or `InvalidSpecError`.
+- Refresh/sync are best-effort and audited as `argo_refresh` / `argo_sync`; a
+  failed Argo call never rolls back the secret write. A 2xx refresh response
+  still audits `error` when Argo reports a `ComparisonError` or `InvalidSpecError`.
 - On backend restart and after a Raft leader change, the leader refreshes
-  indexed applications in a staggered pass; followers do not refresh.
+  indexed applications in a staggered pass without syncing them (followers do
+  neither); startup reconciliation must not trigger a mass sync.
+- Sync failures are audited/logged; `409 already in progress` is treated as benign
+  and transient 5xx responses use the configured retry/backoff policy.
 - One Argo CD instance is supported. `argocd.refresh.appNamespace` is the
   default Application namespace for registrations that omit one (`argocd`
   when unset).
@@ -280,13 +287,15 @@ argocd:
     concurrency: 4
     timeout: 30s
     retries: 5
+    sync: true        # default; false keeps refresh-only behavior
 ```
 
-The Argo account needs only `applications, get`; it does not need sync or
-admin. Example RBAC:
+The Argo account needs `applications, get` (hard refresh) and
+`applications, sync` (apply). It never needs admin. Example RBAC:
 
 ```csv
 p, role:ans-refresh, applications, get, */*, allow
+p, role:ans-refresh, applications, sync, */*, allow
 g, ans-refresh, role:ans-refresh
 ```
 
@@ -307,6 +316,7 @@ instance:
 
    ```csv
    p, role:ans-refresh, applications, get, */*, allow
+   p, role:ans-refresh, applications, sync, */*, allow
    g, ans-refresh, role:ans-refresh
    ```
 
@@ -375,9 +385,9 @@ instance:
      https://127.0.0.1:18081/api/v1/applications
    ```
 
-   `200` is expected. The account only needs `applications, get`: ans performs a
-   hard refresh (`GET ...?refresh=hard`), it does not call `sync`. Argo CD's own
-   sync policy decides whether the refreshed revision is applied.
+   `200` is expected. The account needs `applications, get` for hard refresh
+   and `applications, sync` for apply: ans calls refresh and then sync with
+   ordinary apply semantics (no prune/force/replace).
 
 
 ### Scoped plugin token bootstrap
@@ -423,8 +433,11 @@ the chart does not create or manage Argo CD accounts.
 
 After enabling on an existing installation, hard-refresh the ans applications
 once (or let their next render register them) so the index is populated before
-the first secret change. Manual-sync applications become OutOfSync rather than
-being deployed; automated-sync applications apply the new value.
+the first secret change. By default secret changes refresh then sync affected
+applications, updating existing resources in place. Set
+`argocd.refresh.sync: false` for refresh-only behavior; manual-sync
+applications then remain OutOfSync rather than being deployed until a human
+syncs them.
 
 ## Grammar
 

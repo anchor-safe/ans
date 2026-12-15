@@ -47,6 +47,11 @@ type Refresher interface {
 	Refresh(ctx context.Context, app store.AppRef) error
 }
 
+// Syncer performs one sync for an application after a successful refresh.
+type Syncer interface {
+	Sync(ctx context.Context, app store.AppRef) error
+}
+
 // StatusError reports one non-2xx Argo response.
 type StatusError struct {
 	Status  int
