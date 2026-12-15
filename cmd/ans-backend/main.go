@@ -191,6 +191,14 @@ func run() error {
 	}
 	keyRing = loaded
 
+	var anchorageService api.AnchorageService
+	if cfg.KeySource == "anchorage" {
+		anchorageService, err = newAnchorageAdminClient(cfg)
+		if err != nil {
+			return fmt.Errorf("configure anchorage admin client: %w", err)
+		}
+	}
+
 	var (
 		backendStore   store.Store
 		auditStore     store.AuditStore
@@ -387,6 +395,7 @@ func run() error {
 		UI:               uiHandler,
 		Backup:           backupService,
 		KeyEscrow:        keyEscrowService,
+		Anchorage:        anchorageService,
 		ClusterAdmin:     clusterAdmin,
 		ClusterHealth:    clusterHealth,
 		Metrics:          metricRegistry,

@@ -317,6 +317,20 @@ export interface BackupObject {
   last_modified: string
 }
 
+export interface AnchorageBackupStatus {
+  enabled: boolean
+  last_at?: string
+  last_error?: string
+}
+
+export interface AnchorageStatus {
+  enabled: boolean
+  state?: string
+  initialized?: boolean
+  version?: number
+  backup?: AnchorageBackupStatus
+}
+
 export interface KeyEscrowRunStatus {
   started_at: string
   finished_at: string
@@ -499,6 +513,11 @@ export const api = {
   backupList: () => request<{ objects: BackupObject[] }>('/v1/backups').then((r) => r.objects ?? []),
 
   backupRun: () => request<{ started: boolean }>('/v1/backups/run', { method: 'POST' }),
+
+  anchorageStatus: () => request<AnchorageStatus>('/v1/anchorage/status'),
+
+  anchorageBackupList: () =>
+    request<{ objects: BackupObject[] }>('/v1/anchorage/backups').then((r) => r.objects ?? []),
 
   keyEscrowStatus: () => request<KeyEscrowStatus>('/v1/key-escrow/status'),
 

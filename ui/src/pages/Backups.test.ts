@@ -38,6 +38,8 @@ describe('Backups retention', () => {
       },
     })
     vi.spyOn(api, 'backupList').mockResolvedValue([])
+    vi.spyOn(api, 'anchorageStatus').mockResolvedValue({ enabled: false })
+    vi.spyOn(api, 'anchorageBackupList').mockResolvedValue([])
     vi.spyOn(api, 'keyEscrowStatus').mockResolvedValue({ enabled: false, running: false })
   })
 
@@ -59,5 +61,61 @@ describe('Backups retention', () => {
     expect(document.body.textContent).toContain('2160h0m0s')
     expect(document.body.textContent).toContain('Keep at least 2')
     expect(document.body.textContent).toContain('Pruned 2 backups')
+  })
+
+  it('shows Anchorage envelope backup status and objects', async () => {
+    vi.mocked(api.anchorageStatus).mockResolvedValue({
+      enabled: true,
+      state: 'underway',
+      initialized: true,
+      version: 2,
+      backup: { enabled: true, last_at: '2026-12-15T10:00:00Z' },
+    })
+    vi.mocked(api.anchorageBackupList).mockResolvedValue([
+      { key: 'ans-prod/latest.json', size: 1200, last_modified: '2026-12-15T10:00:00Z' },
+      { key: 'ans-prod/anchorage-20261215T100000Z.json', size: 1200, last_modified: '2026-12-15T10:00:00Z' },
+    ])
+
+    await act(async () => {
+      root?.render(createElement(Backups))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('Anchorage envelope backup')
+    expect(document.body.textContent).toContain('underway · v2')
+    expect(document.body.textContent).toContain('ans-prod/latest.json')
+    expect(document.body.textContent).toContain('2 objects')
+    expect(document.body.textContent).toContain('Key escrow')
+  })
+
+  it('shows not configured when Anchorage backup is absent', async () => {
+    vi.mocked(api.anchorageStatus).mockResolvedValue({
+      enabled: true,
+      state: 'moored',
+      version: 1,
+      backup: { enabled: false },
+    })
+
+    await act(async () => {
+      root?.render(createElement(Backups))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('not configured')
+    expect(document.body.textContent).toContain('Configure anchorage.backup')
+    expect(document.body.textContent).toContain('Backup status')
+  })
+
+  it('keeps data backups visible when Anchorage status fails', async () => {
+    vi.mocked(api.anchorageStatus).mockRejectedValue(new Error('anchorage unavailable'))
+
+    await act(async () => {
+      root?.render(createElement(Backups))
+    })
+    await flush()
+
+    expect(document.body.textContent).toContain('30 snapshots')
+    expect(document.body.textContent).toContain('Anchorage envelope backup')
+    expect(document.body.textContent).toContain('Retry')
   })
 })

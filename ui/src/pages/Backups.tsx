@@ -57,6 +57,12 @@ function objectKind(key: string): string {
   if (key.endsWith('.snapshot.json.gz')) {
     return 'snapshot'
   }
+  if (key.endsWith('/latest.json')) {
+    return 'latest'
+  }
+  if (key.endsWith('.json')) {
+    return 'envelope'
+  }
   return 'object'
 }
 
@@ -64,6 +70,13 @@ export default function Backups() {
   const status = useApi(() => api.backupStatus(), [])
   const enabled = status.data?.enabled === true
   const history = useApi(enabled ? () => api.backupList() : null, [enabled])
+  const anchorage = useApi(() => api.anchorageStatus(), [])
+  const anchorageBackup = anchorage.data?.backup
+  const anchorageBackupEnabled = anchorage.data?.enabled === true && anchorageBackup?.enabled === true
+  const anchorageObjects = useApi(
+    anchorageBackupEnabled ? () => api.anchorageBackupList() : null,
+    [anchorageBackupEnabled],
+  )
   const escrow = useApi(() => api.keyEscrowStatus(), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -126,6 +139,17 @@ export default function Backups() {
   }
 
   const objects: BackupObject[] = history.data ?? []
+  const envelopeObjects: BackupObject[] = anchorageObjects.data ?? []
+  const anchorageLastAt = anchorageBackup?.last_at
+
+  function refreshAll() {
+    status.reload()
+    history.reload()
+    anchorage.reload()
+    if (anchorageBackupEnabled) {
+      anchorageObjects.reload()
+    }
+  }
 
   return (
     <section>
@@ -139,7 +163,7 @@ export default function Backups() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" onClick={() => { status.reload(); history.reload() }} disabled={status.loading}>
+          <Button size="sm" onClick={refreshAll} disabled={status.loading || anchorage.loading}>
             Refresh
           </Button>
           <Button variant="primary" onClick={run} disabled={!enabled || running || busy}>
@@ -223,6 +247,151 @@ export default function Backups() {
           )}
         </Panel>
       )}
+
+      <Panel className="mt-4">
+        <PanelHeader
+          title="Anchorage envelope backup"
+          description="Encrypted keyset envelope in a separate bucket"
+          actions={
+            <div className="flex items-center gap-2">
+              <Badge tone={anchorageBackupEnabled ? 'accent' : 'neutral'}>
+                {anchorageBackupEnabled ? 'enabled' : anchorage.data?.enabled === true ? 'not configured' : 'disabled'}
+              </Badge>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  anchorage.reload()
+                  anchorageObjects.reload()
+                }}
+                disabled={anchorage.loading || anchorageObjects.loading}
+              >
+                Refresh
+              </Button>
+            </div>
+          }
+        />
+        {anchorage.error !== null && (
+          <div className="p-4">
+            <ErrorState error={anchorage.error} onRetry={anchorage.reload} />
+          </div>
+        )}
+        {anchorage.data === null && anchorage.error === null && (
+          <p className="p-5 text-sm text-muted">Loading Anchorage status…</p>
+        )}
+        {anchorage.data !== null && anchorage.data.enabled !== true && (
+          <div className="px-5 py-8 text-center">
+            <CloudIcon className="mx-auto h-5 w-5 text-muted-2" />
+            <p className="mt-2 text-sm font-medium text-ink">Anchorage is not configured</p>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted">
+              Enable Anchorage in the chart to back up the keyset envelope separately from data snapshots.
+            </p>
+          </div>
+        )}
+        {anchorage.data !== null && anchorage.data.enabled === true && (
+          <>
+            <div className="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div>
+                <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">State</p>
+                <p className="mt-1 font-mono text-sm text-ink">
+                  {anchorage.data.state ?? '—'}
+                  {anchorage.data.version !== undefined ? ` · v${anchorage.data.version}` : ''}
+                </p>
+              </div>
+              <div>
+                <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Last upload</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Badge tone={anchorageBackup?.enabled !== true ? 'neutral' : anchorageBackup.last_error ? 'danger' : anchorageLastAt ? 'accent' : 'neutral'}>
+                    {anchorageBackup?.enabled !== true
+                      ? 'not configured'
+                      : anchorageBackup.last_error
+                        ? 'failed'
+                        : anchorageLastAt
+                          ? 'succeeded'
+                          : 'never'}
+                  </Badge>
+                  {anchorageLastAt !== undefined && <span className="text-2xs text-muted">{relativeTime(anchorageLastAt)}</span>}
+                </div>
+                {anchorageBackup?.last_error !== undefined && anchorageBackup.last_error !== '' && (
+                  <p className="mt-1 break-words text-2xs text-danger">{anchorageBackup.last_error}</p>
+                )}
+              </div>
+              <div>
+                <p className="text-2xs font-semibold uppercase tracking-[0.1em] text-muted">Envelope objects</p>
+                <p className="mt-1 font-mono text-sm text-ink">
+                  {anchorageBackup?.enabled !== true
+                    ? '—'
+                    : anchorageObjects.data === null
+                      ? anchorageObjects.loading
+                        ? 'loading…'
+                        : '—'
+                      : plural(envelopeObjects.length, 'object', 'objects')}
+                </p>
+              </div>
+            </div>
+            {anchorageBackup?.enabled !== true && (
+              <p className="border-t border-line px-5 py-3 text-xs text-muted">
+                Configure <span className="font-mono">anchorage.backup</span> in the chart to upload the envelope to{' '}
+                <span className="font-mono">ans-anchorage</span>.
+              </p>
+            )}
+            {anchorageBackup?.enabled === true && anchorageObjects.error !== null && (
+              <div className="border-t border-line p-4">
+                <ErrorState error={anchorageObjects.error} onRetry={anchorageObjects.reload} />
+              </div>
+            )}
+            {anchorageBackup?.enabled === true && anchorageObjects.data === null && anchorageObjects.error === null && (
+              <div className="space-y-2 border-t border-line p-4" aria-hidden="true">
+                {[0, 1, 2].map((index) => (
+                  <div key={index} className="h-8 animate-pulse rounded bg-surface-muted" />
+                ))}
+              </div>
+            )}
+            {anchorageBackup?.enabled === true && anchorageObjects.data !== null && envelopeObjects.length === 0 && (
+              <div className="border-t border-line px-5 py-8 text-center">
+                <CloudIcon className="mx-auto h-5 w-5 text-muted-2" />
+                <p className="mt-2 text-sm font-medium text-ink">No envelope backups yet</p>
+                <p className="mt-1 text-xs text-muted">Anchorage uploads the envelope on startup, init and keyset rotation.</p>
+              </div>
+            )}
+            {anchorageBackup?.enabled === true && envelopeObjects.length > 0 && (
+              <div className="overflow-x-auto border-t border-line">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-line bg-surface-muted text-2xs uppercase tracking-[0.08em] text-muted">
+                    <tr>
+                      <th className="px-4 py-2 font-semibold">Object</th>
+                      <th className="px-4 py-2 font-semibold">Type</th>
+                      <th className="px-4 py-2 font-semibold">Size</th>
+                      <th className="px-4 py-2 font-semibold">Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {envelopeObjects.map((object) => (
+                      <tr key={object.key} className="border-b border-line/70 last:border-b-0">
+                        <td className="max-w-[280px] px-4 py-2.5">
+                          <span className="block truncate font-mono text-2xs text-ink" title={object.key}>
+                            {object.key}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={objectKind(object.key) === 'latest' ? 'accent' : 'neutral'}>{objectKind(object.key)}</Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-muted">{formatBytes(object.size)}</td>
+                        <td className="px-4 py-2.5 text-muted">{relativeTime(object.last_modified)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+        <p className="flex gap-2 border-t border-line px-5 py-3 text-2xs leading-relaxed text-muted">
+          <KeyIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          The envelope is encrypted by the offline passphrase; restore it from <span className="font-mono">latest.json</span>{' '}
+          or a timestamped copy. Objects stay until bucket cleanup or lifecycle rules remove them.
+        </p>
+      </Panel>
 
       <Panel className="mt-4">
         <PanelHeader

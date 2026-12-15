@@ -28,9 +28,12 @@ operator has cast off. One job: custody, not secret storage.
   rotation written by one replica reaches the others within seconds.
 - `backup.go` uploads the encrypted envelope to S3 (`latest.json` + a
   timestamped copy) on init/rotation/import and startup; a failure is recorded
-  in status, not rolled into the local save.
+  in status, not rolled into the local save. `S3Backup.List` returns object
+  metadata under the prefix, newest first, without reading object contents.
 - `server.go` exposes `/v1/anchorage/*` behind a bearer token, plus open
   `/healthz` and `/readyz`. Readiness reports `anchorage_moored` until cast off.
+  `GET /v1/anchorage/backups` returns envelope object metadata or
+  `503 backup_disabled` when no sink is configured.
 - `cmd/ans-backend/anchorage.go` runs the service; `cmd/ans/anchorage.go` is the
   operator client.
 

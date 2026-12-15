@@ -48,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("GET /v1/anchorage/status", s.authed(s.status))
+	mux.HandleFunc("GET /v1/anchorage/backups", s.authed(s.backups))
 	mux.HandleFunc("POST /v1/anchorage/cast-off", s.authed(s.castOff))
 	mux.HandleFunc("POST /v1/anchorage/moor", s.authed(s.moor))
 	mux.HandleFunc("GET /v1/anchorage/keyset", s.authed(s.keyset))
@@ -97,6 +98,22 @@ func (s *Server) ready(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.service.Status())
+}
+
+func (s *Server) backups(w http.ResponseWriter, r *http.Request) {
+	objects, err := s.service.ListBackups(r.Context())
+	switch {
+	case errors.Is(err, ErrBackupNotConfigured):
+		writeError(w, http.StatusServiceUnavailable, "backup_disabled", "anchorage envelope backup is not configured")
+		return
+	case err != nil:
+		s.fail(w, r, "backups", err)
+		return
+	}
+	if objects == nil {
+		objects = []BackupObject{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"objects": objects})
 }
 
 func (s *Server) castOff(w http.ResponseWriter, r *http.Request) {

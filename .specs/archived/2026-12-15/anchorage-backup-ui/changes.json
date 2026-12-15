@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "slug": "anchorage-backup-ui",
+  "base_sha": "0450473d6e0b6df23bddc31ec3e2993d8a70b6af",
+  "head_sha": "0450473d6e0b6df23bddc31ec3e2993d8a70b6af",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-15T15:57:04Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-15/anchorage-backup-ui/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-15/anchorage-backup-ui/specs/anchorage-backup-ui/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-15/anchorage-backup-ui/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/anchorage_admin.go",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/anchorage_admin_test.go",
+      "status": "?",
+      "tasks": [
+        "T2.2",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T2.2",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/compose/anchorage-backup-smoke.sh",
+      "status": "M",
+      "additions": 20,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/anchorage.md",
+      "status": "M",
+      "additions": 9,
+      "deletions": 3,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/backup.go",
+      "status": "M",
+      "additions": 42,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/backup_test.go",
+      "status": "M",
+      "additions": 53,
+      "deletions": 2,
+      "tasks": [
+        "T1.2",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T1.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server.go",
+      "status": "M",
+      "additions": 17,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/anchorage/server_test.go",
+      "status": "M",
+      "additions": 61,
+      "tasks": [
+        "T1.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestBackupAPIStatusAndList"
+      ]
+    },
+    {
+      "path": "internal/anchorage/service.go",
+      "status": "M",
+      "additions": 16,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/api/anchorage.go",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/api/anchorage_test.go",
+      "status": "?",
+      "tasks": [
+        "T2.1",
+        "T4.1"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T2.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T4.2",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-15-190000-anchorage-backup-ui.md",
+      "status": "?",
+      "tasks": [
+        "T3.1",
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 24,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 19,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Backups.test.ts",
+      "status": "M",
+      "additions": 58,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Backups.tsx",
+      "status": "M",
+      "additions": 170,
+      "deletions": 1,
+      "tasks": [
+        "T3.1",
+        "T3.2"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-15/anchorage-backup-ui/plan/tasks.md",
+    ".specs/archived/2026-12-15/anchorage-backup-ui/specs/anchorage-backup-ui/spec.md",
+    ".specs/archived/2026-12-15/anchorage-backup-ui/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/anchorage-backup-ui/proof-checks.log",
+    ".specs/active/anchorage-backup-ui/proof-compose.log",
+    ".specs/active/anchorage-backup-ui/proof-prod-prep.log"
+  ],
+  "artifacts": [
+    ".specs/active/anchorage-backup-ui/proof-checks.log",
+    ".specs/active/anchorage-backup-ui/proof-compose.log",
+    ".specs/active/anchorage-backup-ui/proof-prod-prep.log",
+    ".specs/active/anchorage-backup-ui/spec.md",
+    ".specs/active/anchorage-backup-ui/tasks.md",
+    ".specs/active/anchorage-backup-ui/trace-meta.json"
+  ]
+}
