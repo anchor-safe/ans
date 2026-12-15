@@ -11,7 +11,7 @@
 
 image:
   # Pin by digest in a real production rollout.
-  tag: "0.7.0"
+  tag: "0.7.1"
   pullPolicy: IfNotPresent
 
 basePath: /ans

@@ -81,4 +81,9 @@ if grep -q "ans-anchor-safe-drop-anchor" <<<"$anchorage"; then
 fi
 
 
+scheduled=$(helm template ans deploy/helm \
+  --set-string 'raft.nodeSelector.data-locality-important=1')
+grep -Fq "nodeSelector:" <<<"$scheduled" || fail "raft nodeSelector is missing"
+grep -Fq 'data-locality-important: "1"' <<<"$scheduled" || fail "raft nodeSelector value is missing"
+
 echo "helm anchorage render ok"
