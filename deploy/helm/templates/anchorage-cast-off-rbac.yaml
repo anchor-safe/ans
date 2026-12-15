@@ -1,0 +1,43 @@
+{{- if and .Values.anchorage.enabled .Values.anchorage.castOff.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $passphraseSecret := required "anchorage.castOff.existingSecret is required when anchorage.castOff.enabled is true" .Values.anchorage.castOff.existingSecret }}
+{{- $tokenSecret := include "anchor-safe.anchorageTokenSecret" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fullname }}-cast-off
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-cast-off
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ $passphraseSecret | quote }}
+      - {{ $tokenSecret | quote }}
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-cast-off
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-cast-off
+subjects:
+  - kind: ServiceAccount
+    name: {{ $fullname }}-cast-off
+    namespace: {{ .Release.Namespace }}
+{{- end }}

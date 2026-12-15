@@ -1,0 +1,149 @@
+{{- if and .Values.anchorage.enabled .Values.anchorage.castOff.enabled }}
+{{- $fullname := include "anchor-safe.fullname" . }}
+{{- $statefulset := include "anchor-safe.anchorageFullname" . }}
+{{- $passphraseSecret := required "anchorage.castOff.existingSecret is required when anchorage.castOff.enabled is true" .Values.anchorage.castOff.existingSecret }}
+{{- $tokenSecret := include "anchor-safe.anchorageTokenSecret" . }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}-cast-off
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "anchor-safe.labels" . | nindent 4 }}
+    app.kubernetes.io/component: anchorage-cast-off
+spec:
+  schedule: {{ .Values.anchorage.castOff.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 300
+      template:
+        metadata:
+          labels:
+            {{- include "anchor-safe.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: anchorage-cast-off
+        spec:
+          serviceAccountName: {{ $fullname }}-cast-off
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: fetch-secrets
+              image: {{ .Values.anchorage.castOff.kubectlImage | quote }}
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  TOKEN="$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)"
+                  CARGS="--server=https://kubernetes.default.svc --certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt --token=${TOKEN} --namespace=${POD_NAMESPACE}"
+                  kubectl ${CARGS} get secret "${PASSPHRASE_SECRET}" \
+                    -o jsonpath="{.data.${PASSPHRASE_KEY}}" | base64 -d > /cast-off/passphrase
+                  kubectl ${CARGS} get secret "${TOKEN_SECRET}" \
+                    -o jsonpath='{.data.token}' | base64 -d > /cast-off/anchorage-token
+                  chmod 0600 /cast-off/passphrase /cast-off/anchorage-token
+                  test -s /cast-off/passphrase
+                  test -s /cast-off/anchorage-token
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: POD_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: PASSPHRASE_SECRET
+                  value: {{ $passphraseSecret | quote }}
+                - name: PASSPHRASE_KEY
+                  value: {{ .Values.anchorage.castOff.key | quote }}
+                - name: TOKEN_SECRET
+                  value: {{ $tokenSecret | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: kube-api
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+                - name: cast-off
+                  mountPath: /cast-off
+                - name: tmp
+                  mountPath: /tmp
+          containers:
+            - name: cast-off
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  STATEFULSET={{ $statefulset | quote }}
+                  HEADLESS={{ printf "%s-headless" $statefulset | quote }}
+                  NAMESPACE={{ .Release.Namespace | quote }}
+                  PORT={{ .Values.anchorage.port | quote }}
+                  REPLICAS={{ .Values.anchorage.replicas | quote }}
+                  i=0
+                  while [ "$i" -lt "$REPLICAS" ]; do
+                    host="${STATEFULSET}-${i}.${HEADLESS}.${NAMESPACE}.svc:${PORT}"
+                    if wget -qO- "http://${host}/readyz" >/dev/null 2>&1; then
+                      echo "anchorage is already underway on ${host}"
+                      exit 0
+                    fi
+                    i=$((i + 1))
+                  done
+                  i=0
+                  while [ "$i" -lt "$REPLICAS" ]; do
+                    host="${STATEFULSET}-${i}.${HEADLESS}.${NAMESPACE}.svc:${PORT}"
+                    if /usr/local/bin/ans --backend "http://${host}" \
+                      --token-file /cast-off/anchorage-token \
+                      anchorage cast-off --init \
+                      --passphrase-file=/cast-off/passphrase; then
+                      echo "anchorage cast off on ${host}"
+                      exit 0
+                    fi
+                    i=$((i + 1))
+                  done
+                  echo "anchorage cast-off failed on all replicas" >&2
+                  exit 1
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: cast-off
+                  mountPath: /cast-off
+                  readOnly: true
+          volumes:
+            - name: cast-off
+              emptyDir:
+                medium: Memory
+            - name: tmp
+              emptyDir: {}
+            - name: kube-api
+              projected:
+                defaultMode: 0400
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      expirationSeconds: 3600
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
+{{- end }}

@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/anchor-safe/ans-backend
-  tag: "0.7.1"
+  tag: "0.7.2"
   pullPolicy: IfNotPresent
 
 # The backend listens on this address inside the container.
@@ -104,7 +104,8 @@ keySecret:
 # keyset from Anchorage instead of mounting keySecret, and the drop-anchor job
 # and copy-key init container are skipped. The envelope lives in a Kubernetes
 # Secret; /keys is a memory-backed emptyDir. A fresh install still needs one
-# manual `ans anchorage cast-off --init`; there is no auto-unseal.
+# manual `ans anchorage cast-off --init`; there is no automatic cast-off
+# unless anchorage.castOff is enabled below.
 anchorage:
   enabled: false
   replicas: 2
@@ -134,6 +135,19 @@ anchorage:
       existingSecret: ""
       accessKeyKey: access-key
       secretKeyKey: secret-key
+  # Optional automatic cast-off. A Kubernetes CronJob with its own
+  # ServiceAccount reads the passphrase and Anchorage token Secrets via the
+  # Kubernetes API (never mounted into Anchorage pods), keeps them in a
+  # memory-backed emptyDir for the Job, and calls cast-off on a moored pod.
+  # On first install it initializes the empty store; later it casts off after
+  # a full cluster restart. The passphrase Secret must exist in this namespace
+  # with the configured key.
+  castOff:
+    enabled: false
+    existingSecret: ""
+    key: "passphrase"
+    schedule: "*/1 * * * *"
+    kubectlImage: alpine/k8s:1.31.0
   # Argon2id uses about 64 MiB during cast off; keep headroom above it.
   resources:
     requests:
@@ -209,7 +223,7 @@ argocd:
   repoServerName: argocd-repo-server
   pluginImage:
     repository: ghcr.io/anchor-safe/ans-plugin
-    tag: "0.7.1"
+    tag: "0.7.2"
     pullPolicy: IfNotPresent
 
   # Automatic hard refresh of affected applications after a secret change.
