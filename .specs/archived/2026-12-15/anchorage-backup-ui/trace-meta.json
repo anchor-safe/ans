@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "anchorage-backup-ui",
+  "base_sha": "0450473d6e0b6df23bddc31ec3e2993d8a70b6af",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-15T15:45:33Z",
+  "head_sha": "0450473d6e0b6df23bddc31ec3e2993d8a70b6af",
+  "branch": "feature/anchorage-backup-ui"
+}

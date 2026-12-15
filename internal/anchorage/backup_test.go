@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,8 +37,17 @@ func (f *fakeObjectStore) Get(context.Context, string) (io.ReadCloser, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (f *fakeObjectStore) List(context.Context, string) ([]backupstore.Object, error) {
-	return nil, nil
+func (f *fakeObjectStore) List(_ context.Context, prefix string) ([]backupstore.Object, error) {
+	if f.fail {
+		return nil, errors.New("s3 unavailable")
+	}
+	out := make([]backupstore.Object, 0, len(f.objects))
+	for key, raw := range f.objects {
+		if strings.HasPrefix(key, prefix) {
+			out = append(out, backupstore.Object{Key: key, Size: int64(len(raw)), LastModified: time.Unix(1700000000, 0).UTC()})
+		}
+	}
+	return out, nil
 }
 
 type failingSink struct{}
@@ -56,6 +66,47 @@ func TestS3BackupWritesLatestAndVersioned(t *testing.T) {
 	}
 	if _, ok := store.objects["ans-anchorage/anchorage-20231114T221320Z.json"]; !ok {
 		t.Fatalf("objects = %v", store.objects)
+	}
+}
+
+func TestS3BackupListsObjects(t *testing.T) {
+	store := &fakeObjectStore{}
+	sink := NewS3Backup(store, "ans-anchorage")
+	sink.now = func() time.Time { return time.Unix(1700000000, 0).UTC() }
+	if err := sink.Save(context.Background(), []byte("ciphertext")); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	objects, err := sink.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(objects) != 2 {
+		t.Fatalf("objects = %+v", objects)
+	}
+	found := map[string]bool{}
+	for _, object := range objects {
+		found[object.Key] = true
+		if object.Size != int64(len("ciphertext")) || object.LastModified.IsZero() {
+			t.Fatalf("object = %+v", object)
+		}
+	}
+	if !found["ans-anchorage/latest.json"] || !found["ans-anchorage/anchorage-20231114T221320Z.json"] {
+		t.Fatalf("objects = %+v", objects)
+	}
+
+	store.fail = true
+	if _, err := sink.List(context.Background()); err == nil {
+		t.Fatal("List error was ignored")
+	}
+}
+
+func TestListBackupsDisabled(t *testing.T) {
+	service := testService(t, t.TempDir(), nil, "token")
+	if _, err := service.ListBackups(context.Background()); !errors.Is(err, ErrBackupNotConfigured) {
+		t.Fatalf("ListBackups err = %v", err)
+	}
+	if _, err := service.BackupNow(context.Background()); !errors.Is(err, ErrBackupNotConfigured) {
+		t.Fatalf("BackupNow err = %v", err)
 	}
 }
 

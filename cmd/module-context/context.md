@@ -13,6 +13,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 ## How it works
 
 - `ans-backend` parses flags with `config.NewFlagSet`, resolves config with `config.Load`, validates it, opens bbolt, calls `crypto.LoadOrCreate`, optionally builds the Argo refresh coordinator, and passes everything to `api.New`.
+- With `--key-source=anchorage`, `ans-backend` also builds `anchorageAdminClient` (`cmd/ans-backend/anchorage_admin.go`) using the same Anchorage URL/token/CA to proxy `/v1/anchorage/status` and `/v1/anchorage/backups` for the admin API/UI; envelope backup listing failures map `backup_disabled` to `api.ErrAnchorageBackupDisabled`.
 - `ans-backend anchorage` is a separate mode: it serves the keyset custody API (`moored`/`underway`, cast off, moor, keyset, lifeboat, peer tow) and never opens the value store. `ans anchorage ...` is the matching operator CLI; point `--backend` at the Anchorage service. `--kube-secret` switches the envelope to a Kubernetes Secret.
 - `ans-backend --key-source=anchorage` fetches the keyset from Anchorage at startup, retries while moored and writes it to the 0600 `--key-file`; in Kubernetes that path is a memory-backed volume.
 - `ans anchorage keyset --out` and `replace --in` implement the offline rotation path.

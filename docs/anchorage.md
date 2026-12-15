@@ -167,8 +167,13 @@ anchorage:
 `existingSecret` must contain `access-key` and `secret-key` (keys are
 configurable). Uploads happen on init, rotation/import and startup:
 `<prefix>/latest.json` is the restore target, plus a timestamped copy for
-history. `/v1/anchorage/status` reports the last upload and error; a failed
-upload never rolls back the local envelope.
+history. `/v1/anchorage/status` reports the last upload and error;
+`/v1/anchorage/backups` lists object keys, sizes and modification times under
+the prefix without reading their encrypted contents. A failed upload never
+rolls back the local envelope. In the chart, `ans-backend` proxies the
+admin-only `/v1/anchorage/status` and `/v1/anchorage/backups` routes so the UI
+Backups page can show the envelope backup status and recent objects next to
+data snapshots and key escrow.
 
 Restore a file store:
 
@@ -203,7 +208,8 @@ Every `/v1` call requires `Authorization: Bearer <token>`. `/healthz` and
 |---|---|---|
 | GET | `/healthz` | process alive |
 | GET | `/readyz` | `ready` or `503 anchorage_moored` |
-| GET | `/v1/anchorage/status` | state, version, primary key, key IDs, peers |
+| GET | `/v1/anchorage/status` | state, version, primary key, key IDs, peers, last backup upload/error |
+| GET | `/v1/anchorage/backups` | envelope backup object metadata (`key`, `size`, `last_modified`); `503 backup_disabled` without a sink |
 | POST | `/v1/anchorage/cast-off` | `{"passphrase":"..."}`; wrong passphrase waits 750 ms and returns `400 invalid_passphrase` |
 | POST | `/v1/anchorage/moor` | drop the keyset from memory |
 | GET | `/v1/anchorage/keyset` | `application/octet-stream` keyset; `409 anchorage_moored` when moored |

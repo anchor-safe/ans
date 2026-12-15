@@ -138,6 +138,30 @@ describe('api client', () => {
     await expect(api.backupList()).resolves.toHaveLength(1)
   })
 
+  it('decodes Anchorage status and envelope backup objects', async () => {
+    respond(200, {
+      enabled: true,
+      state: 'underway',
+      initialized: true,
+      version: 2,
+      backup: { enabled: true, last_at: '2026-12-15T10:00:00Z' },
+    })
+    await expect(api.anchorageStatus()).resolves.toMatchObject({
+      enabled: true,
+      state: 'underway',
+      backup: { enabled: true },
+    })
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/anchorage/status')
+
+    respond(200, {
+      objects: [{ key: 'ans-prod/latest.json', size: 123, last_modified: '2026-12-15T10:00:00Z' }],
+    })
+    await expect(api.anchorageBackupList()).resolves.toEqual([
+      { key: 'ans-prod/latest.json', size: 123, last_modified: '2026-12-15T10:00:00Z' },
+    ])
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/anchorage/backups')
+  })
+
   it('starts key escrow and decodes its status', async () => {
     respond(202, { started: true })
     await expect(api.keyEscrowRun()).resolves.toEqual({ started: true })

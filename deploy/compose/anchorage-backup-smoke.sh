@@ -110,6 +110,26 @@ go build -o "$DIR/bin/ans-backend" ./cmd/ans-backend
 
 say "starting the backend and writing a value"
 start_backend "$DIR/backend" "$DIR/keys/runtime.key" "$DIR/backend.log"
+
+say "checking Anchorage envelope backup admin API"
+ANCH_STATUS=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/anchorage/status")
+python3 - "$ANCH_STATUS" <<'PY'
+import json, sys
+status = json.loads(sys.argv[1])
+assert status.get("enabled") is True, status
+assert status.get("backup", {}).get("enabled") is True, status
+assert status["backup"].get("last_at"), status
+PY
+ANCH_OBJECTS=$(curl -fsS -H "Authorization: Bearer $TOKEN" "$API/v1/anchorage/backups")
+python3 - "$ANCH_OBJECTS" <<'PY'
+import json, sys
+objects = json.loads(sys.argv[1]).get("objects", [])
+keys = {item.get("key") for item in objects}
+assert "anchorage/latest.json" in keys, objects
+assert all(item.get("size", 0) > 0 for item in objects), objects
+PY
+printf 'anchorage backup API: ok\n'
+
 ans_cli project create smoke >/dev/null
 ans_cli env create smoke dev >/dev/null
 ans_cli secret create smoke/dev/main >/dev/null

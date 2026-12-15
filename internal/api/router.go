@@ -51,6 +51,7 @@ type Options struct {
 	UI               http.Handler
 	Backup           BackupService
 	KeyEscrow        KeyEscrowService
+	Anchorage        AnchorageService
 	ClusterAdmin     ClusterAdmin
 	ClusterHealth    ClusterHealthSource
 	Metrics          *metrics.Metrics
@@ -90,6 +91,7 @@ type Server struct {
 	httpClient          *http.Client
 	backup              BackupService
 	keyEscrow           KeyEscrowService
+	anchorage           AnchorageService
 	clusterAdmin        ClusterAdmin
 	clusterHealthSource ClusterHealthSource
 	metrics             *metrics.Metrics
@@ -167,6 +169,7 @@ func New(opts Options) (*Server, error) {
 		clusterInfo:         opts.Cluster,
 		backup:              opts.Backup,
 		keyEscrow:           opts.KeyEscrow,
+		anchorage:           opts.Anchorage,
 		clusterAdmin:        opts.ClusterAdmin,
 		clusterHealthSource: opts.ClusterHealth,
 		metrics:             opts.Metrics,
@@ -257,6 +260,8 @@ func New(opts Options) (*Server, error) {
 				r.Get("/backups/status", s.backupStatus)
 				r.Get("/backups", s.backupList)
 				r.Post("/backups/run", s.backupRun)
+				r.Get("/anchorage/status", s.anchorageStatus)
+				r.Get("/anchorage/backups", s.anchorageBackups)
 				r.Get("/key-escrow/status", s.keyEscrowStatus)
 				r.Post("/key-escrow/run", s.keyEscrowRun)
 				r.Get("/audit", s.listAudit)

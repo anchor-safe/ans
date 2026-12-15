@@ -81,6 +81,67 @@ func TestHealthAndReadinessStayOpen(t *testing.T) {
 	}
 }
 
+func TestBackupAPIRequiresTokenAndReportsDisabled(t *testing.T) {
+	_, server := testHTTPServer(t, t.TempDir())
+	resp, body := request(t, http.MethodGet, server.URL+"/v1/anchorage/backups", "", nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauth backups = %d, %s", resp.StatusCode, body)
+	}
+	resp, body = request(t, http.MethodGet, server.URL+"/v1/anchorage/backups", serverToken, nil)
+	if resp.StatusCode != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("backup_disabled")) {
+		t.Fatalf("disabled backups = %d, %s", resp.StatusCode, body)
+	}
+}
+
+func TestBackupAPIStatusAndList(t *testing.T) {
+	store := &fakeObjectStore{}
+	service, err := New(Options{
+		Store:  NewFileStore(filepath.Join(t.TempDir(), "keys", "anchorage-keyset.json")),
+		KDF:    testKDF(),
+		Token:  serverToken,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Backup: NewS3Backup(store, "ans-anchorage"),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if _, err := service.Init(context.Background(), testPassphrase); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	server, err := NewServer(service, serverToken, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+
+	resp, body := request(t, http.MethodGet, httpServer.URL+"/v1/anchorage/status", serverToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, %s", resp.StatusCode, body)
+	}
+	var status Status
+	if err := json.Unmarshal(body, &status); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if status.Backup == nil || status.Backup.LastAt.IsZero() {
+		t.Fatalf("backup status = %+v", status.Backup)
+	}
+
+	resp, body = request(t, http.MethodGet, httpServer.URL+"/v1/anchorage/backups", serverToken, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("backups = %d, %s", resp.StatusCode, body)
+	}
+	var list struct {
+		Objects []BackupObject `json:"objects"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		t.Fatalf("decode backups: %v", err)
+	}
+	if len(list.Objects) != 2 || list.Objects[0].Key == "" || list.Objects[0].Size == 0 {
+		t.Fatalf("objects = %+v", list.Objects)
+	}
+}
+
 func TestAPIRequiresToken(t *testing.T) {
 	_, server := testHTTPServer(t, t.TempDir())
 	resp, body := request(t, http.MethodGet, server.URL+"/v1/anchorage/status", "", nil)

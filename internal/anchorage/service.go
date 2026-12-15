@@ -34,6 +34,8 @@ var (
 	ErrMoored = errors.New("anchorage is moored")
 	// ErrInvalidKeyset means the supplied bytes are not an AEAD Tink keyset.
 	ErrInvalidKeyset = errors.New("invalid keyset")
+	// ErrBackupNotConfigured means no envelope backup sink is configured.
+	ErrBackupNotConfigured = errors.New("anchorage backup is not configured")
 )
 
 // BackupStatus is the last envelope upload result.
@@ -296,7 +298,7 @@ func (s *Service) recordBackup(ctx context.Context, envelope []byte) error {
 // BackupNow uploads the current encrypted envelope.
 func (s *Service) BackupNow(ctx context.Context) (BackupStatus, error) {
 	if s.backup == nil {
-		return BackupStatus{}, errors.New("anchorage backup is not configured")
+		return BackupStatus{}, ErrBackupNotConfigured
 	}
 	raw, err := s.store.Load()
 	if errors.Is(err, ErrStoreEmpty) {
@@ -312,6 +314,19 @@ func (s *Service) BackupNow(ctx context.Context) (BackupStatus, error) {
 	status := BackupStatus{LastAt: s.backupAt, LastError: s.backupErr}
 	s.mu.RUnlock()
 	return status, nil
+}
+
+// ListBackups returns metadata for envelope backup objects. It never reads the
+// encrypted objects.
+func (s *Service) ListBackups(ctx context.Context) ([]BackupObject, error) {
+	if s.backup == nil {
+		return nil, ErrBackupNotConfigured
+	}
+	lister, ok := s.backup.(BackupLister)
+	if !ok {
+		return nil, ErrBackupNotConfigured
+	}
+	return lister.List(ctx)
 }
 
 // Underway reports whether the keyset is loaded.

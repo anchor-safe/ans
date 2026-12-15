@@ -16,6 +16,7 @@ refresh change hooks.
 ## How it works
 
 - `router.go` builds chi routes. `/v1/auth/methods` and `/v1/auth/login` are public; `/v1/auth/logout` and `/v1/auth/password` need a principal but not a key; all other `/v1` routes authenticate and require a key. Password login is registered only when enabled. `/metrics` is unauthenticated Prometheus text.
+- `anchorage.go` exposes admin-only `GET /v1/anchorage/status` (state/version plus last backup upload/error) and `GET /v1/anchorage/backups` (object metadata); both proxy the configured Anchorage service and return `503 not_ready` when unavailable, with an empty `{enabled:false}` status when no Anchorage client is wired. No envelope contents or tokens leave the service.
 - `auth_password.go` verifies Argon2id hashes, applies per-user lockout and per-process rate limits, and issues a session token. `users.go` is the admin surface: list/create users, link exactly one identity, reset/disable/revoke. A `must_change_password` principal may only call password change, logout and `/v1/me`.
 - When `Options.BasePath` is set, the authenticated API is mounted at
   `<basePath>/v1`; `/healthz` and `/readyz` answer at the root (kubelet and
@@ -51,6 +52,7 @@ refresh change hooks.
 - `GET /v1/projects` returns visible environments with per-env secret counts, filtered like project detail (project-wide, env-wide or secret bindings).
 - Create environment: `POST /v1/projects/{p}/envs` takes `{name, description?}`; delete is allowed only while empty. Create secret: `POST /v1/projects/{p}/envs/{e}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret. Field names accept mixed case; project and secret names stay lowercase.
 - Admin key routes expose keyset IDs and asynchronous re-encryption; value routes return 503 while maintenance is active. Backup status includes the active retention policy, pruned count and any retention error; audit remains value-free and refresh events use `argo_refresh`.
+- Anchorage admin routes are `GET /v1/anchorage/status` and `GET /v1/anchorage/backups`; both are admin-only and return `503 not_ready` when Anchorage/backup is unavailable, never keyset bytes or credentials.
 - `GET /v1/cluster/node` returns the local Raft stats and is never forwarded; `GET /v1/cluster/health` is leader-forwarded and returns per-member reachability, readiness, applied index, lag and error. Both are admin-only.
 - `POST /v1/auth/login` takes `{username,password}` and returns a token, expiry, user and identity. Unknown users and wrong passwords share one 401. `POST /v1/auth/password` requires the current password and revokes every session before returning a fresh token. Admin user routes are `/v1/users` and `/v1/users/{id}/{password,revoke}`.
 
