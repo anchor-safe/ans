@@ -54,15 +54,20 @@ type Syncer interface {
 
 // StatusError reports one non-2xx Argo response.
 type StatusError struct {
-	Status  int
-	Message string
+	Status    int
+	Message   string
+	Operation string
 }
 
 func (e *StatusError) Error() string {
-	if e.Message != "" {
-		return fmt.Sprintf("argo refresh HTTP %d: %s", e.Status, e.Message)
+	operation := e.Operation
+	if operation == "" {
+		operation = "refresh"
 	}
-	return fmt.Sprintf("argo refresh HTTP %d", e.Status)
+	if e.Message != "" {
+		return fmt.Sprintf("argo %s HTTP %d: %s", operation, e.Status, e.Message)
+	}
+	return fmt.Sprintf("argo %s HTTP %d", operation, e.Status)
 }
 
 // RefreshError reports a 2xx Argo response whose application condition shows a

@@ -37,7 +37,8 @@ func NewArgoClient(baseURL, token, appNamespace string, httpClient *http.Client)
 
 // Sync requests an apply-only sync for one application. It never sends a
 // secret value and leaves prune/force/replace disabled so existing resources
-// are updated in place.
+// are updated in place. Argo CD's ApplicationSyncRequest marks name as
+// required, so the body includes name/appNamespace in addition to the path.
 func (c *ArgoClient) Sync(ctx context.Context, app store.AppRef) error {
 	if c == nil || c.BaseURL == "" {
 		return fmt.Errorf("argo client is not configured")
@@ -46,17 +47,26 @@ func (c *ArgoClient) Sync(ctx context.Context, app store.AppRef) error {
 	if err != nil {
 		return fmt.Errorf("build argo URL: %w", err)
 	}
-	query := u.Query()
 	namespace := app.AppNamespace
 	if namespace == "" {
 		namespace = c.AppNamespace
 	}
-	if namespace != "" {
-		query.Set("appNamespace", namespace)
+	payload := struct {
+		Name         string `json:"name"`
+		AppNamespace string `json:"appNamespace,omitempty"`
+		Prune        bool   `json:"prune"`
+		DryRun       bool   `json:"dryRun"`
+	}{
+		Name:         app.AppName,
+		AppNamespace: namespace,
+		Prune:        false,
+		DryRun:       false,
 	}
-	u.RawQuery = query.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewBufferString(`{"prune":false,"dryRun":false}`))
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode argo sync request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(raw))
 	if err != nil {
 		return fmt.Errorf("build argo request: %w", err)
 	}
@@ -74,11 +84,33 @@ func (c *ArgoClient) Sync(ctx context.Context, app store.AppRef) error {
 		return fmt.Errorf("call argo: %w", err)
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<20))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if readErr != nil {
+		return fmt.Errorf("read argo response: %w", readErr)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &StatusError{Status: resp.StatusCode, Message: strings.TrimSpace(resp.Status)}
+		return argoStatusError(resp.StatusCode, "sync", body)
 	}
 	return nil
+}
+
+// argoStatusError returns a bounded, operation-labelled Argo API error without
+// losing the gRPC-gateway message.
+func argoStatusError(status int, operation string, body []byte) *StatusError {
+	message := http.StatusText(status)
+	var envelope struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	if len(bytes.TrimSpace(body)) > 0 && json.Unmarshal(body, &envelope) == nil {
+		switch {
+		case strings.TrimSpace(envelope.Message) != "":
+			message = strings.TrimSpace(envelope.Message)
+		case strings.TrimSpace(envelope.Error) != "":
+			message = strings.TrimSpace(envelope.Error)
+		}
+	}
+	return &StatusError{Status: status, Message: message, Operation: operation}
 }
 
 // Refresh requests a hard refresh for one application. It never sends a secret
@@ -124,7 +156,7 @@ func (c *ArgoClient) Refresh(ctx context.Context, app store.AppRef) error {
 		return fmt.Errorf("read argo response: %w", readErr)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &StatusError{Status: resp.StatusCode, Message: strings.TrimSpace(resp.Status)}
+		return argoStatusError(resp.StatusCode, "refresh", body)
 	}
 	if len(bytes.TrimSpace(body)) == 0 {
 		return nil

@@ -20,7 +20,9 @@ debounce, retries, final refresh audit and startup reconciliation.
 - `Coordinator` resolves targets through `store.ReferenceStore`, coalesces them
   per application, and sends `GET .../applications/{name}?refresh=hard`; when
   sync is enabled (`argocd.refresh.sync`, default true) it then sends
-  `POST .../applications/{name}/sync` with `{"prune":false,"dryRun":false}`.
+  `POST .../applications/{name}/sync` with
+  `{"name":"<app>","appNamespace":"...","prune":false,"dryRun":false}` (Argo CD
+  requires `name` in the sync request body).
 - Startup reconciliation and leader-failover passes use `KindReconcile` and
   refresh only; sync is skipped for reconciliation, refresh errors and
   comparison/invalid-spec failures. Sync `409` is treated as already in
@@ -42,9 +44,9 @@ debounce, retries, final refresh audit and startup reconciliation.
 - `ChangeSink` is consumed by `internal/api`.
 - `Refresher` and `StatusError` are implemented by `ArgoClient`; optional
   `Syncer` is implemented by `ArgoClient.Sync`.
-- Orders: hard refresh first, then sync with apply-only body (never
-  prune/force/replace); sync is skipped for `KindReconcile`.
+- Orders: hard refresh first, then sync with `{"name","appNamespace","prune":false,"dryRun":false}` (never prune/force/replace); sync is skipped for `KindReconcile`.
 - Audit operation names `argo_refresh` and `argo_sync`; application/app_namespace/decision fields.
+- `StatusError` carries the operation (`refresh`/`sync`) and Argo's bounded error message for diagnostics.
 
 ## Gotchas
 

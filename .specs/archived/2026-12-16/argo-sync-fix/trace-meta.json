@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "argo-sync-fix",
+  "base_sha": "73af2cdee71caef281d8c6f7965774b19a8a9db2",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-15T23:26:49Z",
+  "head_sha": "73af2cdee71caef281d8c6f7965774b19a8a9db2",
+  "branch": "feature/argo-sync-fix"
+}
