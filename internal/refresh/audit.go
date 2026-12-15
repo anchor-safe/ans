@@ -7,13 +7,13 @@ import (
 	"github.com/anchor-safe/ans/internal/store"
 )
 
-func (c *Coordinator) emitAudit(app store.AppRef, change Change, decision string, duration time.Duration) {
+func (c *Coordinator) emitAudit(app store.AppRef, change Change, op, decision string, duration time.Duration) {
 	if c.opts.Audit == nil {
 		return
 	}
 	event := audit.Event{
 		Time:         c.opts.Now().UTC().Format(time.RFC3339Nano),
-		Op:           "argo_refresh",
+		Op:           op,
 		Application:  app.AppName,
 		AppNamespace: app.AppNamespace,
 		Project:      change.Project,

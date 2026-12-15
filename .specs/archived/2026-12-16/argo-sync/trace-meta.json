@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "argo-sync",
+  "base_sha": "4aa1b22cd1414fecd5e204ace71186ac1e06a5c6",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-15T21:39:57Z",
+  "head_sha": "4aa1b22cd1414fecd5e204ace71186ac1e06a5c6",
+  "branch": "feature/argo-sync"
+}

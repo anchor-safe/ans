@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "slug": "argo-sync",
+  "base_sha": "4aa1b22cd1414fecd5e204ace71186ac1e06a5c6",
+  "head_sha": "4aa1b22cd1414fecd5e204ace71186ac1e06a5c6",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-15T22:25:04Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-16-120009-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-16/argo-sync/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-16/argo-sync/specs/argo-sync/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-16/argo-sync/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-16-120004-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-16-120006-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 11,
+      "deletions": 9,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 7,
+      "deletions": 4,
+      "tasks": [
+        "T1.1",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-16-120007-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 33,
+      "deletions": 20,
+      "tasks": [
+        "T4.2",
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 6,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/changelog/2026-12-16-120003-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 26,
+      "tasks": [
+        "T1.2",
+        "T4.1"
+      ],
+      "anchors": [
+        "TestArgoConfigSyncDefaultAndOverrides"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/changelog/2026-12-16-120002-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/argo.go",
+      "status": "M",
+      "additions": 46,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/audit.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/coordinator.go",
+      "status": "M",
+      "additions": 69,
+      "deletions": 12,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/changelog/2026-12-16-120001-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/context.md",
+      "status": "M",
+      "additions": 24,
+      "deletions": 14,
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh.go",
+      "status": "M",
+      "additions": 5,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh_test.go",
+      "status": "M",
+      "additions": 199,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/helm/argocd-cross-namespace.sh",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-16-120008-argo-sync.md",
+      "status": "?",
+      "tasks": [
+        "T5.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-16/argo-sync/plan/tasks.md",
+    ".specs/archived/2026-12-16/argo-sync/specs/argo-sync/spec.md",
+    ".specs/archived/2026-12-16/argo-sync/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/argo-sync/proof-checks.log",
+    ".specs/active/argo-sync/proof-prod-prep.log"
+  ],
+  "artifacts": [
+    ".specs/active/argo-sync/proof-checks.log",
+    ".specs/active/argo-sync/proof-prod-prep.log",
+    ".specs/active/argo-sync/spec.md",
+    ".specs/active/argo-sync/tasks.md",
+    ".specs/active/argo-sync/trace-meta.json"
+  ]
+}

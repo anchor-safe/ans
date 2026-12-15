@@ -21,6 +21,7 @@ type Options struct {
 	Concurrency           int
 	Timeout               time.Duration
 	Retries               int
+	Sync                  bool
 	ReconcileInterval     time.Duration
 	DisableReconciliation bool
 	LeaderCheck           func() bool
@@ -299,6 +300,27 @@ func (c *Coordinator) refresh(app store.AppRef, change Change) {
 		return
 	}
 	start := c.opts.Now()
+	err := c.refreshOnce(app)
+	decision := "allow"
+	if err != nil {
+		decision = "error"
+		c.opts.Logger.Warn("argo refresh failed", "application", app.AppName, "namespace", app.AppNamespace, "error", err)
+	}
+	c.emitAudit(app, change, "argo_refresh", decision, c.opts.Now().Sub(start))
+	if err != nil || !c.opts.Sync || change.Kind == KindReconcile {
+		return
+	}
+	syncStart := c.opts.Now()
+	syncErr := c.syncOnce(app)
+	syncDecision := "allow"
+	if syncErr != nil {
+		syncDecision = "error"
+		c.opts.Logger.Warn("argo sync failed", "application", app.AppName, "namespace", app.AppNamespace, "error", syncErr)
+	}
+	c.emitAudit(app, change, "argo_sync", syncDecision, c.opts.Now().Sub(syncStart))
+}
+
+func (c *Coordinator) refreshOnce(app store.AppRef) error {
 	var err error
 	for attempt := 0; attempt <= c.opts.Retries; attempt++ {
 		if c.opts.Argo == nil {
@@ -330,22 +352,57 @@ func (c *Coordinator) refresh(app store.AppRef, change Change) {
 		if attempt == c.opts.Retries {
 			break
 		}
-		backoff := time.Duration(1<<attempt) * time.Second
-		if backoff > 30*time.Second {
-			backoff = 30 * time.Second
-		}
-		select {
-		case <-c.ctx.Done():
-			return
-		case <-time.After(backoff):
+		if !c.waitRetry(attempt) {
+			return c.ctx.Err()
 		}
 	}
-	decision := "allow"
-	if err != nil {
-		decision = "error"
-		c.opts.Logger.Warn("argo refresh failed", "application", app.AppName, "namespace", app.AppNamespace, "error", err)
+	return err
+}
+
+func (c *Coordinator) syncOnce(app store.AppRef) error {
+	syncer, ok := c.opts.Argo.(Syncer)
+	if !ok {
+		return errors.New("argo syncer is not configured")
 	}
-	c.emitAudit(app, change, decision, c.opts.Now().Sub(start))
+	var err error
+	for attempt := 0; attempt <= c.opts.Retries; attempt++ {
+		ctx, cancel := context.WithTimeout(c.ctx, c.opts.Timeout)
+		err = syncer.Sync(ctx, app)
+		cancel()
+		if err == nil {
+			break
+		}
+		var status *StatusError
+		if errors.As(err, &status) {
+			if status.Status == 409 {
+				c.opts.Logger.Info("argo sync already in progress", "application", app.AppName, "namespace", app.AppNamespace)
+				return nil
+			}
+			if status.Status < 500 {
+				break
+			}
+		}
+		if attempt == c.opts.Retries {
+			break
+		}
+		if !c.waitRetry(attempt) {
+			return c.ctx.Err()
+		}
+	}
+	return err
+}
+
+func (c *Coordinator) waitRetry(attempt int) bool {
+	backoff := time.Duration(1<<attempt) * time.Second
+	if backoff > 30*time.Second {
+		backoff = 30 * time.Second
+	}
+	select {
+	case <-c.ctx.Done():
+		return false
+	case <-time.After(backoff):
+		return true
+	}
 }
 
 func (c *Coordinator) reconcile() {

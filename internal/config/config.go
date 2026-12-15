@@ -39,6 +39,7 @@ type ArgoConfig struct {
 	Concurrency        int
 	Timeout            time.Duration
 	Retries            int
+	SyncEnabled        bool
 }
 
 // BackupRetentionConfig controls opt-in pruning of old S3 backup objects.
@@ -166,6 +167,7 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.Int("argocd-refresh-concurrency", 0, "maximum concurrent Argo CD refreshes")
 	fs.Duration("argocd-refresh-timeout", 0, "timeout for one Argo CD refresh")
 	fs.Int("argocd-refresh-retries", 0, "retries for transient Argo CD failures")
+	fs.Bool("argocd-refresh-sync", false, "sync affected Argo CD applications after a successful hard refresh")
 	fs.Bool("raft-enabled", false, "replicate the store with Raft")
 	fs.String("raft-id", "", "Raft server id (defaults to the hostname)")
 	fs.String("raft-bind", "", "Raft listen address")
@@ -241,6 +243,7 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 	v.SetDefault("argocd.refresh.concurrency", 4)
 	v.SetDefault("argocd.refresh.timeout", "30s")
 	v.SetDefault("argocd.refresh.retries", 5)
+	v.SetDefault("argocd.refresh.sync", true)
 	v.SetDefault("raft_enabled", false)
 	v.SetDefault("raft_id", "")
 	v.SetDefault("raft_bind", "0.0.0.0:8300")
@@ -326,6 +329,7 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		{"argocd-refresh-concurrency", "argocd.refresh.concurrency"},
 		{"argocd-refresh-timeout", "argocd.refresh.timeout"},
 		{"argocd-refresh-retries", "argocd.refresh.retries"},
+		{"argocd-refresh-sync", "argocd.refresh.sync"},
 		{"raft-enabled", "raft_enabled"},
 		{"raft-id", "raft_id"},
 		{"raft-bind", "raft_bind"},
@@ -406,6 +410,7 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 			Concurrency:        v.GetInt("argocd.refresh.concurrency"),
 			Timeout:            v.GetDuration("argocd.refresh.timeout"),
 			Retries:            v.GetInt("argocd.refresh.retries"),
+			SyncEnabled:        v.GetBool("argocd.refresh.sync"),
 		},
 		Backup: BackupConfig{
 			Enabled:            v.GetBool("backup.enabled"),
@@ -777,6 +782,7 @@ func (c Config) Redacted() map[string]string {
 		"argocd.concurrency":              fmt.Sprintf("%d", c.Argo.Concurrency),
 		"argocd.timeout":                  c.Argo.Timeout.String(),
 		"argocd.retries":                  fmt.Sprintf("%d", c.Argo.Retries),
+		"argocd.refresh.sync":             fmt.Sprintf("%t", c.Argo.SyncEnabled),
 		"argocd.token":                    argoToken,
 		"anchorage_token":                 anchorageToken,
 		"raft_enabled":                    fmt.Sprintf("%t", c.RaftEnabled),

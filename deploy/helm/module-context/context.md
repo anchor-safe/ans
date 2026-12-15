@@ -18,13 +18,13 @@ automounting; TLS is terminated outside the chart.
 
 - `values.yaml` controls images, Raft, persistence, backup (including opt-in
   retention), escrow, `auth.password` and `argocd`: plugin image/helm
-  credentials plus `argocd.refresh`. `auth.password` is off by default and
-  wires `ANS_AUTH_PASSWORD_*`; it never creates a Secret or cookie. The
-  production example enables it.
-- `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh and mounts an
-  optional Argo CA Secret. With `anchorage.enabled=true` it skips `copy-key` and
-  `drop-anchor`, uses a memory-backed `/keys`, mounts the token Secret and
-  passes `--key-source=anchorage`, `--anchorage-url` and
+  credentials plus `argocd.refresh` (including `sync`, default true).
+  `auth.password` is off by default and wires `ANS_AUTH_PASSWORD_*`; it never
+  creates a Secret or cookie. The production example enables it.
+- `backend-statefulset.yaml` passes `ANS_ARGOCD_*` env for refresh/sync and
+  mounts an optional Argo CA Secret. With `anchorage.enabled=true` it skips
+  `copy-key` and `drop-anchor`, uses a memory-backed `/keys`, mounts the token
+  Secret and passes `--key-source=anchorage`, `--anchorage-url` and
   `--anchorage-token-file`.
 - Argo CD integration supports a cross-namespace install: `argocd.namespace`
   points at the repo-server namespace, the bootstrap Job writes the scoped
@@ -69,8 +69,10 @@ automounting; TLS is terminated outside the chart.
 - The envelope Secret is created by Anchorage at runtime and is deliberately not
   owned by Helm.
 - Refresh is disabled by default; enabling requires `argocd.refresh.url` and
-  `argocd.refresh.existingSecret`.
-- The Argo token needs only `applications, get`; CA is optional.
+  `argocd.refresh.existingSecret`. `argocd.refresh.sync` defaults to true and
+  renders `ANS_ARGOCD_REFRESH_SYNC`; set false for refresh-only behavior.
+- The Argo token needs `applications, get` and (when sync is enabled)
+  `applications, sync`; CA is optional.
 - `argocd.pluginToken.bindings` maps `project`, `project/env` or
   `project/env/secret` scopes to `viewer`/`editor`; a project binding covers all
   environments.

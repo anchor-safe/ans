@@ -262,6 +262,7 @@ func run() error {
 			Concurrency: cfg.Argo.Concurrency,
 			Timeout:     cfg.Argo.Timeout,
 			Retries:     cfg.Argo.Retries,
+			Sync:        cfg.Argo.SyncEnabled,
 			LeaderCheck: leaderCheck,
 			Logger:      logger,
 		})

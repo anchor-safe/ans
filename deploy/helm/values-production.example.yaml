@@ -11,7 +11,7 @@
 
 image:
   # Pin by digest in a real production rollout.
-  tag: "0.7.3"
+  tag: "0.7.4"
   pullPolicy: IfNotPresent
 
 basePath: /ans
@@ -140,3 +140,4 @@ argocd:
     url: https://argocd.example.com
     appNamespace: argocd
     existingSecret: ans-argocd-refresh-token
+    sync: true
