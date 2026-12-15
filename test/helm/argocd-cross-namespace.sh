@@ -72,6 +72,8 @@ refresh=$(render --set argocd.refresh.enabled=true \
   --set argocd.refresh.existingSecret=refresh-token)
 grep -A1 -F "name: ANS_ARGOCD_REFRESH_SYNC" <<<"$refresh" | grep -Fq 'value: "true"' \
   || fail "refresh sync does not default to true"
+grep -A1 -F "name: ANS_ARGOCD_REFRESH_SYNC_TIMEOUT" <<<"$refresh" | grep -Fq 'value: "5m"' \
+  || fail "refresh sync timeout does not default to 5m"
 refresh_off=$(render --set argocd.refresh.enabled=true \
   --set argocd.refresh.url=https://argocd.example.com \
   --set argocd.refresh.existingSecret=refresh-token \

@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.5 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.5  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.7.6 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.7.6  .
 ```
 
 2. Install the chart. The simplest layout puts it in the Argo CD namespace:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.5 \
+  --version 0.7.6 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -36,7 +36,7 @@ Keep the backend in its own namespace and the plugin in Argo CD:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.5 \
+  --version 0.7.6 \
   -n ans --create-namespace \
   --set argocd.enabled=true \
   --set argocd.namespace=argocd \
@@ -247,25 +247,33 @@ infrastructure.
 
 The plugin registers the applications and fields it rendered. When a secret
 field is committed, the backend hard-refreshes only the applications registered
-for that field, then requests an Argo CD sync so the refreshed manifests are
-applied without a manual sync. No ApplicationSet label or manual annotation is
-required; the Application keeps `plugin.name: ans`, which is also the selection
-contract.
+for that field (forcing a fresh render/cache refresh), syncs them and waits for
+the sync operation to finish, then hard-refreshes once more so the comparison
+and status reflect the applied Secret. No ApplicationSet label or manual
+annotation is required; the Application keeps `plugin.name: ans`, which is also
+the selection contract.
 
-- Refresh runs first (fresh render + comparison), then sync applies the result
-  with ordinary apply semantics: no `prune`, `force` or `replace`, so an
-  existing Secret is updated in place rather than recreated.
-- Same-value writes do not refresh; field/secret/environment/project deletion does.
+- Hard refresh runs first because Argo CD caches rendered manifests by Git
+  revision, while ans values live in the backend; `refresh=hard` uses
+  `NoCache=true` and refreshes the manifest cache. Sync then applies the fresh
+  manifests with ordinary apply semantics: no `prune`, `force` or `replace`, so
+  an existing Secret is updated in place rather than recreated. The backend
+  polls the Application until the sync operation reaches
+  `Succeeded`/`Failed`/`Error`, then refreshes again. `syncTimeout` (default
+  `5m`) bounds the wait.
+- Same-value writes do not sync/refresh; field/secret/environment/project deletion does.
 - Refreshes are coalesced per application with a 10s debounce and bounded
   concurrency; a 404 removes the deleted application from the index.
-- Refresh/sync are best-effort and audited as `argo_refresh` / `argo_sync`; a
+- Refresh/sync are best-effort and audited as `argo_sync` / `argo_refresh`; a
   failed Argo call never rolls back the secret write. A 2xx refresh response
   still audits `error` when Argo reports a `ComparisonError` or `InvalidSpecError`.
+  A failed pre-sync refresh skips sync.
 - On backend restart and after a Raft leader change, the leader refreshes
   indexed applications in a staggered pass without syncing them (followers do
   neither); startup reconciliation must not trigger a mass sync.
-- Sync failures are audited/logged; `409 already in progress` is treated as benign
-  and transient 5xx responses use the configured retry/backoff policy.
+- Sync failures are audited/logged. A `409` or `400 another operation is already
+  in progress` waits for the running operation and retries sync once before the
+  final refresh. Transient 5xx responses use the configured retry/backoff policy.
 - One Argo CD instance is supported. `argocd.refresh.appNamespace` is the
   default Application namespace for registrations that omit one (`argocd`
   when unset).
@@ -288,6 +296,7 @@ argocd:
     timeout: 30s
     retries: 5
     sync: true        # default; false keeps refresh-only behavior
+    syncTimeout: 5m   # maximum wait for one sync operation to finish
 ```
 
 The Argo account needs `applications, get` (hard refresh) and
@@ -386,8 +395,9 @@ instance:
    ```
 
    `200` is expected. The account needs `applications, get` for hard refresh
-   and `applications, sync` for apply: ans calls refresh and then sync with
-   ordinary apply semantics (no prune/force/replace).
+   and `applications, sync` for apply: ans hard-refreshes first to force a
+   fresh render (cache bust), syncs with ordinary apply semantics (no
+   prune/force/replace), waits for completion, then hard-refreshes again.
 
 
 ### Scoped plugin token bootstrap
@@ -433,11 +443,11 @@ the chart does not create or manage Argo CD accounts.
 
 After enabling on an existing installation, hard-refresh the ans applications
 once (or let their next render register them) so the index is populated before
-the first secret change. By default secret changes refresh then sync affected
-applications, updating existing resources in place. Set
-`argocd.refresh.sync: false` for refresh-only behavior; manual-sync
-applications then remain OutOfSync rather than being deployed until a human
-syncs them.
+the first secret change. By default secret changes refresh (cache-busting hard
+refresh), sync and wait, then refresh again, updating existing resources in
+place; `syncTimeout` bounds how long ans waits for sync to finish. Set
+`argocd.refresh.sync: false` for refresh-only behavior; manual-sync applications
+then remain OutOfSync rather than being deployed until a human syncs them.
 
 ## Grammar
 

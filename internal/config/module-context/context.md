@@ -30,8 +30,9 @@ defaults and produce a redacted startup summary.
 - `ANS_BASE_PATH` / `--base-path`; empty or `/` means root, otherwise `/ans`.
 - Argo refresh requires URL, token, namespace, positive debounce/concurrency/
   timeout and non-negative retries when enabled.
-- `ANS_ARGOCD_REFRESH_*` controls debounce/concurrency/timeout/retries/sync;
-  `argocd.refresh.sync`/`--argocd-refresh-sync` defaults to `true`.
+- `ANS_ARGOCD_REFRESH_*` controls debounce/concurrency/timeout/retries/sync/
+  sync timeout; `argocd.refresh.sync` defaults to `true` and
+  `argocd.refresh.syncTimeout` defaults to `5m`.
 
 ## Gotchas
 
