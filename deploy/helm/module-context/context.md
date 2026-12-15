@@ -70,7 +70,8 @@ automounting; TLS is terminated outside the chart.
   owned by Helm.
 - Refresh is disabled by default; enabling requires `argocd.refresh.url` and
   `argocd.refresh.existingSecret`. `argocd.refresh.sync` defaults to true and
-  renders `ANS_ARGOCD_REFRESH_SYNC`; set false for refresh-only behavior.
+  renders `ANS_ARGOCD_REFRESH_SYNC`; `syncTimeout` defaults to `5m` and renders
+  `ANS_ARGOCD_REFRESH_SYNC_TIMEOUT`; set sync false for refresh-only behavior.
 - The Argo token needs `applications, get` and (when sync is enabled)
   `applications, sync`; CA is optional.
 - `argocd.pluginToken.bindings` maps `project`, `project/env` or

@@ -82,3 +82,16 @@ func (e *RefreshError) Error() string {
 	}
 	return "argo reported a refresh failure: " + e.Message
 }
+
+// SyncError reports a sync operation that reached a failed/error phase.
+type SyncError struct {
+	Phase   string
+	Message string
+}
+
+func (e *SyncError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("argo sync %s", e.Phase)
+	}
+	return fmt.Sprintf("argo sync %s: %s", e.Phase, e.Message)
+}

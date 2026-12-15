@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "slug": "argo-sync-order",
+  "base_sha": "bb645c29ca0d89838fd0a09172906fc492cef247",
+  "head_sha": "bb645c29ca0d89838fd0a09172906fc492cef247",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-15T23:52:01Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-16-160004-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-16/argo-sync-order/specs/argo-sync-order/do.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-16/argo-sync-order/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/ans-backend/main.go",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-16-160006-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-16-160001-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/templates/backend-statefulset.yaml",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 1,
+      "tasks": [
+        "T1.1",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T1.1",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-16-160002-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 33,
+      "deletions": 23,
+      "tasks": [
+        "T2.1",
+        "T2.2"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 3,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/config/config.go",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/config/config_test.go",
+      "status": "M",
+      "additions": 5,
+      "deletions": 1,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/changelog/2026-12-16-160005-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/config/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 2,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/argo.go",
+      "status": "M",
+      "additions": 128,
+      "deletions": 3,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/coordinator.go",
+      "status": "M",
+      "additions": 36,
+      "deletions": 13,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/changelog/2026-12-16-160000-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "internal/refresh/module-context/context.md",
+      "status": "M",
+      "additions": 16,
+      "deletions": 12,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh.go",
+      "status": "M",
+      "additions": 13,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/refresh/refresh_test.go",
+      "status": "M",
+      "additions": 167,
+      "deletions": 27,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "TestArgoClientSyncWaitsForCompletion"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "test/helm/argocd-cross-namespace.sh",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-16-160003-argo-sync-order.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-16/argo-sync-order/specs/argo-sync-order/do.md",
+    ".specs/archived/2026-12-16/argo-sync-order/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/argo-sync-order/proof-checks.log",
+    ".specs/active/argo-sync-order/proof-prod-prep.log"
+  ],
+  "artifacts": [
+    ".specs/active/argo-sync-order/do.md",
+    ".specs/active/argo-sync-order/proof-checks.log",
+    ".specs/active/argo-sync-order/proof-prod-prep.log"
+  ]
+}

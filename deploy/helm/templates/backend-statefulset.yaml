@@ -222,6 +222,8 @@ spec:
               value: {{ .Values.argocd.refresh.retries | quote }}
             - name: ANS_ARGOCD_REFRESH_SYNC
               value: {{ .Values.argocd.refresh.sync | quote }}
+            - name: ANS_ARGOCD_REFRESH_SYNC_TIMEOUT
+              value: {{ .Values.argocd.refresh.syncTimeout | quote }}
             - name: ANS_ARGOCD_INSECURE_SKIP_TLS_VERIFY
               value: {{ .Values.argocd.refresh.insecureSkipTLSVerify | quote }}
             - name: ANS_ARGOCD_TOKEN

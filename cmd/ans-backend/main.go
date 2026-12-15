@@ -263,6 +263,7 @@ func run() error {
 			Timeout:     cfg.Argo.Timeout,
 			Retries:     cfg.Argo.Retries,
 			Sync:        cfg.Argo.SyncEnabled,
+			SyncTimeout: cfg.Argo.SyncTimeout,
 			LeaderCheck: leaderCheck,
 			Logger:      logger,
 		})

@@ -290,7 +290,7 @@ func TestCoordinatorSkipsRefreshWhileFollower(t *testing.T) {
 	}
 }
 
-func TestCoordinatorRefreshesThenSyncs(t *testing.T) {
+func TestCoordinatorSyncsThenRefreshes(t *testing.T) {
 	st := storetest.NewMemory()
 	argo := &fakeSyncer{}
 	c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
@@ -302,9 +302,12 @@ func TestCoordinatorRefreshesThenSyncs(t *testing.T) {
 		t.Fatalf("upsert: %v", err)
 	}
 	c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
-	waitFor(t, func() bool { _, syncCount, _ := argo.calls(); return syncCount == 1 })
+	waitFor(t, func() bool {
+		refresh, syncCount, _ := argo.calls()
+		return refresh == 2 && syncCount == 1
+	})
 	_, _, order := argo.calls()
-	if len(order) != 2 || order[0] != "refresh" || order[1] != "sync" {
+	if len(order) != 3 || order[0] != "refresh" || order[1] != "sync" || order[2] != "refresh" {
 		t.Fatalf("call order = %v", order)
 	}
 	waitFor(t, func() bool {
@@ -358,10 +361,16 @@ func TestCoordinatorSkipsSyncWhenRefreshFails(t *testing.T) {
 		result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_refresh"})
 		return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "error"
 	})
-	time.Sleep(50 * time.Millisecond)
-	refresh, syncCount, _ := argo.calls()
-	if refresh != 1 || syncCount != 0 {
-		t.Fatalf("refresh error still synced: refresh=%d sync=%d", refresh, syncCount)
+	refresh, syncCount, order := argo.calls()
+	if refresh != 1 || syncCount != 0 || len(order) != 1 || order[0] != "refresh" {
+		t.Fatalf("refresh error still synced: %v (refresh=%d sync=%d)", order, refresh, syncCount)
+	}
+	result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+	if err != nil {
+		t.Fatalf("list sync audit: %v", err)
+	}
+	if len(result.Records) != 0 {
+		t.Fatalf("refresh error audited argo_sync: %+v", result.Records)
 	}
 }
 
@@ -382,34 +391,63 @@ func TestCoordinatorSyncFailureAndConflictAudit(t *testing.T) {
 			result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
 			return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "error"
 		})
-	})
-	t.Run("conflict", func(t *testing.T) {
-		st := storetest.NewMemory()
-		argo := &fakeSyncer{syncResults: []error{&StatusError{Status: http.StatusConflict}}}
-		c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
-		c.opts.Argo = argo
-		c.opts.Sync = true
-		c.Start(context.Background())
-		defer c.Close()
-		if err := st.UpsertAppRefs(context.Background(), testApp("sync-busy", "helm/sync-busy", "payments/dev/database#password")); err != nil {
-			t.Fatalf("upsert: %v", err)
-		}
-		c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
 		waitFor(t, func() bool {
-			result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
-			return err == nil && len(result.Records) == 1 && result.Records[0].Decision == "allow"
+			refresh, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_refresh"})
+			return err == nil && len(refresh.Records) == 1 && refresh.Records[0].Decision == "allow"
 		})
 	})
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "conflict-409", err: &StatusError{Status: http.StatusConflict}},
+		{name: "conflict-400", err: &StatusError{Status: http.StatusBadRequest, Message: "another operation is already in progress", Operation: "sync"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := storetest.NewMemory()
+			argo := &fakeSyncer{syncResults: []error{tc.err}}
+			c := testCoordinator(t, st, &fakeRefresher{}, 10*time.Millisecond)
+			c.opts.Argo = argo
+			c.opts.Sync = true
+			c.Start(context.Background())
+			defer c.Close()
+			if err := st.UpsertAppRefs(context.Background(), testApp("sync-busy", "helm/sync-busy", "payments/dev/database#password")); err != nil {
+				t.Fatalf("upsert: %v", err)
+			}
+			c.Enqueue(Change{Kind: KindFieldSet, Project: "payments", Env: "dev", Secret: "database", Field: "password"})
+			waitFor(t, func() bool {
+				result, err := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_sync"})
+				refresh, refreshErr := st.ListAudit(context.Background(), audit.ListOptions{Op: "argo_refresh"})
+				return err == nil && refreshErr == nil && len(result.Records) == 1 && len(refresh.Records) == 1 &&
+					result.Records[0].Decision == "allow" && refresh.Records[0].Decision == "allow"
+			})
+			refresh, syncCount, order := argo.calls()
+			if refresh != 2 || syncCount != 1 || len(order) != 3 || order[0] != "refresh" || order[1] != "sync" || order[2] != "refresh" {
+				t.Fatalf("calls = %v (refresh=%d sync=%d)", order, refresh, syncCount)
+			}
+		})
+	}
 }
 
 func TestArgoClientSync(t *testing.T) {
+	old := syncPollInterval
+	syncPollInterval = time.Millisecond
+	t.Cleanup(func() { syncPollInterval = old })
+
 	var method, path, query, auth, contentType, body string
+	var getPath, getQuery, getAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		method, path, query, auth = r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
-		contentType = r.Header.Get("Content-Type")
-		raw, _ := io.ReadAll(r.Body)
-		body = string(raw)
-		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodPost {
+			method, path, query, auth = r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
+			contentType = r.Header.Get("Content-Type")
+			raw, _ := io.ReadAll(r.Body)
+			body = string(raw)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		getPath, getQuery, getAuth = r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":{"operationState":{"phase":"Succeeded"}}}`))
 	}))
 	defer srv.Close()
 
@@ -419,6 +457,9 @@ func TestArgoClientSync(t *testing.T) {
 	}
 	if method != http.MethodPost || path != "/api/v1/applications/blackbox/sync" || query != "" || auth != "Bearer argo-token" {
 		t.Fatalf("method=%q path=%q query=%q auth=%q", method, path, query, auth)
+	}
+	if getPath != "/api/v1/applications/blackbox" || getQuery != "appNamespace=argocd" || getAuth != "Bearer argo-token" {
+		t.Fatalf("get path=%q query=%q auth=%q", getPath, getQuery, getAuth)
 	}
 	if !strings.HasPrefix(contentType, "application/json") {
 		t.Fatalf("content-type = %q", contentType)
@@ -432,6 +473,91 @@ func TestArgoClientSync(t *testing.T) {
 	}
 	if len(payload) != 4 {
 		t.Fatalf("unexpected sync body fields: %#v", payload)
+	}
+}
+
+func TestArgoClientSyncWaitsForCompletion(t *testing.T) {
+	old := syncPollInterval
+	syncPollInterval = time.Millisecond
+	t.Cleanup(func() { syncPollInterval = old })
+
+	gets := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		gets++
+		w.Header().Set("Content-Type", "application/json")
+		if gets == 1 {
+			_, _ = w.Write([]byte(`{"status":{"operationState":{"phase":"Running"}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":{"operationState":{"phase":"Succeeded"}}}`))
+	}))
+	defer srv.Close()
+
+	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
+	if err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if gets != 2 {
+		t.Fatalf("status polls = %d, want 2", gets)
+	}
+}
+
+func TestArgoClientSyncWaitFailure(t *testing.T) {
+	old := syncPollInterval
+	syncPollInterval = time.Millisecond
+	t.Cleanup(func() { syncPollInterval = old })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":{"operationState":{"phase":"Failed","message":"hook failed"}}}`))
+	}))
+	defer srv.Close()
+
+	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
+	err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox"})
+	var syncErr *SyncError
+	if !errors.As(err, &syncErr) || syncErr.Phase != "Failed" || !strings.Contains(err.Error(), "hook failed") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestArgoClientSyncExistingOperationRetries(t *testing.T) {
+	old := syncPollInterval
+	syncPollInterval = time.Millisecond
+	t.Cleanup(func() { syncPollInterval = old })
+
+	posts, gets := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+			if posts == 1 {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"message":"another operation is already in progress"}`))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		gets++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":{"operationState":{"phase":"Succeeded"}}}`))
+	}))
+	defer srv.Close()
+
+	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
+	if err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if posts != 2 || gets != 2 {
+		t.Fatalf("posts=%d gets=%d, want 2/2", posts, gets)
 	}
 }
 
@@ -449,6 +575,20 @@ func TestArgoClientSyncStatusError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "argo sync HTTP 400: name is required") {
 		t.Fatalf("error text = %q", err.Error())
+	}
+}
+
+func TestArgoClientRefreshStatusErrorOperation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"permission denied"}`))
+	}))
+	defer srv.Close()
+	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
+	err := client.Refresh(context.Background(), store.AppRef{AppName: "blackbox"})
+	var status *StatusError
+	if !errors.As(err, &status) || status.Status != http.StatusForbidden || status.Operation != "refresh" || !strings.Contains(err.Error(), "argo refresh HTTP 403: permission denied") {
+		t.Fatalf("error = %v", err)
 	}
 }
 

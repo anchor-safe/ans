@@ -22,6 +22,7 @@ type Options struct {
 	Timeout               time.Duration
 	Retries               int
 	Sync                  bool
+	SyncTimeout           time.Duration
 	ReconcileInterval     time.Duration
 	DisableReconciliation bool
 	LeaderCheck           func() bool
@@ -69,6 +70,9 @@ func New(opts Options) *Coordinator {
 	}
 	if opts.Timeout <= 0 {
 		opts.Timeout = 30 * time.Second
+	}
+	if opts.SyncTimeout <= 0 {
+		opts.SyncTimeout = 5 * time.Minute
 	}
 	if opts.Retries < 0 {
 		opts.Retries = 0
@@ -299,15 +303,19 @@ func (c *Coordinator) refresh(app store.AppRef, change Change) {
 		c.opts.Logger.Debug("skipping refresh on a non-leader", "application", app.AppName)
 		return
 	}
+	// Hard refresh first: Argo CD caches rendered manifests by Git revision,
+	// while the ans plugin reads values from the backend. NoCache=true on the
+	// hard refresh forces a fresh render and refreshes Argo's manifest cache
+	// before sync reads it.
 	start := c.opts.Now()
 	err := c.refreshOnce(app)
-	decision := "allow"
 	if err != nil {
-		decision = "error"
 		c.opts.Logger.Warn("argo refresh failed", "application", app.AppName, "namespace", app.AppNamespace, "error", err)
+		c.emitAudit(app, change, "argo_refresh", "error", c.opts.Now().Sub(start))
+		return
 	}
-	c.emitAudit(app, change, "argo_refresh", decision, c.opts.Now().Sub(start))
-	if err != nil || !c.opts.Sync || change.Kind == KindReconcile {
+	if !c.opts.Sync || change.Kind == KindReconcile {
+		c.emitAudit(app, change, "argo_refresh", "allow", c.opts.Now().Sub(start))
 		return
 	}
 	syncStart := c.opts.Now()
@@ -318,6 +326,16 @@ func (c *Coordinator) refresh(app store.AppRef, change Change) {
 		c.opts.Logger.Warn("argo sync failed", "application", app.AppName, "namespace", app.AppNamespace, "error", syncErr)
 	}
 	c.emitAudit(app, change, "argo_sync", syncDecision, c.opts.Now().Sub(syncStart))
+	// Refresh once more after the operation finishes so the Application
+	// comparison/status reflects the applied Secret.
+	finalStart := c.opts.Now()
+	finalErr := c.refreshOnce(app)
+	finalDecision := "allow"
+	if finalErr != nil {
+		finalDecision = "error"
+		c.opts.Logger.Warn("argo refresh failed", "application", app.AppName, "namespace", app.AppNamespace, "error", finalErr)
+	}
+	c.emitAudit(app, change, "argo_refresh", finalDecision, c.opts.Now().Sub(finalStart))
 }
 
 func (c *Coordinator) refreshOnce(app store.AppRef) error {
@@ -366,21 +384,26 @@ func (c *Coordinator) syncOnce(app store.AppRef) error {
 	}
 	var err error
 	for attempt := 0; attempt <= c.opts.Retries; attempt++ {
-		ctx, cancel := context.WithTimeout(c.ctx, c.opts.Timeout)
+		ctx, cancel := context.WithTimeout(c.ctx, c.opts.SyncTimeout)
 		err = syncer.Sync(ctx, app)
 		cancel()
 		if err == nil {
 			break
 		}
+		if isOperationInProgress(err) {
+			c.opts.Logger.Info("argo sync already in progress", "application", app.AppName, "namespace", app.AppNamespace)
+			return nil
+		}
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			break
+		}
+		var syncErr *SyncError
+		if errors.As(err, &syncErr) {
+			break
+		}
 		var status *StatusError
-		if errors.As(err, &status) {
-			if status.Status == 409 {
-				c.opts.Logger.Info("argo sync already in progress", "application", app.AppName, "namespace", app.AppNamespace)
-				return nil
-			}
-			if status.Status < 500 {
-				break
-			}
+		if errors.As(err, &status) && status.Status < 500 {
+			break
 		}
 		if attempt == c.opts.Retries {
 			break

@@ -527,6 +527,9 @@ func TestArgoConfigSyncDefaultAndOverrides(t *testing.T) {
 	if !cfg.Argo.SyncEnabled {
 		t.Fatal("argocd.refresh.sync should default to true")
 	}
+	if cfg.Argo.SyncTimeout != 5*time.Minute {
+		t.Fatalf("argocd.refresh.sync_timeout default = %s", cfg.Argo.SyncTimeout)
+	}
 	t.Setenv("ANS_ARGOCD_REFRESH_SYNC", "false")
 	cfg, err = load(t, nil)
 	if err != nil {
@@ -567,7 +570,7 @@ func TestArgoConfigEnvironment(t *testing.T) {
 }
 
 func TestArgoConfigValidation(t *testing.T) {
-	base := ArgoConfig{RefreshEnabled: true, URL: "https://argocd.example", Token: "token", AppNamespace: "argocd", Debounce: time.Second, Concurrency: 1, Timeout: time.Second}
+	base := ArgoConfig{RefreshEnabled: true, URL: "https://argocd.example", Token: "token", AppNamespace: "argocd", Debounce: time.Second, Concurrency: 1, Timeout: time.Second, SyncEnabled: true, SyncTimeout: time.Minute}
 	if err := base.Validate(); err != nil {
 		t.Fatalf("valid argo config rejected: %v", err)
 	}
@@ -584,6 +587,7 @@ func TestArgoConfigValidation(t *testing.T) {
 		func(c *ArgoConfig) { c.Concurrency = 0 },
 		func(c *ArgoConfig) { c.Timeout = 0 },
 		func(c *ArgoConfig) { c.Retries = -1 },
+		func(c *ArgoConfig) { c.SyncTimeout = 0 },
 	} {
 		cfg := base
 		mutate(&cfg)

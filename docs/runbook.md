@@ -457,12 +457,13 @@ kubectl -n argocd get configmap ans-anchor-safe-repo-server-patch \
 - For a passwork migration, keep the existing Helm repository Secret and `HELM_*` plugin parameters, switch `plugin.name` to `ans`, and replace `<pap:...>` with `<ans:...>`. Remove the passwork sidecar only after the apps render correctly.
 - The plugin runs only when the Application sets `plugin.name: ans`; a source without it renders natively.
 
-### Automatic Argo refresh + sync
+### Automatic Argo refresh, sync and refresh
 
-Secret changes hard-refresh only the applications that registered the changed field, then sync those applications by default.
+Secret changes hard-refresh the applications that registered the changed field to force a fresh render/cache refresh, sync them, wait for the sync operation to finish, then hard-refresh again.
 
 - Enable with `argocd.refresh.enabled=true` and a token Secret; the token needs `applications, get` and `applications, sync` (unless `argocd.refresh.sync=false` keeps refresh-only behavior). Create it with [docs/argo.md](argo.md#create-the-refresh-token).
-- Sync uses ordinary apply semantics without prune/force/replace so existing Secrets update in place; `409 already in progress` is benign.
+- Hard refresh first is required because Argo CD caches manifests by Git revision while ans values are external; without it sync can apply a cached old manifest and leave the Secret unchanged.
+- Sync uses ordinary apply semantics without prune/force/replace so existing Secrets update in place; wait up to `syncTimeout` (default 5m). `409` and `400 another operation is already in progress` wait for the running operation and retry sync once before the final refresh.
 - Registration is automatic from `ans generate`; the Application must set `plugin.name: ans`.
 - Check `argo_refresh` and `argo_sync` audit events: `curl /v1/audit?op=argo_refresh` / `op=argo_sync` with an admin/view token.
 - A 10s per-app debounce limits rotation storms; tune `debounce` and `concurrency` if Argo load is high.
