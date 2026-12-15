@@ -2,6 +2,7 @@ package refresh
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -416,27 +417,38 @@ func TestArgoClientSync(t *testing.T) {
 	if err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox", AppNamespace: "argocd"}); err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
-	if method != http.MethodPost || path != "/api/v1/applications/blackbox/sync" || query != "appNamespace=argocd" || auth != "Bearer argo-token" {
+	if method != http.MethodPost || path != "/api/v1/applications/blackbox/sync" || query != "" || auth != "Bearer argo-token" {
 		t.Fatalf("method=%q path=%q query=%q auth=%q", method, path, query, auth)
 	}
 	if !strings.HasPrefix(contentType, "application/json") {
 		t.Fatalf("content-type = %q", contentType)
 	}
-	if body != `{"prune":false,"dryRun":false}` {
-		t.Fatalf("body = %s", body)
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatalf("decode body %q: %v", body, err)
+	}
+	if payload["name"] != "blackbox" || payload["appNamespace"] != "argocd" || payload["prune"] != false || payload["dryRun"] != false {
+		t.Fatalf("payload = %#v (body=%s)", payload, body)
+	}
+	if len(payload) != 4 {
+		t.Fatalf("unexpected sync body fields: %#v", payload)
 	}
 }
 
 func TestArgoClientSyncStatusError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"message":"name is required"}`))
 	}))
 	defer srv.Close()
 	client := NewArgoClient(srv.URL, "token", "argocd", srv.Client())
 	err := client.Sync(context.Background(), store.AppRef{AppName: "blackbox"})
 	var status *StatusError
-	if !errors.As(err, &status) || status.Status != http.StatusForbidden {
+	if !errors.As(err, &status) || status.Status != http.StatusBadRequest || status.Operation != "sync" {
 		t.Fatalf("error = %v", err)
+	}
+	if !strings.Contains(err.Error(), "argo sync HTTP 400: name is required") {
+		t.Fatalf("error text = %q", err.Error())
 	}
 }
 
