@@ -160,6 +160,16 @@ export interface Secret {
   fields: Record<string, string>
 }
 
+export interface SecretField {
+  project: string
+  env: string
+  secret: string
+  field: string
+  value: string
+  revision: number
+  project_revision: number
+}
+
 export interface Identity {
   id: string
   name: string
@@ -432,6 +442,11 @@ export const api = {
 
   secret: (project: string, env: string, secret: string) =>
     request<Secret>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`),
+
+  field: (project: string, env: string, secret: string, field: string) =>
+    request<SecretField>(
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}/fields/${encodeURIComponent(field)}`,
+    ),
 
   putSecret: (project: string, env: string, secret: string, ifRevision: number, fields: Record<string, string>) =>
     request<{ project_revision: number; secret_revision: number }>(

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "copy-without-reveal",
+  "base_sha": "9cb7b78badccdd95f9eb673effb49abc92b95ad0",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-17T12:13:54Z",
+  "head_sha": "9cb7b78badccdd95f9eb673effb49abc92b95ad0",
+  "branch": "feature/copy-without-reveal"
+}

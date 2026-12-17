@@ -82,7 +82,7 @@ The backend image builds the UI in a Node stage and embeds it into the Go binary
 - The JSON tab accepts nested objects, arrays, numbers, booleans and null; non-strings are stored as their JSON text. In the reveal and Fields views an object or array value renders as a collapsible tree, with **Raw** showing the exact string.
 - `/projects/{project}/envs/{env}/secrets/{secret}` renders the same workspace with that environment and secret selected, so every selection is deep-linkable and reload-safe.
 - A secret row shows its effective role, field count, revision and relative update time. The list only carries names and metadata, never values.
-- The secret detail is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event. Revealed fields can be copied individually; **Hide** masks them again.
+- The secret detail is the unit of work: one **Reveal** fetches every field and records one `reveal_secret` audit event. Revealed fields can be copied individually; **Hide** masks them again. While masked, per-field **Copy** fetches only that field (`GET .../fields/{field}`, audited as `reveal` with the field name) and **Copy JSON** fetches the secret, writes the pretty-printed fields object to the clipboard, and leaves values masked and out of the DOM; neither action reveals values on screen.
 - The editor stays in the detail panel. Fields and JSON are two views of one atomic save; values are visible while editing, **Hide values** masks them, and saving returns to the masked view.
 - Removing a field during a save shows a warning and requires confirmation.
 - Saves send the secret revision they loaded; a stale save returns `409` and tells the user to reload.
@@ -114,7 +114,8 @@ The dev server proxies `/v1` to the backend, so the UI talks to the real API and
 - Responses from the UI handler carry `Content-Security-Policy: default-src 'self'` (no inline script or style), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`.
 - Secret values are rendered as React text nodes inside a `<pre>` block; the UI never builds HTML from a value and never writes one to storage, history or the console.
 - Editor values live in component state only. Hiding, cancelling or saving clears the revealed view; a navigation to another secret resets it.
-- Project and secret listings contain names, field counts and revisions only. Values are available exclusively through `GET /v1/projects/{project}/envs/{env}/secrets/{secret}`, which is audited as `reveal_secret`.
+- Project and secret listings contain names, field counts and revisions only. Values are available only through `GET /v1/projects/{project}/envs/{env}/secrets/{secret}` (`reveal_secret`) and `GET /v1/projects/{project}/envs/{env}/secrets/{secret}/fields/{field}` (`reveal` with field context).
+- Copy without reveal is a visual convenience, not an access bypass: the browser still receives the value, the backend authorizes and audits the read, and the value remains in the system clipboard after the UI confirmation fades. Clipboard writes require a secure context and permission; failures show a value-free error.
 - Authorization stays in the backend. The UI reads `/v1/me` to hide controls it knows will be denied, but every request is enforced server-side; hiding a button is not a security boundary.
 - A default viewer can reveal every secret in the workspace. Enabling the flag shows that warning in the dialog; reveals stay audited, and only editor bindings grant writes.
 - Backups contain ciphertext, identities and token hashes; they never contain the keyset. The Backups page warns that the key must live in a separate KMS, secret manager or offline escrow.
@@ -164,6 +165,7 @@ Last browser run: **2026-11-27**, Chromium headless driven by Playwright. Rows m
 | 24 | Open a project with `dev` and `test`, then open `test` | Project shows environment cards; `test` opens its own workspace; delete is offered only on the empty environment card | pass — `EnvironmentFlow.test.ts`; production build |
 | 25 | Open a nested env route and expand another project in the sidebar | Active project is expanded, siblings start collapsed, chevrons toggle, env rows deep-link to their workspace | pass — `Layout.test.ts` |
 | 26 | Open `/operations` as admin and as a scoped user; stop one node in the three-node Compose stack | Admin sees cluster, node health (one unreachable row, others intact), keys, readiness and backup summaries; scoped user is redirected; no mutation controls | pass — `Operations.test.ts`, `cluster_health_test.go`, `raft3-smoke.sh`; production build |
+| 27 | On a masked secret click Copy next to a field and Copy JSON | Clipboard contains the field value/JSON; values stay masked and absent from the DOM; errors contain no values | pass — `SecretDetail.test.ts`; audit covered by existing field/secret GET handlers |
 
 Screenshots: [projects](ui/projects.png), [revealed secret](ui/secret-revealed.png), [secret editor](ui/secret-editor.png), [secret-only viewer](ui/secret-viewer.png), [Access](ui/admin-access.png), [Backups](ui/backups.png), [Audit](ui/audit.png), [mobile workspace](ui/mobile-workspace.png).
 
