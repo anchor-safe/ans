@@ -35,6 +35,9 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
   const [actionError, setActionError] = useState<{ code: string; message: string; action: string } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [copiedSecret, setCopiedSecret] = useState(false)
+  const [copyingField, setCopyingField] = useState<string | null>(null)
+  const [copyingSecret, setCopyingSecret] = useState(false)
 
   const [editing, setEditing] = useState(false)
   const [editorFields, setEditorFields] = useState<Record<string, string>>({})
@@ -45,11 +48,13 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const requestRef = useRef(0)
+  const copyRequestRef = useRef(0)
   const timerRef = useRef<number | null>(null)
   const hideTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     requestRef.current += 1
+    copyRequestRef.current += 1
     setValues(null)
     setLoadedRevision(null)
     setRevealing(false)
@@ -57,6 +62,9 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     setActionError(null)
     setMessage(null)
     setCopiedField(null)
+    setCopiedSecret(false)
+    setCopyingField(null)
+    setCopyingSecret(false)
     setEditing(false)
     setDeleting(false)
     setDeleteBusy(false)
@@ -73,6 +81,8 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
 
   useEffect(
     () => () => {
+      requestRef.current += 1
+      copyRequestRef.current += 1
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current)
       }
@@ -169,25 +179,117 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     onChanged()
   }
 
-  async function copyField(field: string) {
-    const value = values?.[field]
-    if (value === undefined) {
-      return
+  async function writeClipboard(value: string) {
+    if (navigator.clipboard?.writeText === undefined) {
+      throw new Error('clipboard unavailable')
     }
+    await navigator.clipboard.writeText(value)
+  }
+
+  function showClipboardError() {
+    setActionError({
+      code: 'clipboard',
+      message: 'Copy failed.',
+      action: 'Allow clipboard access in the browser, or use Reveal and copy the value manually.',
+    })
+  }
+
+  function markCopied(label: string | null, all: boolean) {
+    setCopiedField(label)
+    setCopiedSecret(all)
+    setMessage(all ? 'Copied secret as JSON.' : `Copied ${label}.`)
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+    }
+    timerRef.current = window.setTimeout(() => {
+      setCopiedField(null)
+      setCopiedSecret(false)
+      timerRef.current = null
+    }, 1500)
+  }
+
+  async function copyField(field: string) {
+    const request = ++copyRequestRef.current
+    setActionError(null)
+    setMessage(null)
+    setCopiedField(null)
+    setCopiedSecret(false)
+    setCopyingField(field)
     try {
-      await navigator.clipboard.writeText(value)
-      setCopiedField(field)
-      setMessage(`Copied ${field}.`)
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current)
+      let value: string
+      if (values !== null) {
+        const current = values[field]
+        if (current === undefined) {
+          return
+        }
+        value = current
+      } else {
+        const result = await api.field(project, env, secret, field)
+        if (request !== copyRequestRef.current) {
+          return
+        }
+        value = result.value
       }
-      timerRef.current = window.setTimeout(() => setCopiedField(null), 1500)
-    } catch {
-      setActionError({
-        code: 'clipboard',
-        message: 'Copy failed.',
-        action: 'Select the value and copy it manually.',
-      })
+      try {
+        await writeClipboard(value)
+      } catch {
+        if (request === copyRequestRef.current) {
+          showClipboardError()
+        }
+        return
+      }
+      if (request !== copyRequestRef.current) {
+        return
+      }
+      markCopied(field, false)
+    } catch (reason) {
+      if (request === copyRequestRef.current) {
+        setActionError(describe(reason))
+      }
+    } finally {
+      if (request === copyRequestRef.current) {
+        setCopyingField(null)
+      }
+    }
+  }
+
+  async function copySecret() {
+    const request = ++copyRequestRef.current
+    setActionError(null)
+    setMessage(null)
+    setCopiedField(null)
+    setCopiedSecret(false)
+    setCopyingSecret(true)
+    try {
+      let fields = values
+      if (fields === null) {
+        const result = await api.secret(project, env, secret)
+        if (request !== copyRequestRef.current) {
+          return
+        }
+        fields = result.fields
+      }
+      const text = JSON.stringify(fields, null, 2)
+      try {
+        await writeClipboard(text)
+      } catch {
+        if (request === copyRequestRef.current) {
+          showClipboardError()
+        }
+        return
+      }
+      if (request !== copyRequestRef.current) {
+        return
+      }
+      markCopied(null, true)
+    } catch (reason) {
+      if (request === copyRequestRef.current) {
+        setActionError(describe(reason))
+      }
+    } finally {
+      if (request === copyRequestRef.current) {
+        setCopyingSecret(false)
+      }
     }
   }
 
@@ -245,6 +347,10 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
             <p className="mt-0.5 text-xs text-muted">{plural(summary.fields.length, 'field', 'fields')} in {project}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <Button size="sm" onClick={copySecret} disabled={copyingSecret}>
+              {copiedSecret ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
+              {copyingSecret ? 'Copying…' : 'Copy JSON'}
+            </Button>
             {values === null ? (
               <Button size="sm" variant="primary" onClick={reveal} disabled={revealing}>
                 <EyeIcon className="h-3.5 w-3.5" />
@@ -327,11 +433,15 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
                 ) : (
                   <JsonValueView text={values[field]} />
                 )}
-                {values !== null && (
-                  <IconButton label={`Copy ${field}`} size="sm" onClick={() => copyField(field)}>
-                    {copiedField === field ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
-                  </IconButton>
-                )}
+                <IconButton
+                  label={`Copy ${field}`}
+                  size="sm"
+                  onClick={() => copyField(field)}
+                  disabled={copyingField === field}
+                  aria-busy={copyingField === field}
+                >
+                  {copiedField === field ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
+                </IconButton>
               </div>
             ))}
             </div>

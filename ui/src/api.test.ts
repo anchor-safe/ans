@@ -193,6 +193,14 @@ describe('api client', () => {
     expect(JSON.parse(String(call[1]?.body))).toEqual({ if_revision: 2, fields: { user: 'app', pass: 'one' } })
   })
 
+  it('reads a single field by name', async () => {
+    respond(200, { value: 'secret', revision: 3 })
+    await expect(api.field('payments', 'dev', 'database', 'pass word')).resolves.toMatchObject({ value: 'secret' })
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/envs/dev/secrets/database/fields/pass%20word')
+    expect(call[1]?.method).toBe('GET')
+  })
+
   it('maps status codes to an action', () => {
     expect(describeError(new ApiError(401, 'unauthenticated')).action).toBe('Sign in again.')
     expect(describeError(new ApiError(403, 'forbidden')).action).toContain('administrator')
