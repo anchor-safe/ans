@@ -22,7 +22,10 @@
 - `deploy/helm/` — backend/plugin chart and refresh configuration — `deploy/helm/module-context/context.md`, `deploy/helm/module-context/changelog/`
 - `deploy/plugin/` — CMP definition and plugin image contents — `deploy/plugin/module-context/context.md`
 - `test/` — leak/restore/raft/audit/filter proofs and kind refresh e2e — `test/module-context/context.md`, `test/module-context/changelog/`
+- `contrib/ansible/` — Ansible lookup plugin calling `/v1/resolve` — `contrib/ansible/module-context/context.md`, `contrib/ansible/module-context/changelog/`
 - `examples/cli/` — runnable substitution demo (no context — run /spk-module-context examples/cli)
+- `examples/gitlab-ci/` — single-job GitLab CI render/apply example (docs/examples only)
+- `examples/ansible/` — example Ansible playbook/template for the ans lookup plugin (docs/examples only)
 
 ## Entry Points
 

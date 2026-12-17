@@ -185,6 +185,13 @@ helm template app ./chart | ans resolve --backend http://127.0.0.1:8080 --token 
 
 Select the plugin with `plugin.name: ans` in the Application source; it fails the sync when any reference cannot be resolved.
 
+## CI and Ansible examples
+
+- [examples/gitlab-ci](examples/gitlab-ci/README.md) — single GitLab CI job that keeps `ANS_TOKEN` in masked/protected CI/CD Variables, renders a manifest with `ans resolve`, and applies it without artifacts.
+- [examples/ansible](examples/ansible/README.md) — Ansible playbook/template using the [ans lookup plugin](contrib/ansible/plugins/lookup/ans.py) (`lookup('ans', 'project/env/secret#field')`) with `no_log: true`.
+
+Both examples use the existing batch `/v1/resolve` API and scoped viewer tokens; no backend changes are required.
+
 ## Exit codes
 
 | Code | Meaning |

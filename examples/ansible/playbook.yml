@@ -1,0 +1,23 @@
+---
+# Render a Kubernetes Secret with values resolved by the ans lookup plugin.
+- name: Render app configuration from Anchor Safe
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ans_output_path: "{{ ans_output_path | default('/tmp/ans-example/app-config.yaml') }}"
+    db_user: "{{ lookup('ans', 'payments/dev/database#user') }}"
+    db_password: "{{ lookup('ans', 'payments/dev/database#password') }}"
+  tasks:
+    - name: Ensure the example output directory exists
+      ansible.builtin.file:
+        path: "{{ ans_output_path | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: Render the secret template
+      ansible.builtin.template:
+        src: templates/app-config.j2
+        dest: "{{ ans_output_path }}"
+        mode: "0600"
+      no_log: true

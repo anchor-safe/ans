@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "ci-ansible-examples",
+  "base_sha": "7cd8aead5931ef8dac6a9edd0a188d14cc4d1cbc",
+  "head_sha": "7cd8aead5931ef8dac6a9edd0a188d14cc4d1cbc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-17T12:02:06Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-17-100001-ci-ansible-examples.md",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ci-ansible-examples/specs/ci-ansible-examples/do.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ci-ansible-examples/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 7,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "REPOSITORY_MAP.md",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "contrib/ansible/module-context/changelog/2026-12-17-100000-ci-ansible-examples.md",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "contrib/ansible/module-context/context.md",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "contrib/ansible/plugins/lookup/ans.py",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "examples/ansible/README.md",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "examples/ansible/ansible.cfg",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "examples/ansible/inventory.ini",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "examples/ansible/playbook.yml",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "examples/ansible/templates/app-config.j2",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/.gitlab-ci.yml",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/Dockerfile",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/README.md",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/manifest.yaml.tpl",
+      "status": "?",
+      "tasks": [
+        "T1.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-17/ci-ansible-examples/specs/ci-ansible-examples/do.md",
+    ".specs/archived/2026-12-17/ci-ansible-examples/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/ci-ansible-examples/proof-checks.log"
+  ],
+  "artifacts": [
+    ".specs/active/ci-ansible-examples/do.md",
+    ".specs/active/ci-ansible-examples/proof-checks.log"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "ci-ansible-examples",
+  "base_sha": "7cd8aead5931ef8dac6a9edd0a188d14cc4d1cbc",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-17T12:02:06Z",
+  "head_sha": "7cd8aead5931ef8dac6a9edd0a188d14cc4d1cbc",
+  "branch": "feature/ci-ansible-examples"
+}
