@@ -73,6 +73,8 @@ func newRootCommand() *cobra.Command {
 		newEnvCommand(g),
 		newFieldsCommand(g),
 		newResolveCommand(g),
+		newCheckCommand(g),
+		newUsageCommand(g),
 		newGenerateCommand(g),
 		newProjectCommand(g),
 		newSecretCommand(g),

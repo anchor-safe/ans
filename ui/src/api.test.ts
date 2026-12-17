@@ -201,12 +201,53 @@ describe('api client', () => {
     expect(call[1]?.method).toBe('GET')
   })
 
+  it('reads secret usages, checks refs and copies a secret', async () => {
+    respond(200, {
+      usages: [
+        {
+          kind: 'ansible',
+          name: 'db-prod',
+          owner: 'dba-team',
+          registered_by: 'registrar',
+          refs: ['payments/dev/database#password'],
+        },
+      ],
+    })
+    await expect(api.secretRefs('payments', 'dev', 'database')).resolves.toMatchObject([
+      { kind: 'ansible', name: 'db-prod', registered_by: 'registrar' },
+    ])
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/projects/payments/envs/dev/secrets/database/refs')
+
+    respond(200, { ok: true })
+    await expect(api.check([{ project: 'payments', env: 'dev', secret: 'database', field: 'password' }])).resolves.toEqual({ ok: true })
+    const checkCall = vi.mocked(fetch).mock.calls[0]
+    expect(checkCall[0]).toBe('/v1/check')
+    expect(checkCall[1]?.method).toBe('POST')
+    expect(JSON.parse(String(checkCall[1]?.body))).toEqual({
+      refs: [{ project: 'payments', env: 'dev', secret: 'database', field: 'password' }],
+    })
+
+    respond(201, { project: 'payments', env: 'prod', secret: 'database', revision: 1, project_revision: 9 })
+    await expect(api.copySecret('payments', 'dev', 'database', 'prod', 'database', true)).resolves.toMatchObject({ env: 'prod', revision: 1 })
+    const copyCall = vi.mocked(fetch).mock.calls[0]
+    expect(copyCall[0]).toBe('/v1/projects/payments/envs/dev/secrets/database/copy')
+    expect(JSON.parse(String(copyCall[1]?.body))).toEqual({
+      target_env: 'prod',
+      target_secret: 'database',
+      overwrite: true,
+    })
+  })
+
   it('maps status codes to an action', () => {
     expect(describeError(new ApiError(401, 'unauthenticated')).action).toBe('Sign in again.')
     expect(describeError(new ApiError(403, 'forbidden')).action).toContain('administrator')
     expect(describeError(new ApiError(404, 'not_found')).action).toContain('Refresh')
     expect(describeError(new ApiError(409, 'conflict')).action).toContain('Reload')
     expect(describeError(new ApiError(409, 'env_not_empty')).action).toContain('Delete')
+    expect(describeError(new ApiError(409, 'secret_exists'))).toMatchObject({
+      message: 'The target secret already exists.',
+      action: 'Choose another name or enable overwrite.',
+    })
     expect(describeError(new ApiError(413, 'too_large')).action).toContain('smaller')
     expect(describeError(new ApiError(422, 'schema_unsupported')).action).toContain('fresh store')
     expect(describeError(new ApiError(503, 'not_ready')).action).toContain('Retry')

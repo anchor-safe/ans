@@ -189,6 +189,68 @@ func TestErrorMapping(t *testing.T) {
 	}
 }
 
+func TestUsageCheckAndCopyMethods(t *testing.T) {
+	var usageBody map[string]any
+	var checkBody map[string]any
+	var copyBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/check":
+			_ = json.NewDecoder(r.Body).Decode(&checkBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/usages":
+			_ = json.NewDecoder(r.Body).Decode(&usageBody)
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/refs":
+			_ = json.NewEncoder(w).Encode(map[string]any{"usages": []map[string]any{{
+				"kind": "ansible", "name": "db-prod", "owner": "dba-team",
+				"registered_by": "registrar", "source_path": "playbooks/db.yml",
+				"refs": []string{"payments/dev/main#a"},
+			}}})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/projects/payments/envs/dev/secrets/main/copy":
+			_ = json.NewDecoder(r.Body).Decode(&copyBody)
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"project": "payments", "env": "prod", "secret": "database", "revision": 1, "project_revision": 9})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "not_found"}})
+		}
+	}))
+	defer srv.Close()
+	c, err := New(srv.URL, "token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := context.Background()
+	refs := []Ref{{Project: "payments", Env: "dev", Secret: "main", Field: "a"}}
+	if err := c.Check(ctx, refs); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if got := checkBody["refs"]; got == nil {
+		t.Fatalf("check body = %v", checkBody)
+	}
+	if err := c.UpsertUsage(ctx, Usage{
+		Kind: "ansible", Name: "db-prod", Owner: "dba-team",
+		SourcePath: "playbooks/db.yml", Refs: []string{"payments/dev/main#a"},
+	}); err != nil {
+		t.Fatalf("UpsertUsage: %v", err)
+	}
+	if usageBody["kind"] != "ansible" || usageBody["name"] != "db-prod" || usageBody["owner"] != "dba-team" {
+		t.Fatalf("usage body = %v", usageBody)
+	}
+	usages, err := c.SecretRefs(ctx, "payments", "dev", "main")
+	if err != nil || len(usages) != 1 || usages[0].Kind != "ansible" || usages[0].RegisteredBy != "registrar" || usages[0].Refs[0] != "payments/dev/main#a" {
+		t.Fatalf("SecretRefs = %+v, %v", usages, err)
+	}
+	res, err := c.CopySecret(ctx, "payments", "dev", "main", "prod", "database", true)
+	if err != nil || res.Env != "prod" || res.Secret != "database" || res.Revision != 1 || res.ProjectRevision != 9 {
+		t.Fatalf("CopySecret = %+v, %v", res, err)
+	}
+	if copyBody["target_env"] != "prod" || copyBody["target_secret"] != "database" || copyBody["overwrite"] != true {
+		t.Fatalf("copy body = %v", copyBody)
+	}
+}
+
 func TestNewRejectsBadURL(t *testing.T) {
 	for _, base := range []string{"", "not-a-url", "/relative"} {
 		if _, err := New(base, "token"); err == nil {

@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, api, describeError } from '../api'
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
+import ConfirmDialog from './ConfirmDialog'
 import SecretFieldsEditor from './SecretFieldsEditor'
 import { Button } from './ui'
 
@@ -11,6 +13,15 @@ export interface SecretFormProps {
   initialFields: Record<string, string>
   onSaved: (projectRevision: number, secretRevision: number) => void
   onCancel: () => void
+}
+
+function sameFields(a: Record<string, string>, b: Record<string, string>): boolean {
+  const aKeys = Object.keys(a)
+  const bKeys = Object.keys(b)
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  return aKeys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && a[key] === b[key])
 }
 
 export default function SecretForm({
@@ -26,6 +37,9 @@ export default function SecretForm({
   const [error, setError] = useState<{ code: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [pendingRemoved, setPendingRemoved] = useState<string[] | null>(null)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const dirty = fields === null || !sameFields(fields, initialFields)
+  useUnsavedChanges(dirty && !busy)
 
   async function save(event: FormEvent, confirmed: boolean) {
     event.preventDefault()
@@ -96,11 +110,32 @@ export default function SecretForm({
         <Button type="submit" variant="primary" disabled={busy || fields === null || visibleRemoved}>
           {busy ? 'Saving…' : 'Save secret'}
         </Button>
-        <Button type="button" onClick={onCancel} disabled={busy}>
+        <Button
+          type="button"
+          onClick={() => {
+            if (dirty) {
+              setDiscardOpen(true)
+            } else {
+              onCancel()
+            }
+          }}
+          disabled={busy}
+        >
           Cancel
         </Button>
         <span className="ml-auto text-2xs text-muted">Replaces all fields in one revision.</span>
       </div>
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard unsaved changes?"
+        description="Your edits to this secret have not been saved. Leaving now will lose them."
+        confirmLabel="Discard changes"
+        onConfirm={() => {
+          setDiscardOpen(false)
+          onCancel()
+        }}
+        onCancel={() => setDiscardOpen(false)}
+      />
     </form>
   )
 }

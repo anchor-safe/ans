@@ -499,6 +499,13 @@ Identity and role management are documented in `docs/auth.md`.
 - Upgrade order: this release changes the schema and grammar; back up, recreate the store, update manifests, then create identities.
 - Lockout check: if every scoped admin is revoked, the root token still works.
 
+### Usage references, checks and server-side copy
+
+- `POST /v1/usages` and `ans usage register --kind <argocd|ansible|gitlab|other> --name <name> [--namespace ns --project p --repo repo --path path --revision rev --owner team] <ref>...` record where and by whom a secret is used; `--clear` removes the record. The token needs the registration capability (`ans token create --can-register-apps`) and view access to every referenced secret; `registered_by` is filled from the token. Legacy `POST /v1/applications/refs` remains compatible and appears as kind `argocd`.
+- `GET /v1/projects/{p}/envs/{e}/secrets/{s}/refs` returns usages filtered to that secret with kind, namespace/name, source repo/path/revision, owner, registered_by, updated_at and fields; it never returns values. The UI **Used by** panel renders this.
+- `POST /v1/check` and `ans check [refs...]` (or `ans check` with YAML on stdin) validate references without returning values: 200/exit 0 on success, 403/exit 1 forbidden, 404/exit 4 missing, 400/exit 2 invalid. Audit op `check` is emitted.
+- `POST /v1/projects/{p}/envs/{e}/secrets/{s}/copy` accepts `{target_env, target_secret, overwrite}` and atomically copies all fields within the same project (source view + target edit required); `overwrite` defaults false and a conflict returns 409 `secret_exists`. The UI **Copy to…** dialog wraps it. Audit op `secret_copy` records target scope and source fields; the target refresh event is enqueued.
+
 ## Raft cluster
 
 The three-node chart runs one Raft group; see `docs/raft.md` for architecture and bootstrap.
@@ -557,7 +564,7 @@ The automated version is `go test -race ./test/raft/`.
 ## Audit
 
 - One JSON event per operation on **stdout**; the same value-free event is appended to the replicated audit log.
-- Fields: `ts`, `request_id`, `op`, `caller`, `project`, `env`, `secret`, `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`.
+- Fields: `ts`, `request_id`, `op`, `caller`, `project`, `env`, `secret`, `source_project`/`source_env`/`source_secret` (for copy), `field`/`fields`, `decision`, `revision`, `ciphertext_sha256`, `duration_ms`. Usage/check/copy events use `usage_register`, `check` and `secret_copy`.
 - Values are never logged. `ciphertext_sha256` is a digest of the ciphertext, not of the secret.
 - Admins read the retained log at `GET /v1/audit` or the **Audit** page: newest-first, filters, cursor pagination, retention metadata. Reads are leader-served and leader-forwarded.
 - Retention is bounded by `ANS_AUDIT_MAX_EVENTS` (default 10000) and `ANS_AUDIT_MAX_AGE` (default 2160h/90d). Count is enforced on append; the leader prunes age hourly. Oldest events are evicted first.

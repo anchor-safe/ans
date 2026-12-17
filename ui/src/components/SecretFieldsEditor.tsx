@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { fieldsToJSON, fieldsToRows, parseFieldsJSON, rowsToFields, structuredJson, type FieldRow } from '../json'
+import { parseSecretImport } from '../secretFormats'
 import { summarizeJson, type JsonArray, type JsonObject } from '../jsonTree'
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, PencilIcon, PlusIcon, XIcon } from './icons'
 import JsonEditor from './JsonEditor'
@@ -41,6 +42,7 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
   const [copied, setCopied] = useState(false)
   const [showValues, setShowValues] = useState(true)
   const [jsonEdit, setJsonEdit] = useState<number | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const onChangeRef = useRef(onChange)
 
   useEffect(() => {
@@ -85,16 +87,57 @@ export default function SecretFieldsEditor({ initialFields, onChange, hint, disa
     }
   }
 
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file === undefined) {
+      return
+    }
+    try {
+      const text = await file.text()
+      const imported = parseSecretImport(file.name, text)
+      setError(null)
+      setRows(fieldsToRows(imported))
+      setJsonText(fieldsToJSON(imported))
+    } catch (reason) {
+      setError({
+        code: 'invalid_import',
+        message: reason instanceof Error ? reason.message : 'Could not import the file.',
+      })
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Secret editor mode" className="inline-flex rounded-control bg-surface-muted p-0.5">
-          <Tab active={mode === 'fields'} onClick={() => switchMode('fields')}>
-            Fields
-          </Tab>
-          <Tab active={mode === 'json'} onClick={() => switchMode('json')}>
-            JSON
-          </Tab>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="tablist" aria-label="Secret editor mode" className="inline-flex rounded-control bg-surface-muted p-0.5">
+            <Tab active={mode === 'fields'} onClick={() => switchMode('fields')}>
+              Fields
+            </Tab>
+            <Tab active={mode === 'json'} onClick={() => switchMode('json')}>
+              JSON
+            </Tab>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            title="Replace current fields from a .env or JSON file"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Import file
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".env,.json,application/json,text/plain"
+            aria-label="Import secret file"
+            className="sr-only"
+            disabled={disabled}
+            onChange={importFile}
+          />
         </div>
         {hint !== undefined && <span className="font-mono text-2xs text-muted-2">{hint}</span>}
       </div>

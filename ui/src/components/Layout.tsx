@@ -7,6 +7,7 @@ import { initials } from '../format'
 import { isAdmin, type MeOutlet } from '../permissions'
 import { ArrowRightIcon, ChevronDownIcon, CloudIcon, GridIcon, KeyIcon, PulseIcon, ShieldIcon } from './icons'
 import { HarborBadge, HarborMark } from './Brand'
+import QuickOpen from './QuickOpen'
 import { ThemeToggle } from './ThemeToggle'
 import { Badge, RoleBadge, cx } from './ui'
 
@@ -267,6 +268,7 @@ export default function Layout() {
               </nav>
 
               <div className="ml-auto flex items-center gap-2">
+                <QuickOpen projects={projectList} />
                 <ThemeToggle className="lg:hidden" />
                 {me.data !== null &&
                   (me.data.root || me.data.admin ? <RoleBadge role="admin" /> : <Badge tone="accent">scoped token</Badge>)}

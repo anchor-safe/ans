@@ -22,10 +22,7 @@ refresh change hooks.
   `<basePath>/v1`; `/healthz` and `/readyz` answer at the root (kubelet and
   cluster probes) and under the prefix (clients behind a prefix-only proxy);
   `/metrics` stays at the root.
-- `applications.go` implements `POST /v1/applications/refs`; empty refs clear
-  the application/source, and `ReferenceStore` is optional (503 when absent).
-  Registration requires admin or the `can_register_apps` capability plus view
-  access to every referenced project, environment or secret; otherwise it returns 403.
+- `applications.go` implements legacy `POST /v1/applications/refs` (kind `argocd`, backend-filled `registered_by`) and `GET .../secrets/{secret}/refs` returning generic usages filtered to that secret; `usages.go` implements `POST /v1/usages` for Argo/Ansible/GitLab/other consumers with `kind`, `name`, `namespace`, `project`, source location, `owner`, refs and backend-filled `registered_by`. Empty refs clear a source. `ReferenceStore` is optional (503 when absent); registration requires admin or `can_register_apps` plus view access to every referenced secret, otherwise 403; audit uses `usage_register` (legacy keeps `applications_register`).
 - Successful field/secret/project writes call `notifyChange`; same-value writes
   do not. Changes are value-free `refresh.Change` values.
 - Data/identity writes use `store.AuditedStore`/`authz.AuditedStore` when
@@ -35,12 +32,14 @@ refresh change hooks.
   request-timeout middleware bound request lifetime.
 - `/readyz` requires a known leader when a `LeaderResolver` is configured.
 - `cluster_health.go` owns the admin `GET /v1/cluster/node` and `GET /v1/cluster/health` views. The local view is `raft.Stats()` only; health is leader-forwarded, probes configured member URLs in parallel with a 1.5s timeout, disables redirects, bounds the body, and turns a failed member into a row error. `quorum` is `VerifyLeader`; `lag` is leader applied minus member applied. Probe URLs never come from a request.
-- `resolve` authorizes every ref and returns values plus project revisions.
+- `resolve` authorizes every ref and returns values plus project revisions. `check` (`POST /v1/check`) shares validation/authorization/read logic, discards values, returns `{"ok":true}` and audits op `check`.
+- `secrets.go` `copySecret` atomically copies all fields within one project after source-view + target-edit checks; `overwrite` defaults false (409 `secret_exists`), audit `secret_copy` includes source scope and target refresh.
+- `audit.Event` source fields (`source_project/source_env/source_secret`) are additive and used by copy.
 - Bearer resolution order: root token, identity token hash, then session token hash. A session must match its user, identity and session epoch; disabled users and stale epochs fail closed. `/v1/me` reports `auth_method`, `user_id` and `must_change_password`.
 
 ## Key files
 
-- `router.go`, `handlers.go`, `secrets.go`, `projects.go`, `applications.go`, `changes.go`, `auth_password.go`, `users.go`.
+- `router.go`, `handlers.go`, `secrets.go`, `projects.go`, `applications.go`, `usages.go`, `check.go`, `changes.go`, `auth_password.go`, `users.go`.
 - `errors.go`, `validation.go`, `auth.go`, `authorize.go`, `forward.go`.
 
 ## Contracts
@@ -48,7 +47,7 @@ refresh change hooks.
 - Error envelope `{error:{code,message,details}}`; no-store and request id headers.
 - API root is `/v1` or `<basePath>/v1`; health/readiness move with the prefix
   and stay available at the root; metrics never move.
-- Registration: `POST /v1/applications/refs`, 204, `invalid_reference` on bad refs, 403 without `can_register_apps` or referenced-secret view access.
+- Registration: `POST /v1/usages` and legacy `POST /v1/applications/refs`, 204, `invalid_reference`/`invalid_argument` on bad refs, 403 without `can_register_apps` or referenced-secret view access. `GET .../secrets/{secret}/refs` returns usages with only that secret's refs (403/404/503 rules). `POST /v1/check` returns 200 `{ok:true}` or resolve-shaped 400/403/404/503 without values. `POST .../secrets/{secret}/copy` accepts `target_env,target_secret,overwrite` and returns 201/200; same target 400, existing target 409 `secret_exists`.
 - `GET /v1/projects` returns visible environments with per-env secret counts, filtered like project detail (project-wide, env-wide or secret bindings).
 - Create environment: `POST /v1/projects/{p}/envs` takes `{name, description?}`; delete is allowed only while empty. Create secret: `POST /v1/projects/{p}/envs/{e}/secrets` takes `{name, fields?}`. Fields are validated like `PUT`, stored in the same write as revision 1, and `secret_create` audits their names. `{name}` alone still creates an empty secret. Field names accept mixed case; project and secret names stay lowercase.
 - Admin key routes expose keyset IDs and asynchronous re-encryption; value routes return 503 while maintenance is active. Backup status includes the active retention policy, pruned count and any retention error; audit remains value-free and refresh events use `argo_refresh`.

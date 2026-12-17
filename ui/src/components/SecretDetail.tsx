@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ApiError, api, describeError, type SecretSummary } from '../api'
+import { fieldsToEnv, fieldsToYAML } from '../secretFormats'
 import ConfirmDialog from './ConfirmDialog'
+import SecretCopyDialog from './SecretCopyDialog'
 import {
   CheckIcon,
+  ClockIcon,
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
+  LinkIcon,
   LockIcon,
   PencilIcon,
   TrashIcon,
 } from './icons'
 import JsonValueView from './JsonValueView'
 import SecretForm from './SecretForm'
+import SecretUsage from './SecretUsage'
 import { Badge, Button, IconButton, Panel, RoleBadge, cx, type RoleName } from './ui'
 import { plural } from '../format'
 
@@ -22,11 +27,12 @@ export interface SecretDetailProps {
   secret: string
   summary: SecretSummary | undefined
   role: RoleName | null
+  envNames?: string[]
   onChanged: () => void
   onDeleted: () => void
 }
 
-export function SecretDetail({ project, env, secret, summary, role, onChanged, onDeleted }: SecretDetailProps) {
+export function SecretDetail({ project, env, secret, summary, role, envNames = [env], onChanged, onDeleted }: SecretDetailProps) {
   const navigate = useNavigate()
   const [values, setValues] = useState<Record<string, string> | null>(null)
   const [loadedRevision, setLoadedRevision] = useState<number | null>(null)
@@ -35,9 +41,13 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
   const [actionError, setActionError] = useState<{ code: string; message: string; action: string } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [copiedReference, setCopiedReference] = useState<string | null>(null)
+  const [copiedPath, setCopiedPath] = useState(false)
   const [copiedSecret, setCopiedSecret] = useState(false)
   const [copyingField, setCopyingField] = useState<string | null>(null)
   const [copyingSecret, setCopyingSecret] = useState(false)
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false)
+  const [copyingTargetOpen, setCopyingTargetOpen] = useState(false)
 
   const [editing, setEditing] = useState(false)
   const [editorFields, setEditorFields] = useState<Record<string, string>>({})
@@ -49,6 +59,7 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
 
   const requestRef = useRef(0)
   const copyRequestRef = useRef(0)
+  const copyMenuRef = useRef<HTMLDivElement | null>(null)
   const timerRef = useRef<number | null>(null)
   const hideTimerRef = useRef<number | null>(null)
 
@@ -62,9 +73,13 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     setActionError(null)
     setMessage(null)
     setCopiedField(null)
+    setCopiedReference(null)
+    setCopiedPath(false)
     setCopiedSecret(false)
     setCopyingField(null)
     setCopyingSecret(false)
+    setCopyMenuOpen(false)
+    setCopyingTargetOpen(false)
     setEditing(false)
     setDeleting(false)
     setDeleteBusy(false)
@@ -78,6 +93,28 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
       hideTimerRef.current = null
     }
   }, [project, env, secret])
+
+  useEffect(() => {
+    if (!copyMenuOpen) {
+      return
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (copyMenuRef.current !== null && !copyMenuRef.current.contains(event.target as Node)) {
+        setCopyMenuOpen(false)
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setCopyMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [copyMenuOpen])
 
   useEffect(
     () => () => {
@@ -139,7 +176,7 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     hideTimerRef.current = window.setTimeout(() => {
       setValues(null)
       setLoadedRevision(null)
-      setCopiedField(null)
+      clearCopyMarks()
       setMessage(null)
       setHiding(false)
       hideTimerRef.current = null
@@ -194,26 +231,62 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     })
   }
 
-  function markCopied(label: string | null, all: boolean) {
-    setCopiedField(label)
-    setCopiedSecret(all)
-    setMessage(all ? 'Copied secret as JSON.' : `Copied ${label}.`)
+  function clearCopyMarks() {
+    setCopiedField(null)
+    setCopiedReference(null)
+    setCopiedPath(false)
+    setCopiedSecret(false)
+  }
+
+  function markCopied(target: { field?: string; reference?: string; path?: boolean; secret?: boolean }, message: string) {
+    setCopiedField(target.field ?? null)
+    setCopiedReference(target.reference ?? null)
+    setCopiedPath(target.path === true)
+    setCopiedSecret(target.secret === true)
+    setMessage(message)
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current)
     }
     timerRef.current = window.setTimeout(() => {
-      setCopiedField(null)
-      setCopiedSecret(false)
+      clearCopyMarks()
       timerRef.current = null
     }, 1500)
+  }
+
+  async function copyLiteral(text: string, messageText: string, target: { path?: boolean; reference?: string }) {
+    const request = ++copyRequestRef.current
+    setCopyingField(null)
+    setCopyingSecret(false)
+    setActionError(null)
+    setMessage(null)
+    clearCopyMarks()
+    try {
+      await writeClipboard(text)
+    } catch {
+      if (request === copyRequestRef.current) {
+        showClipboardError()
+      }
+      return
+    }
+    if (request !== copyRequestRef.current) {
+      return
+    }
+    markCopied(target, messageText)
+  }
+
+  async function copyReference(field: string) {
+    await copyLiteral(`<ans:${project}/${env}/${secret}#${field}>`, `Copied reference for ${field}.`, { reference: field })
+  }
+
+  async function copyPath() {
+    await copyLiteral(`${project}/${env}/${secret}`, 'Copied secret path.', { path: true })
   }
 
   async function copyField(field: string) {
     const request = ++copyRequestRef.current
     setActionError(null)
     setMessage(null)
-    setCopiedField(null)
-    setCopiedSecret(false)
+    clearCopyMarks()
     setCopyingField(field)
     try {
       let value: string
@@ -241,7 +314,7 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
       if (request !== copyRequestRef.current) {
         return
       }
-      markCopied(field, false)
+      markCopied({ field }, `Copied ${field}.`)
     } catch (reason) {
       if (request === copyRequestRef.current) {
         setActionError(describe(reason))
@@ -253,12 +326,12 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
     }
   }
 
-  async function copySecret() {
+  async function copySecret(format: 'json' | 'env' | 'yaml' = 'json') {
     const request = ++copyRequestRef.current
+    setCopyMenuOpen(false)
     setActionError(null)
     setMessage(null)
-    setCopiedField(null)
-    setCopiedSecret(false)
+    clearCopyMarks()
     setCopyingSecret(true)
     try {
       let fields = values
@@ -269,7 +342,12 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
         }
         fields = result.fields
       }
-      const text = JSON.stringify(fields, null, 2)
+      const text =
+        format === 'env'
+          ? fieldsToEnv(fields)
+          : format === 'yaml'
+            ? fieldsToYAML(fields)
+            : JSON.stringify(fields, null, 2)
       try {
         await writeClipboard(text)
       } catch {
@@ -281,7 +359,8 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
       if (request !== copyRequestRef.current) {
         return
       }
-      markCopied(null, true)
+      const label = format === 'json' ? 'JSON' : format === 'env' ? '.env' : 'YAML'
+      markCopied({ secret: true }, `Copied secret as ${label}.`)
     } catch (reason) {
       if (request === copyRequestRef.current) {
         setActionError(describe(reason))
@@ -334,6 +413,7 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
 
   const canEdit = role === 'admin' || role === 'editor'
   const visibleFields = values !== null ? Object.keys(values).sort() : summary.fields.slice().sort()
+  const auditHref = `/audit?${new URLSearchParams({ project, env, secret }).toString()}`
 
   return (
     <Panel>
@@ -346,10 +426,56 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
             <h2 className="truncate font-mono text-lg font-semibold tracking-tight text-ink">{secret}</h2>
             <p className="mt-0.5 text-xs text-muted">{plural(summary.fields.length, 'field', 'fields')} in {project}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button size="sm" onClick={copySecret} disabled={copyingSecret}>
-              {copiedSecret ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
-              {copyingSecret ? 'Copying…' : 'Copy JSON'}
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <IconButton label="Copy secret path" size="sm" onClick={copyPath}>
+              {copiedPath ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <LinkIcon className="h-3.5 w-3.5" />}
+            </IconButton>
+            <div ref={copyMenuRef} className="relative">
+              <Button
+                size="sm"
+                onClick={() => setCopyMenuOpen((open) => !open)}
+                disabled={copyingSecret}
+                aria-haspopup="menu"
+                aria-expanded={copyMenuOpen}
+              >
+                {copiedSecret ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
+                {copyingSecret ? 'Copying…' : 'Copy'}
+              </Button>
+              {copyMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Copy secret as"
+                  className="absolute right-0 z-30 mt-1 min-w-32 rounded-control border border-line bg-surface p-1 text-left shadow-card"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full rounded-[5px] px-2 py-1.5 text-left text-xs text-ink hover:bg-surface-muted"
+                    onClick={() => copySecret('json')}
+                  >
+                    Copy JSON
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full rounded-[5px] px-2 py-1.5 text-left text-xs text-ink hover:bg-surface-muted"
+                    onClick={() => copySecret('env')}
+                  >
+                    Copy .env
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="block w-full rounded-[5px] px-2 py-1.5 text-left text-xs text-ink hover:bg-surface-muted"
+                    onClick={() => copySecret('yaml')}
+                  >
+                    Copy YAML
+                  </button>
+                </div>
+              )}
+            </div>
+            <Button size="sm" onClick={() => setCopyingTargetOpen(true)}>
+              Copy to…
             </Button>
             {values === null ? (
               <Button size="sm" variant="primary" onClick={reveal} disabled={revealing}>
@@ -433,28 +559,56 @@ export function SecretDetail({ project, env, secret, summary, role, onChanged, o
                 ) : (
                   <JsonValueView text={values[field]} />
                 )}
-                <IconButton
-                  label={`Copy ${field}`}
-                  size="sm"
-                  onClick={() => copyField(field)}
-                  disabled={copyingField === field}
-                  aria-busy={copyingField === field}
-                >
-                  {copiedField === field ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
-                </IconButton>
+                <div className="flex items-center gap-0.5">
+                  <IconButton
+                    label={`Copy ${field}`}
+                    size="sm"
+                    onClick={() => copyField(field)}
+                    disabled={copyingField === field}
+                    aria-busy={copyingField === field}
+                  >
+                    {copiedField === field ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <CopyIcon className="h-3.5 w-3.5" />}
+                  </IconButton>
+                  <IconButton label={`Copy ${field} reference`} size="sm" onClick={() => copyReference(field)}>
+                    {copiedReference === field ? <CheckIcon className="h-3.5 w-3.5 text-accent" /> : <LinkIcon className="h-3.5 w-3.5" />}
+                  </IconButton>
+                </div>
               </div>
             ))}
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-2xs text-muted-2">
-              <span className="inline-flex items-center gap-1">
-                <LockIcon className="h-3 w-3" />
-                Encrypted at rest
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-2xs text-muted-2">
+              <span className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <LockIcon className="h-3 w-3" />
+                  Encrypted at rest
+                </span>
+                {role === 'admin' && (
+                  <Link to={auditHref} className="inline-flex items-center gap-1 transition-colors hover:text-accent-deep">
+                    <ClockIcon className="h-3 w-3" />
+                    Audit history
+                  </Link>
+                )}
               </span>
               <span className={cx(values !== null && 'text-accent-deep')}>{values !== null ? 'revealed now' : 'masked'}</span>
             </div>
           </>
         )}
       </div>
+
+      <SecretUsage project={project} env={env} secret={secret} />
+
+      <SecretCopyDialog
+        open={copyingTargetOpen}
+        project={project}
+        env={env}
+        secret={secret}
+        envNames={envNames}
+        onClose={() => setCopyingTargetOpen(false)}
+        onCopied={(result) => {
+          setMessage(`Copied secret to ${result.env}/${result.secret} at revision ${result.revision}.`)
+          onChanged()
+        }}
+      />
 
       <ConfirmDialog
         open={deleting}

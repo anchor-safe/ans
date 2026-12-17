@@ -12,12 +12,12 @@ optional tiny image from [`Dockerfile`](Dockerfile) and push it to your
 registry:
 
 ```bash
-docker build -t registry.example.com/devops/ans-deploy:0.7.6 examples/gitlab-ci
-docker push registry.example.com/devops/ans-deploy:0.7.6
+docker build -t registry.example.com/devops/ans-deploy:0.8.0 examples/gitlab-ci
+docker push registry.example.com/devops/ans-deploy:0.8.0
 ```
 
 It copies `/usr/local/bin/ans` from the released
-`ghcr.io/anchor-safe/ans-backend:0.7.6` image into `alpine/k8s:1.31.0`.
+`ghcr.io/anchor-safe/ans-backend:0.8.0` image into `alpine/k8s:1.31.0`.
 Alternatively, copy the same binary into your existing deploy image.
 
 ## 2. Configure GitLab CI/CD Variables
@@ -36,7 +36,7 @@ project's CI/CD settings):
 | Variable | Example | Purpose |
 |---|---|---|
 | `ANS_BACKEND` | `https://ans.example.com` | Anchor Safe API URL |
-| `ANS_DEPLOY_IMAGE` | `registry.example.com/devops/ans-deploy:0.7.6` | Job image |
+| `ANS_DEPLOY_IMAGE` | `registry.example.com/devops/ans-deploy:0.8.0` | Job image |
 | `KUBE_NAMESPACE` | `payments` | Target namespace |
 
 Existing non-secret environment variables can stay in GitLab CI/CD Variables.
@@ -125,6 +125,25 @@ DB_PASSWORD="$(cat "$tmp/db-password")" envsubst < deploy/app.env.tpl > "$tmp/ap
 
 If you need many templates of this kind, prefer adding a generic render mode to
 `ans` rather than spreading `envsubst` scripts.
+
+## Validate references and record usage
+
+Before deploying, validate that every `<ans:...>` reference resolves without printing values:
+
+```bash
+ans check < deploy/manifest.yaml.tpl
+```
+
+The check uses `POST /v1/check` (audit op `check`), returns `ok` on success, and maps missing/forbidden/invalid refs to non-zero exit codes. Pass a token with `--can-register-apps` (and view access to the referenced secrets) if the pipeline should register its usage location and owner for the **Used by** panel:
+
+```bash
+ans usage register --kind gitlab --name "$CI_PROJECT_PATH" \
+  --namespace "$CI_PROJECT_NAMESPACE" --repo "$CI_PROJECT_URL" \
+  --path .gitlab-ci.yml --revision "$CI_COMMIT_SHA" --owner platform \
+  payments/prod/database#user payments/prod/database#password
+```
+
+Use the same `--kind`, `--name`, `--namespace`, `--repo` and `--path` with `--clear` when the pipeline stops using the secret. Keep the registration token scoped to the referenced secrets; `registered_by` is recorded from the token automatically.
 
 ## Security checklist
 

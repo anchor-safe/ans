@@ -259,12 +259,6 @@ func (c *Client) DeleteField(ctx context.Context, project, env, secret, field st
 
 // Resolve returns all requested values or an error listing the missing ones.
 func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, error) {
-	type wireRef struct {
-		Project string `json:"project"`
-		Env     string `json:"env"`
-		Secret  string `json:"secret"`
-		Field   string `json:"field"`
-	}
 	body := struct {
 		Refs []wireRef `json:"refs"`
 	}{Refs: make([]wireRef, 0, len(refs))}
@@ -278,6 +272,106 @@ func (c *Client) Resolve(ctx context.Context, refs []Ref) (map[string]string, er
 		return nil, err
 	}
 	return out.Values, nil
+}
+
+type wireRef struct {
+	Project string `json:"project"`
+	Env     string `json:"env"`
+	Secret  string `json:"secret"`
+	Field   string `json:"field"`
+}
+
+// Check validates references without returning their values. It returns nil
+// only when every reference exists and is visible to the token.
+func (c *Client) Check(ctx context.Context, refs []Ref) error {
+	body := struct {
+		Refs []wireRef `json:"refs"`
+	}{Refs: make([]wireRef, 0, len(refs))}
+	for _, ref := range refs {
+		body.Refs = append(body.Refs, wireRef(ref))
+	}
+	return c.do(ctx, http.MethodPost, "/v1/check", body, nil)
+}
+
+// Usage identifies one consumer of a secret without carrying values.
+type Usage struct {
+	Kind           string   `json:"kind"`
+	Namespace      string   `json:"namespace,omitempty"`
+	Name           string   `json:"name"`
+	Project        string   `json:"project,omitempty"`
+	SourceRepo     string   `json:"source_repo,omitempty"`
+	SourcePath     string   `json:"source_path,omitempty"`
+	SourceRevision string   `json:"source_revision,omitempty"`
+	Owner          string   `json:"owner,omitempty"`
+	RegisteredBy   string   `json:"registered_by,omitempty"`
+	UpdatedAt      string   `json:"updated_at,omitempty"`
+	Refs           []string `json:"refs"`
+}
+
+// SecretRefs returns usages of one secret filtered to that secret.
+func (c *Client) SecretRefs(ctx context.Context, project, env, secret string) ([]Usage, error) {
+	var out struct {
+		Usages []Usage `json:"usages"`
+	}
+	path := secretPath(project, env, secret) + "/refs"
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Usages, nil
+}
+
+// UpsertUsage registers or replaces one usage record. Empty refs clear it.
+func (c *Client) UpsertUsage(ctx context.Context, usage Usage) error {
+	refs := usage.Refs
+	if refs == nil {
+		refs = []string{}
+	}
+	body := struct {
+		Kind           string   `json:"kind"`
+		Namespace      string   `json:"namespace,omitempty"`
+		Name           string   `json:"name"`
+		Project        string   `json:"project,omitempty"`
+		SourceRepo     string   `json:"source_repo,omitempty"`
+		SourcePath     string   `json:"source_path,omitempty"`
+		SourceRevision string   `json:"source_revision,omitempty"`
+		Owner          string   `json:"owner,omitempty"`
+		Refs           []string `json:"refs"`
+	}{
+		Kind:           usage.Kind,
+		Namespace:      usage.Namespace,
+		Name:           usage.Name,
+		Project:        usage.Project,
+		SourceRepo:     usage.SourceRepo,
+		SourcePath:     usage.SourcePath,
+		SourceRevision: usage.SourceRevision,
+		Owner:          usage.Owner,
+		Refs:           refs,
+	}
+	return c.do(ctx, http.MethodPost, "/v1/usages", body, nil)
+}
+
+// CopySecretResult is the target secret returned by a server-side copy.
+type CopySecretResult struct {
+	Project         string `json:"project"`
+	Env             string `json:"env"`
+	Secret          string `json:"secret"`
+	Revision        uint64 `json:"revision"`
+	ProjectRevision uint64 `json:"project_revision"`
+}
+
+// CopySecret clones all fields of a secret to another environment/name inside
+// the same project.
+func (c *Client) CopySecret(ctx context.Context, project, env, secret, targetEnv, targetSecret string, overwrite bool) (CopySecretResult, error) {
+	body := struct {
+		TargetEnv    string `json:"target_env"`
+		TargetSecret string `json:"target_secret"`
+		Overwrite    bool   `json:"overwrite"`
+	}{TargetEnv: targetEnv, TargetSecret: targetSecret, Overwrite: overwrite}
+	var out CopySecretResult
+	if err := c.do(ctx, http.MethodPost, secretPath(project, env, secret)+"/copy", body, &out); err != nil {
+		return CopySecretResult{}, err
+	}
+	return out, nil
 }
 
 // ApplicationRef identifies one Argo CD application source and its refs.

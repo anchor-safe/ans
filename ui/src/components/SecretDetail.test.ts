@@ -64,6 +64,7 @@ describe('SecretDetail clipboard actions', () => {
     document.body.appendChild(container)
     root = createRoot(container)
     writeText = vi.fn().mockResolvedValue(undefined)
+    vi.spyOn(api, 'secretRefs').mockResolvedValue([])
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText },
@@ -82,7 +83,7 @@ describe('SecretDetail clipboard actions', () => {
     vi.restoreAllMocks()
   })
 
-  async function render(secret = 'database') {
+  async function render(secret = 'database', role: 'viewer' | 'editor' | 'admin' = 'viewer') {
     await act(async () => {
       root?.render(
         createElement(
@@ -93,7 +94,7 @@ describe('SecretDetail clipboard actions', () => {
             env: 'prod',
             secret,
             summary,
-            role: 'viewer',
+            role,
             onChanged: vi.fn(),
             onDeleted: vi.fn(),
           }),
@@ -127,6 +128,9 @@ describe('SecretDetail clipboard actions', () => {
     const secret = vi.spyOn(api, 'secret').mockResolvedValue(secretData)
     await render()
 
+    await act(async () => {
+      button('Copy').click()
+    })
     await act(async () => {
       button('Copy JSON').click()
     })
@@ -162,6 +166,9 @@ describe('SecretDetail clipboard actions', () => {
     writeText.mockRejectedValue(new Error('denied'))
     await render()
 
+    await act(async () => {
+      button('Copy').click()
+    })
     await act(async () => {
       button('Copy JSON').click()
     })
@@ -225,5 +232,75 @@ describe('SecretDetail clipboard actions', () => {
     expect(writeText).toHaveBeenCalledTimes(1)
     expect(writeText).toHaveBeenCalledWith('p@ss w0rd/42')
     expect(document.body.textContent).toContain('Copied password.')
+  })
+
+  it('copies field references and the secret path without an API call', async () => {
+    const field = vi.spyOn(api, 'field').mockResolvedValue(fieldData('password', 'p@ss w0rd/42'))
+    const secret = vi.spyOn(api, 'secret').mockResolvedValue(secretData)
+    await render()
+
+    await act(async () => {
+      button('Copy password reference').click()
+    })
+    await flush()
+    expect(writeText).toHaveBeenLastCalledWith('<ans:payments/prod/database#password>')
+    expect(document.body.textContent).toContain('Copied reference for password.')
+    expect(document.body.textContent).toContain('••••••••')
+
+    await act(async () => {
+      button('Copy secret path').click()
+    })
+    await flush()
+    expect(writeText).toHaveBeenLastCalledWith('payments/prod/database')
+    expect(document.body.textContent).toContain('Copied secret path.')
+    expect(field).not.toHaveBeenCalled()
+    expect(secret).not.toHaveBeenCalled()
+    expect(document.body.textContent).not.toContain('p@ss w0rd/42')
+  })
+
+  it('copies .env and YAML formats while keeping values masked', async () => {
+    vi.spyOn(api, 'secret').mockResolvedValue(secretData)
+    await render()
+
+    await act(async () => {
+      button('Copy').click()
+    })
+    await act(async () => {
+      button('Copy .env').click()
+    })
+    await flush()
+    expect(writeText).toHaveBeenLastCalledWith('password="p@ss w0rd/42"\nuser="app"\n')
+    expect(document.body.textContent).toContain('Copied secret as .env.')
+    expect(document.body.textContent).toContain('••••••••')
+
+    await act(async () => {
+      button('Copy').click()
+    })
+    await act(async () => {
+      button('Copy YAML').click()
+    })
+    await flush()
+    expect(writeText).toHaveBeenLastCalledWith('password: "p@ss w0rd/42"\nuser: "app"\n')
+    expect(document.body.textContent).toContain('Copied secret as YAML.')
+    expect(document.body.textContent).not.toContain('p@ss w0rd/42')
+  })
+
+  it('shows the prefilled audit history link only to admins', async () => {
+    await render('database', 'viewer')
+    expect(document.body.querySelector('a[href^="/audit?"]')).toBeNull()
+    await act(async () => {
+      root?.unmount()
+    })
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await render('database', 'admin')
+    const link = document.body.querySelector<HTMLAnchorElement>('a[href^="/audit?"]')
+    expect(link).not.toBeNull()
+    expect(link?.textContent).toContain('Audit history')
+    const params = new URLSearchParams(link?.getAttribute('href')?.split('?')[1] ?? '')
+    expect(params.get('project')).toBe('payments')
+    expect(params.get('env')).toBe('prod')
+    expect(params.get('secret')).toBe('database')
   })
 })
