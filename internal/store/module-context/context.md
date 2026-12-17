@@ -8,15 +8,14 @@ the reusable contract suite and in-memory test backend.
 ## Responsibilities
 
 - Owns: `Store`, `ProjectReader`, `AuditStore`, additive `ReferenceStore`,
-  `AppRef`/ref normalization, store errors and contract tests.
+  generic `AppRef` usage records/ref normalization, store errors and contract tests.
 - Does not own: encryption, HTTP or Argo refresh execution.
 
 ## How it works
 
 - `Store` is the project index/secret contract; `PutProject` is atomic.
 - `AuditStore` appends/list/prunes the replicated value-free audit log.
-- `ReferenceStore` records application/source→field links and supports field,
-  secret and project lookup; empty refs clear a source.
+- `ReferenceStore` records consumer/source→field links (Argo, Ansible, GitLab, other) and supports field, secret and project lookup; empty refs clear a source. `AppRef` adds optional `kind`, `owner`, `registered_by`; empty kind reads as `argocd`. Legacy/argocd keys keep the 4-part form; other kinds are kind-prefixed in `Key()`.
 - `AuditedStore` applies a project put/delete and its audit events in one
   transaction; `ErrAuditUnavailable` means the mutation rolled back.
 - `bbolt` and `raft` implement all three; `storetest.Memory` implements them for
@@ -32,7 +31,7 @@ the reusable contract suite and in-memory test backend.
 
 - `ErrNotFound`, `ErrRevisionConflict`, `ErrUnavailable`, `ErrNotInitialized`,
   `ErrInvalidReference`.
-- Refs are canonical `project/env/secret#field`; names use model validation.
+- Refs are canonical `project/env/secret#field`; names use model validation. Generic usages require kind/name; `argocd` still requires namespace; owner/registered_by are bounded and control-char-free.
 - The index is derivative metadata, replicated and included in backups.
 
 ## Gotchas

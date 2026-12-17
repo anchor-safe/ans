@@ -12,8 +12,7 @@ Emit one JSON event per operation and persist the replicated, bounded audit log.
 
 ## How it works
 
-- Events carry time, request/caller, op, project/env/secret/field, decision,
-  revision/digest and duration; never a value.
+- Events carry time, request/caller, op, project/env/secret/field, optional source_project/source_env/source_secret, decision, revision/digest and duration; never a value. Source scope is additive (`omitempty`) and used by `secret_copy`; `usage_register` and `check` are additive ops.
 - `argo_refresh` adds `application` and `app_namespace` for refresh results;
   `argo_sync` carries the same fields for sync results.
 - The store appends/prunes events with the configured retention.

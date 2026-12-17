@@ -32,11 +32,17 @@ var (
 	ErrAuditUnavailable = errors.New("audit unavailable")
 )
 
-// AppRef records the fields of one Argo CD application source.
+// AppRef records the fields of one consumer usage. Argo CD records use
+// kind=argocd (empty kind is treated as argocd for legacy records); other
+// consumers such as Ansible or GitLab reuse the same shape with their source
+// location, owner and registering identity.
 type AppRef struct {
-	AppNamespace   string    `json:"app_namespace"`
+	Kind           string    `json:"kind,omitempty"`
+	AppNamespace   string    `json:"app_namespace,omitempty"`
 	AppName        string    `json:"app_name"`
 	Project        string    `json:"project,omitempty"`
+	Owner          string    `json:"owner,omitempty"`
+	RegisteredBy   string    `json:"registered_by,omitempty"`
 	SourceRepo     string    `json:"source_repo,omitempty"`
 	SourcePath     string    `json:"source_path,omitempty"`
 	SourceRevision string    `json:"source_revision,omitempty"`
@@ -44,9 +50,24 @@ type AppRef struct {
 	UpdatedAt      time.Time `json:"updated_at,omitempty"`
 }
 
-// Key returns the stable identity of one application source.
+// EffectiveKind returns the normalized kind, treating legacy empty values as
+// argocd.
+func (a AppRef) EffectiveKind() string {
+	if a.Kind == "" {
+		return "argocd"
+	}
+	return a.Kind
+}
+
+// Key returns the stable identity of one consumer source. Legacy/argocd keys
+// keep the original four-part form so existing records remain addressable;
+// other kinds are prefixed to coexist in the same bucket without collisions.
 func (a AppRef) Key() string {
-	return AppRefKey(a.AppNamespace, a.AppName, a.SourceRepo, a.SourcePath)
+	base := AppRefKey(a.AppNamespace, a.AppName, a.SourceRepo, a.SourcePath)
+	if a.Kind == "" || a.Kind == "argocd" {
+		return base
+	}
+	return a.Kind + "\x00" + base
 }
 
 // AppRefKey builds the stable key for an application source. NUL separators
@@ -101,13 +122,29 @@ func NormalizeRefs(refs []string) ([]string, error) {
 	return out, nil
 }
 
-// Validate checks the application/source identity and its references.
+// Validate checks the usage kind/source identity and its references.
 func (a AppRef) Validate() error {
-	if !validAppRefText(a.AppNamespace, 253) || !validAppRefText(a.AppName, 253) {
-		return fmt.Errorf("%w: application namespace and name are required", ErrInvalidReference)
+	kind := a.EffectiveKind()
+	if !validUsageKind(kind) {
+		return fmt.Errorf("%w: invalid usage kind", ErrInvalidReference)
+	}
+	if kind == "argocd" && !validAppRefText(a.AppNamespace, 253) {
+		return fmt.Errorf("%w: application namespace is required", ErrInvalidReference)
+	}
+	if a.AppNamespace != "" && !validAppRefText(a.AppNamespace, 253) {
+		return fmt.Errorf("%w: invalid usage namespace", ErrInvalidReference)
+	}
+	if !validAppRefText(a.AppName, 253) {
+		return fmt.Errorf("%w: usage name is required", ErrInvalidReference)
 	}
 	if a.Project != "" && !validAppRefText(a.Project, 253) {
 		return fmt.Errorf("%w: invalid application project", ErrInvalidReference)
+	}
+	if a.Owner != "" && !validAppRefText(a.Owner, 128) {
+		return fmt.Errorf("%w: invalid usage owner", ErrInvalidReference)
+	}
+	if a.RegisteredBy != "" && !validAppRefText(a.RegisteredBy, 128) {
+		return fmt.Errorf("%w: invalid registered_by", ErrInvalidReference)
 	}
 	if a.SourceRepo != "" && !validAppRefText(a.SourceRepo, 2048) {
 		return fmt.Errorf("%w: invalid source repository", ErrInvalidReference)
@@ -122,6 +159,25 @@ func (a AppRef) Validate() error {
 		return err
 	}
 	return nil
+}
+
+func validUsageKind(kind string) bool {
+	if len(kind) == 0 || len(kind) > 32 {
+		return false
+	}
+	for i := 0; i < len(kind); i++ {
+		c := kind[i]
+		if i == 0 {
+			if c < 'a' || c > 'z' {
+				return false
+			}
+			continue
+		}
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // validAppRefText rejects empty or overlong values and control characters.

@@ -89,7 +89,7 @@ Argo CD namespace when the plugin is enabled:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.7.6 \
+  --version 0.8.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -190,7 +190,21 @@ Select the plugin with `plugin.name: ans` in the Application source; it fails th
 - [examples/gitlab-ci](examples/gitlab-ci/README.md) — single GitLab CI job that keeps `ANS_TOKEN` in masked/protected CI/CD Variables, renders a manifest with `ans resolve`, and applies it without artifacts.
 - [examples/ansible](examples/ansible/README.md) — Ansible playbook/template using the [ans lookup plugin](contrib/ansible/plugins/lookup/ans.py) (`lookup('ans', 'project/env/secret#field')`) with `no_log: true`.
 
-Both examples use the existing batch `/v1/resolve` API and scoped viewer tokens; no backend changes are required.
+Both examples use the existing batch `/v1/resolve` API and scoped viewer tokens. Validate references in CI without revealing values:
+
+```bash
+ans check < deploy/manifest.yaml.tpl
+```
+
+Automation can also record where and by whom a secret is used (Ansible, GitLab CI, scripts, Argo CD) with a token that has `--can-register-apps` and view access to the referenced secrets:
+
+```bash
+ans usage register --kind gitlab --name infra/db-config \
+  --repo infra/db-config --path .gitlab-ci.yml --revision "$CI_COMMIT_SHA" \
+  --owner platform payments/prod/database#password
+```
+
+The record appears in **Used by** on the secret; `--clear` with the same identity fields removes it.
 
 ## Exit codes
 

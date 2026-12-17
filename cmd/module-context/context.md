@@ -34,7 +34,8 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - `ans-backend restore` applies `--max-bytes` (default 1 GiB) to the decompressed snapshot before import; snapshot writes stream from a bbolt read transaction.
 - `ans` builds a `client.Client` from `--backend`, `--token` or `--token-file`, then executes one cobra command.
 - `set`, `get` and `delete` take one reference `project/env/secret#field`; `project create|delete`, `env create|delete`, `secret create|delete`, `projects`, `secrets project/env` and `fields project/env/secret` manage structure. `set` reads `--value` or stdin; `get` writes the raw value to stdout without a newline.
-- `token create --can-register-apps` grants the identity the refresh-registration capability; `--admin` implies it.
+- `token create --can-register-apps` grants the identity the refresh/usage-registration capability; `--admin` implies it.
+- `ans check [refs...]` validates references via `POST /v1/check` (or reads YAML from stdin and collects refs with `resolve.Collect`); `ok` on success; 400/invalid refs map to usage exit 2 while 401/403/404 keep existing exit mapping. `ans usage register` registers/updates/clears a usage with kind/name/namespace/project/repo/path/revision/owner flags, ref args and `--clear`.
 - `ans generate` resolves values before Helm and rendered output after it; under Argo it also collects `project/env/secret#field` refs and registers the application/source with the backend. Registration is best-effort and never fails a render.
 
 ## Key files
@@ -44,6 +45,7 @@ Two entrypoints: the backend process and the operator CLI. They contain wiring a
 - `cmd/ans/set.go`, `cmd/ans/get.go`, `cmd/ans/delete.go` — composite-reference value commands.
 - `cmd/ans/projects.go` — project/environment/secret/projects/secrets/fields commands.
 - `cmd/ans/token.go` — identity and project/environment/secret scope commands.
+- `cmd/ans/check.go`, `cmd/ans/usage.go` — value-free reference check and generic usage registration.
 - `cmd/ans/generate.go` — CMP render, values pre-resolution and reference registration.
 - `cmd/ans-backend/main.go` — refresh coordinator/Argo HTTP wiring and API options.
 

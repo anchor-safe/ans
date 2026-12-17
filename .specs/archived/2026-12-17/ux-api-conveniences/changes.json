@@ -1,0 +1,767 @@
+{
+  "version": 1,
+  "slug": "ux-api-conveniences",
+  "base_sha": "f1418c8e972597037255ad2931ffb3fb63eaef0c",
+  "head_sha": "f1418c8e972597037255ad2931ffb3fb63eaef0c",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-17T13:29:56Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ux-api-conveniences/plan/contracts/api.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ux-api-conveniences/plan/plan.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ux-api-conveniences/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ux-api-conveniences/specs/ux-api-conveniences/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-17/ux-api-conveniences/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 16,
+      "deletions": 2,
+      "tasks": [
+        "T5.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/check.go",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "cmd/ans/check_test.go",
+      "status": "?",
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "TestCheckCommandArgsAndStdin"
+      ]
+    },
+    {
+      "path": "cmd/ans/main.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T2.2",
+        "T2.3"
+      ]
+    },
+    {
+      "path": "cmd/ans/usage.go",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "cmd/ans/usage_test.go",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "TestUsageRegisterCommand"
+      ]
+    },
+    {
+      "path": "cmd/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "cmd/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "deploy/backend/Dockerfile",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 1,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 7,
+      "deletions": 5,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "examples/ansible/README.md",
+      "status": "M",
+      "additions": 12,
+      "tasks": [
+        "T5.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/Dockerfile",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/README.md",
+      "status": "M",
+      "additions": 23,
+      "deletions": 4,
+      "tasks": [
+        "T5.1",
+        "T5.2"
+      ]
+    },
+    {
+      "path": "internal/api/applications.go",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T1.3",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/api/applications_test.go",
+      "status": "M",
+      "additions": 116,
+      "deletions": 1,
+      "tasks": [
+        "T1.3",
+        "T1.4"
+      ],
+      "anchors": [
+        "TestGetSecretUsages"
+      ]
+    },
+    {
+      "path": "internal/api/check.go",
+      "status": "?",
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "internal/api/check_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.5"
+      ],
+      "anchors": [
+        "TestCheckValueFree"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 2,
+      "deletions": 132,
+      "tasks": [
+        "T1.5"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 6,
+      "deletions": 7,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 4,
+      "tasks": [
+        "T1.3",
+        "T1.4",
+        "T1.5",
+        "T1.6"
+      ]
+    },
+    {
+      "path": "internal/api/secret_copy_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.6"
+      ],
+      "anchors": [
+        "TestCopySecret"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 153,
+      "tasks": [
+        "T1.6"
+      ]
+    },
+    {
+      "path": "internal/api/usages.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/api/usages_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ],
+      "anchors": [
+        "TestRegisterUsage"
+      ]
+    },
+    {
+      "path": "internal/audit/audit.go",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/audit/audit_test.go",
+      "status": "M",
+      "additions": 27,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestEventSourceScopeIsOptional"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/audit/module-context/context.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 2,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/client/client.go",
+      "status": "M",
+      "additions": 100,
+      "deletions": 6,
+      "tasks": [
+        "T2.1"
+      ]
+    },
+    {
+      "path": "internal/client/client_test.go",
+      "status": "M",
+      "additions": 62,
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "TestUsageCheckAndCopyMethods"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/client/module-context/context.md",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/module-context/context.md",
+      "status": "M",
+      "additions": 3,
+      "deletions": 4,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/refindex/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "internal/store/store.go",
+      "status": "M",
+      "additions": 63,
+      "deletions": 7,
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/store/storetest/refs.go",
+      "status": "M",
+      "additions": 65,
+      "tasks": [
+        "T1.2"
+      ],
+      "anchors": [
+        "RunReferences"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T5.2"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-17-154700-ux-api-conveniences.md",
+      "status": "?",
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 2,
+      "tasks": [
+        "T5.3"
+      ]
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 41,
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "reads"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 52,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/audit.test.ts",
+      "status": "M",
+      "additions": 25,
+      "deletions": 1,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "ui/src/audit.ts",
+      "status": "M",
+      "additions": 49,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.test.ts",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 2,
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/QuickOpen.test.ts",
+      "status": "?",
+      "tasks": [
+        "T4.1"
+      ],
+      "anchors": [
+        "opens"
+      ]
+    },
+    {
+      "path": "ui/src/components/QuickOpen.tsx",
+      "status": "?",
+      "tasks": [
+        "T4.1"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretCopyDialog.test.ts",
+      "status": "?",
+      "tasks": [
+        "T4.3"
+      ],
+      "anchors": [
+        "copies"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretCopyDialog.tsx",
+      "status": "?",
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.test.ts",
+      "status": "M",
+      "additions": 79,
+      "deletions": 2,
+      "tasks": [
+        "T3.2",
+        "T4.2",
+        "T4.3"
+      ],
+      "anchors": [
+        "copies"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "M",
+      "additions": 188,
+      "deletions": 34,
+      "tasks": [
+        "T3.2",
+        "T4.2",
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretFieldsEditor.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretFieldsEditor.tsx",
+      "status": "M",
+      "additions": 51,
+      "deletions": 8,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.3"
+      ],
+      "anchors": [
+        "guards"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretForm.tsx",
+      "status": "M",
+      "additions": 36,
+      "deletions": 1,
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretUsage.test.ts",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ],
+      "anchors": [
+        "lists"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretUsage.tsx",
+      "status": "?",
+      "tasks": [
+        "T4.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/icons.tsx",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useUnsavedChanges.ts",
+      "status": "?",
+      "tasks": [
+        "T3.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Audit.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.4"
+      ],
+      "anchors": [
+        "prefills"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Audit.tsx",
+      "status": "M",
+      "additions": 42,
+      "deletions": 46,
+      "tasks": [
+        "T3.4"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Environment.tsx",
+      "status": "M",
+      "additions": 1,
+      "tasks": [
+        "T4.3"
+      ]
+    },
+    {
+      "path": "ui/src/secretFormats.test.ts",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ],
+      "anchors": [
+        "serializes"
+      ]
+    },
+    {
+      "path": "ui/src/secretFormats.ts",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-17/ux-api-conveniences/plan/contracts/api.md",
+    ".specs/archived/2026-12-17/ux-api-conveniences/plan/plan.md",
+    ".specs/archived/2026-12-17/ux-api-conveniences/plan/tasks.md",
+    ".specs/archived/2026-12-17/ux-api-conveniences/specs/ux-api-conveniences/spec.md",
+    ".specs/archived/2026-12-17/ux-api-conveniences/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/ux-api-conveniences/proof-checks.log",
+    "deploy/helm/module-context/context.md",
+    "deploy/plugin/module-context/context.md",
+    "internal/store/refindex/module-context/context.md",
+    "internal/store/refindex/refindex.go",
+    "test/module-context/context.md",
+    "ui/src/pages/EnvironmentFlow.test.ts"
+  ],
+  "artifacts": [
+    ".specs/active/ux-api-conveniences/contracts/api.md",
+    ".specs/active/ux-api-conveniences/plan.md",
+    ".specs/active/ux-api-conveniences/proof-checks.log",
+    ".specs/active/ux-api-conveniences/spec.md",
+    ".specs/active/ux-api-conveniences/tasks.md"
+  ]
+}

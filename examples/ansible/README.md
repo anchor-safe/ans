@@ -89,6 +89,18 @@ Lookup options (environment variables are recommended):
 | `ANS_CA_FILE` / `ca_file` | Optional custom CA PEM for backend TLS |
 | `ANS_HTTP_TIMEOUT` / `timeout` | Request timeout in seconds, default `30` |
 
+## Record where the secret is used
+
+The lookup returns values without registering usage. To make the secret's **Used by** panel show the playbook/inventory and owner, register the usage from the controller or a CI step with a token that has `--can-register-apps` and view access:
+
+```bash
+ans usage register --kind ansible --name db-prod --namespace prod \
+  --repo infra/ansible --path playbooks/db.yml --revision main \
+  --owner dba-team payments/dev/database#user payments/dev/database#password
+```
+
+Pass the same `--kind`, `--name`, `--namespace`, `--repo` and `--path` with `--clear` when the playbook no longer references the secret. `ans check < playbook-template.yml` validates references without revealing values; the lookup plugin itself remains read-only.
+
 ## Safety notes
 
 - Keep `no_log: true` on tasks that consume secret values and never add

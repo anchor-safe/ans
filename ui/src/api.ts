@@ -95,6 +95,9 @@ export function describeError(error: unknown): ErrorDescription {
         if (error.code === 'env_not_empty') {
           return { code: error.code, message: 'The environment still has secrets.', action: 'Delete its secrets first.' }
         }
+        if (error.code === 'secret_exists') {
+          return { code: error.code, message: 'The target secret already exists.', action: 'Choose another name or enable overwrite.' }
+        }
         return { code: error.code, message: 'The secret changed since you loaded it.', action: 'Reload the secret and try again.' }
       case 413:
         return { code: error.code, message: 'The value or document is too large.', action: 'Use a smaller value.' }
@@ -166,6 +169,39 @@ export interface SecretField {
   secret: string
   field: string
   value: string
+  revision: number
+  project_revision: number
+}
+
+export interface SecretRef {
+  project: string
+  env: string
+  secret: string
+  field: string
+}
+
+export interface CheckResult {
+  ok: boolean
+}
+
+export interface SecretUsage {
+  kind: string
+  namespace?: string
+  name: string
+  project?: string
+  source_repo?: string
+  source_path?: string
+  source_revision?: string
+  owner?: string
+  registered_by?: string
+  updated_at?: string
+  refs: string[]
+}
+
+export interface CopySecretResult {
+  project: string
+  env: string
+  secret: string
   revision: number
   project_revision: number
 }
@@ -372,6 +408,9 @@ export interface AuditEvent {
   project?: string
   env?: string
   secret?: string
+  source_project?: string
+  source_env?: string
+  source_secret?: string
   secrets?: string[]
   field?: string
   fields?: string[]
@@ -446,6 +485,19 @@ export const api = {
   field: (project: string, env: string, secret: string, field: string) =>
     request<SecretField>(
       `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}/fields/${encodeURIComponent(field)}`,
+    ),
+
+  secretRefs: (project: string, env: string, secret: string) =>
+    request<{ usages?: SecretUsage[] }>(
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}/refs`,
+    ).then((response) => response.usages ?? []),
+
+  check: (refs: SecretRef[]) => request<CheckResult>('/v1/check', { method: 'POST', body: { refs } }),
+
+  copySecret: (project: string, env: string, secret: string, targetEnv: string, targetSecret: string, overwrite: boolean) =>
+    request<CopySecretResult>(
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}/copy`,
+      { method: 'POST', body: { target_env: targetEnv, target_secret: targetSecret, overwrite } },
     ),
 
   putSecret: (project: string, env: string, secret: string, ifRevision: number, fields: Record<string, string>) =>

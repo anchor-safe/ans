@@ -171,6 +171,71 @@ func RunReferences(t *testing.T, open func(t *testing.T) store.ReferenceStore) {
 			t.Fatalf("error = %v, want ErrInvalidReference", err)
 		}
 	})
+
+	t.Run("generic usages coexist with legacy argocd records", func(t *testing.T) {
+		s := open(t)
+		legacy := appOne
+		usage := store.AppRef{
+			Kind:           "ansible",
+			AppNamespace:   legacy.AppNamespace,
+			AppName:        legacy.AppName,
+			Project:        legacy.Project,
+			Owner:          "dba-team",
+			RegisteredBy:   "ansible-token",
+			SourceRepo:     legacy.SourceRepo,
+			SourcePath:     legacy.SourcePath,
+			SourceRevision: "main",
+			Refs:           []string{"payments/dev/database#password"},
+		}
+		if legacy.Key() == usage.Key() {
+			t.Fatal("generic usage key collided with legacy argocd key")
+		}
+		if err := s.UpsertAppRefs(ctx, legacy); err != nil {
+			t.Fatalf("legacy upsert: %v", err)
+		}
+		if err := s.UpsertAppRefs(ctx, usage); err != nil {
+			t.Fatalf("usage upsert: %v", err)
+		}
+		list, err := s.ListAppRefs(ctx)
+		if err != nil {
+			t.Fatalf("ListAppRefs: %v", err)
+		}
+		if got := appKeys(list); !reflect.DeepEqual(got, []string{usage.Key(), legacy.Key()}) {
+			t.Fatalf("keys = %v", got)
+		}
+		var found *store.AppRef
+		for i := range list {
+			if list[i].Key() == usage.Key() {
+				found = &list[i]
+			}
+		}
+		if found == nil || found.EffectiveKind() != "ansible" || found.Owner != "dba-team" || found.RegisteredBy != "ansible-token" || found.SourceRevision != "main" {
+			t.Fatalf("generic usage = %+v", found)
+		}
+		legacyApps, err := s.AppsForSecret(ctx, "payments", "dev", "database")
+		if err != nil || len(legacyApps) != 2 {
+			t.Fatalf("database usages = %v, %v", legacyApps, err)
+		}
+	})
+
+	t.Run("generic usage validation", func(t *testing.T) {
+		s := open(t)
+		cases := []store.AppRef{
+			{Kind: "ansible", AppName: "", AppNamespace: "prod", Refs: []string{"payments/dev/database#password"}},
+			{Kind: "Bad Kind", AppName: "db", Refs: []string{"payments/dev/database#password"}},
+			{Kind: "argocd", AppName: "app", AppNamespace: "", Refs: []string{"payments/dev/database#password"}},
+			{Kind: "ansible", AppName: "db", Owner: "bad\nline", Refs: []string{"payments/dev/database#password"}},
+		}
+		for i, app := range cases {
+			if err := s.UpsertAppRefs(ctx, app); !errors.Is(err, store.ErrInvalidReference) {
+				t.Fatalf("case %d error = %v, want ErrInvalidReference", i, err)
+			}
+		}
+		ok := store.AppRef{Kind: "ansible", AppName: "db", SourcePath: "playbooks/db.yml", Owner: "dba-team", Refs: []string{"payments/dev/database#password"}}
+		if err := s.UpsertAppRefs(ctx, ok); err != nil {
+			t.Fatalf("non-argocd usage without namespace: %v", err)
+		}
+	})
 }
 
 func appKeys(apps []store.AppRef) []string {

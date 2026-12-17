@@ -23,6 +23,9 @@ type Event struct {
 	Project          string   `json:"project,omitempty"`
 	Env              string   `json:"env,omitempty"`
 	Secret           string   `json:"secret,omitempty"`
+	SourceProject    string   `json:"source_project,omitempty"`
+	SourceEnv        string   `json:"source_env,omitempty"`
+	SourceSecret     string   `json:"source_secret,omitempty"`
 	Secrets          []string `json:"secrets,omitempty"`
 	Field            string   `json:"field,omitempty"`
 	Fields           []string `json:"fields,omitempty"`

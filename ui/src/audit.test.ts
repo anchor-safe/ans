@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditQuery, rfc3339 } from './audit'
+import { auditDraftFromQuery, auditFiltersFromDraft, auditQuery, rfc3339 } from './audit'
 
 describe('auditQuery', () => {
   it('sets the default limit and omits empty filters', () => {
@@ -30,5 +30,29 @@ describe('rfc3339', () => {
   it('normalizes datetime-local values and rejects empty input', () => {
     expect(rfc3339('')).toBeUndefined()
     expect(rfc3339('2026-11-27T10:30')).toBe(new Date('2026-11-27T10:30').toISOString())
+  })
+})
+
+describe('audit query prefilling', () => {
+  it('reads scope filters from a deep-link query string', () => {
+    const draft = auditDraftFromQuery('?project=payments&env=prod&secret=database&caller=alice')
+    expect(draft).toMatchObject({
+      project: 'payments',
+      env: 'prod',
+      secret: 'database',
+      caller: 'alice',
+      from: '',
+      to: '',
+    })
+    expect(auditFiltersFromDraft(draft)).toEqual({
+      op: '',
+      decision: '',
+      caller: 'alice',
+      project: 'payments',
+      env: 'prod',
+      secret: 'database',
+      from: undefined,
+      to: undefined,
+    })
   })
 })

@@ -6,7 +6,7 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
 WORKDIR /src
 COPY ui/package.json ui/package-lock.json ./
-RUN npm ci
+RUN npm ci --include=optional --no-audit --no-fund
 COPY ui/ ./
 RUN npm run build
 

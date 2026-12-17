@@ -83,9 +83,11 @@ func (s *Server) registerApplicationRefs(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	app := store.AppRef{
+		Kind:           "argocd",
 		AppNamespace:   namespace,
 		AppName:        strings.TrimSpace(req.Application.Name),
 		Project:        strings.TrimSpace(req.Application.Project),
+		RegisteredBy:   principal.Name,
 		SourceRepo:     strings.TrimSpace(req.Application.Source.Repo),
 		SourcePath:     strings.TrimSpace(req.Application.Source.Path),
 		SourceRevision: strings.TrimSpace(req.Application.Source.Revision),

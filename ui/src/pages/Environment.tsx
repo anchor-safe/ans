@@ -388,6 +388,7 @@ export default function Environment() {
                 secret={selected}
                 summary={envMeta.secrets[selected]}
                 role={detailRole}
+                envNames={envNames}
                 onChanged={invalidate}
                 onDeleted={() => {
                   invalidate()

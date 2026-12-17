@@ -79,6 +79,7 @@ describe('project hierarchy in the sidebar', () => {
     })
     await flush()
 
+    expect(document.body.querySelector('button[aria-label="Quick search"]')).not.toBeNull()
     expect(document.querySelector('a[href="/projects/nrd/envs/dev"]')).not.toBeNull()
     expect(document.querySelector('a[href="/projects/nrd/envs/test"]')).not.toBeNull()
     expect(document.querySelector('a[href="/projects/dev-app/envs/dev"]')).toBeNull()

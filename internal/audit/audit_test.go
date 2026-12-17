@@ -89,3 +89,30 @@ func TestRecordJSONIsValueFreeAndFlattened(t *testing.T) {
 		}
 	}
 }
+
+func TestEventSourceScopeIsOptional(t *testing.T) {
+	record := testRecord(8)
+	raw, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(raw), "source_") {
+		t.Fatalf("empty source scope must be omitted: %s", raw)
+	}
+	record.SourceProject = "payments"
+	record.SourceEnv = "dev"
+	record.SourceSecret = "database"
+	raw, err = json.Marshal(record)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, want := range []string{
+		`"source_project":"payments"`,
+		`"source_env":"dev"`,
+		`"source_secret":"database"`,
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("record %s missing %s", raw, want)
+		}
+	}
+}

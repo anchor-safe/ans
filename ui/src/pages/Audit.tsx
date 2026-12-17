@@ -1,22 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, describeError, type AuditEvent, type AuditPage, type ErrorDescription } from '../api'
 import { ErrorState } from '../components/States'
 import { Badge, Button, Dialog, Input, Panel, PanelHeader, Select } from '../components/ui'
 import { relativeTime } from '../format'
-import { auditQuery, rfc3339, type AuditFilters } from '../audit'
-
-interface Draft {
-  op: string
-  decision: string
-  caller: string
-  project: string
-  env: string
-  secret: string
-  from: string
-  to: string
-}
-
-const emptyDraft: Draft = { op: '', decision: '', caller: '', project: '', env: '', secret: '', from: '', to: '' }
+import { auditDraftFromQuery, auditFiltersFromDraft, auditQuery, emptyAuditDraft, type AuditDraft, type AuditFilters } from '../audit'
 
 function scopeLabel(event: AuditEvent): string {
   const base =
@@ -37,13 +25,18 @@ function scopeLabel(event: AuditEvent): string {
   return '—'
 }
 
+function sourceScopeLabel(event: AuditEvent): string {
+  return [event.source_project, event.source_env, event.source_secret].filter(Boolean).join('/')
+}
+
 function decisionTone(decision: string): 'accent' | 'danger' {
   return decision === 'deny' ? 'danger' : 'accent'
 }
 
 export default function Audit() {
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
-  const [filters, setFilters] = useState<AuditFilters>({})
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [draft, setDraft] = useState<AuditDraft>(() => auditDraftFromQuery(searchParams.toString()))
+  const [filters, setFilters] = useState<AuditFilters>(() => auditFiltersFromDraft(auditDraftFromQuery(searchParams.toString())))
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [next, setNext] = useState<string | null>(null)
   const [retention, setRetention] = useState<AuditPage['retention'] | null>(null)
@@ -80,21 +73,15 @@ export default function Audit() {
 
   function apply(event: FormEvent) {
     event.preventDefault()
-    setFilters({
-      op: draft.op,
-      decision: draft.decision,
-      caller: draft.caller,
-      project: draft.project,
-      env: draft.env,
-      secret: draft.secret,
-      from: rfc3339(draft.from),
-      to: rfc3339(draft.to),
-    })
+    setFilters(auditFiltersFromDraft(draft))
   }
 
   function reset() {
-    setDraft(emptyDraft)
+    setDraft(emptyAuditDraft)
     setFilters({})
+    if (searchParams.toString() !== '') {
+      setSearchParams({}, { replace: true })
+    }
   }
 
   async function loadOlder() {
@@ -296,25 +283,34 @@ export default function Audit() {
       >
         {selected !== null && (
           <dl className="grid gap-2 text-xs sm:grid-cols-[140px_minmax(0,1fr)]">
-            {[
-              ['id', String(selected.id)],
-              ['time', new Date(selected.ts).toISOString()],
-              ['request', selected.request_id ?? '—'],
-              ['operation', selected.op],
-              ['decision', selected.decision],
-              ['caller', selected.caller ?? '—'],
-              ['caller id', selected.caller_id ?? '—'],
-              ['scope', scopeLabel(selected)],
-              ['fields', selected.fields?.join(', ') ?? selected.field ?? '—'],
-              ['revision', selected.revision !== undefined ? String(selected.revision) : '—'],
-              ['ciphertext sha256', selected.ciphertext_sha256 ?? '—'],
-              ['duration', `${selected.duration_ms} ms`],
-            ].map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="font-medium text-muted">{label}</dt>
-                <dd className="break-all font-mono text-ink">{value}</dd>
-              </div>
-            ))}
+            {(() => {
+              const rows: Array<[string, string]> = [
+                ['id', String(selected.id)],
+                ['time', new Date(selected.ts).toISOString()],
+                ['request', selected.request_id ?? '—'],
+                ['operation', selected.op],
+                ['decision', selected.decision],
+                ['caller', selected.caller ?? '—'],
+                ['caller id', selected.caller_id ?? '—'],
+                ['scope', scopeLabel(selected)],
+              ]
+              const sourceScope = sourceScopeLabel(selected)
+              if (sourceScope !== '') {
+                rows.push(['source scope', sourceScope])
+              }
+              rows.push(
+                ['fields', selected.fields?.join(', ') ?? selected.field ?? '—'],
+                ['revision', selected.revision !== undefined ? String(selected.revision) : '—'],
+                ['ciphertext sha256', selected.ciphertext_sha256 ?? '—'],
+                ['duration', `${selected.duration_ms} ms`],
+              )
+              return rows.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="font-medium text-muted">{label}</dt>
+                  <dd className="break-all font-mono text-ink">{value}</dd>
+                </div>
+              ))
+            })()}
           </dl>
         )}
       </Dialog>

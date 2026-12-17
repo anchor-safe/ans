@@ -19,6 +19,8 @@ Provide the typed client used by the CLI, CMP resolver and tests.
   `CreateIdentity` keeps the previous signature and defaults it to false.
 - Errors decode the shared `{error:{code,...}}` envelope into `client.Error`.
 
+- Typed methods cover `Check` (`POST /v1/check`), `SecretRefs` (`GET .../refs`), `UpsertUsage` (`POST /v1/usages`) and `CopySecret` (`POST .../copy`); error mapping keeps `*Error` status/code/details for callers.
+
 ## Key files
 
 - `client.go`.
