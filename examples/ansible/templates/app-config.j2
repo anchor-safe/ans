@@ -1,0 +1,10 @@
+# Rendered by Ansible with the ans lookup plugin.
+# The output file contains secret values: keep mode 0600 and remove it after use.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ans-example
+type: Opaque
+data:
+  DB_USER: "{{ db_user | b64encode }}"
+  DB_PASSWORD: "{{ db_password | b64encode }}"

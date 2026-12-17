@@ -1,0 +1,20 @@
+stages:
+  - deploy
+
+# One job for render + apply. Keep secrets in Anchor Safe; only ANS_TOKEN and
+# non-secret configuration live in GitLab CI/CD Variables (see README.md).
+deploy:
+  stage: deploy
+  image: "$ANS_DEPLOY_IMAGE"
+  variables:
+    ANS_BACKEND: "https://ans.example.com"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - set -euo pipefail
+    - set +x
+    - umask 077
+    - rendered="$CI_PROJECT_DIR/.ans-rendered.yaml"
+    - trap 'rm -f "$rendered"' EXIT
+    - ans resolve < deploy/manifest.yaml.tpl > "$rendered"
+    - kubectl apply -n "$KUBE_NAMESPACE" -f "$rendered"
