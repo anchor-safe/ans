@@ -11,7 +11,10 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -26,6 +29,12 @@ const (
 	MaxValueBytes = 64 << 10
 	// MaxDocumentBytes is the maximum size of a serialized plaintext record.
 	MaxDocumentBytes = 1 << 20
+	// Metadata limits.
+	MaxDescriptionBytes = 256
+	MaxDisplayNameRunes = 256
+	MaxOwnerRunes       = 256
+	MaxTags             = 32
+	MaxTagRunes         = 64
 )
 
 var (
@@ -39,6 +48,7 @@ var (
 	ErrDocumentTooLarge  = errors.New("document too large")
 	ErrCorrupt           = errors.New("corrupt document")
 	ErrSchemaUnsupported = errors.New("unsupported document schema")
+	ErrInvalidTag        = errors.New("invalid tag")
 )
 
 var (
@@ -64,6 +74,89 @@ func ValidField(name string) bool { return fieldPattern.MatchString(name) }
 // ValidSecretID reports whether id is an opaque secret identifier.
 func ValidSecretID(id string) bool { return secretIDPattern.MatchString(id) }
 
+func validSingleLineText(value string, maxRunes int) bool {
+	if !utf8.ValidString(value) {
+		return false
+	}
+	count := 0
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return false
+		}
+		count++
+	}
+	return count <= maxRunes
+}
+
+// ValidDisplayName reports whether a display name is empty or valid UTF-8
+// single-line text within the metadata limit. Empty values fall back to slug.
+func ValidDisplayName(value string) bool {
+	return value == "" || validSingleLineText(value, MaxDisplayNameRunes)
+}
+
+// ValidOwner reports whether an owner label is empty or valid bounded text.
+func ValidOwner(value string) bool {
+	return value == "" || validSingleLineText(value, MaxOwnerRunes)
+}
+
+// ValidDescription reports whether a description respects the legacy 256-byte
+// limit shared with environments.
+func ValidDescription(value string) bool {
+	return len(value) <= MaxDescriptionBytes
+}
+
+// ValidTags reports whether tags fit the metadata limits and contain no
+// control characters.
+func ValidTags(tags []string) bool {
+	if len(tags) > MaxTags {
+		return false
+	}
+	seen := make(map[string]struct{}, len(tags))
+	for _, tag := range tags {
+		if tag == "" || !validSingleLineText(tag, MaxTagRunes) {
+			return false
+		}
+		if _, ok := seen[tag]; ok {
+			return false
+		}
+		seen[tag] = struct{}{}
+	}
+	return true
+}
+
+// NormalizeTags trims, deduplicates and sorts tag labels.
+func NormalizeTags(tags []string) ([]string, error) {
+	if len(tags) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{}, len(tags))
+	out := make([]string, 0, len(tags))
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" || !validSingleLineText(tag, MaxTagRunes) {
+			return nil, ErrInvalidTag
+		}
+		if _, ok := seen[tag]; ok {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+	}
+	if len(out) > MaxTags {
+		return nil, ErrInvalidTag
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// DisplayNameOrSlug returns the effective display name for a view.
+func DisplayNameOrSlug(displayName, slug string) string {
+	if displayName != "" {
+		return displayName
+	}
+	return slug
+}
+
 // FieldEntry is one named value inside a secret.
 type FieldEntry struct {
 	Value     string    `json:"value"`
@@ -72,10 +165,17 @@ type FieldEntry struct {
 
 // SecretMeta is the value-free description of one secret in the project index.
 type SecretMeta struct {
-	ID        string    `json:"id"`
-	Revision  uint64    `json:"revision"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Fields    []string  `json:"fields"`
+	ID          string    `json:"id"`
+	Revision    uint64    `json:"revision"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Fields      []string  `json:"fields"`
+	DisplayName string    `json:"display_name,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Owner       string    `json:"owner,omitempty"`
+	Tags        []string  `json:"tags,omitempty"`
+	CreatedAt   time.Time `json:"created_at,omitempty"`
+	CreatedBy   string    `json:"created_by,omitempty"`
+	UpdatedBy   string    `json:"updated_by,omitempty"`
 }
 
 // EnvMeta is one environment in the project index.
@@ -83,14 +183,28 @@ type EnvMeta struct {
 	Description string                `json:"description,omitempty"`
 	CreatedAt   time.Time             `json:"created_at"`
 	Secrets     map[string]SecretMeta `json:"secrets"`
+	DisplayName string                `json:"display_name,omitempty"`
+	Owner       string                `json:"owner,omitempty"`
+	Tags        []string              `json:"tags,omitempty"`
+	CreatedBy   string                `json:"created_by,omitempty"`
+	UpdatedAt   time.Time             `json:"updated_at,omitempty"`
+	UpdatedBy   string                `json:"updated_by,omitempty"`
 }
 
 // Index is the plaintext project index. It never contains field values.
 type Index struct {
-	Schema   int                `json:"schema"`
-	Project  string             `json:"project"`
-	Revision uint64             `json:"revision"`
-	Envs     map[string]EnvMeta `json:"envs"`
+	Schema      int                `json:"schema"`
+	Project     string             `json:"project"`
+	Revision    uint64             `json:"revision"`
+	Envs        map[string]EnvMeta `json:"envs"`
+	DisplayName string             `json:"display_name,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Owner       string             `json:"owner,omitempty"`
+	Tags        []string           `json:"tags,omitempty"`
+	CreatedAt   time.Time          `json:"created_at,omitempty"`
+	CreatedBy   string             `json:"created_by,omitempty"`
+	UpdatedAt   time.Time          `json:"updated_at,omitempty"`
+	UpdatedBy   string             `json:"updated_by,omitempty"`
 }
 
 // SecretDocument is the plaintext content of one secret. It never reaches disk.
@@ -216,13 +330,19 @@ func (i Index) Validate(project string, revision uint64) error {
 	if i.Revision != revision {
 		return fmt.Errorf("%w: index revision %d does not match %d", ErrCorrupt, i.Revision, revision)
 	}
+	if !ValidDisplayName(i.DisplayName) || !ValidDescription(i.Description) || !ValidOwner(i.Owner) || !ValidTags(i.Tags) || !ValidOwner(i.CreatedBy) || !ValidOwner(i.UpdatedBy) {
+		return fmt.Errorf("%w: invalid project metadata", ErrCorrupt)
+	}
 	ids := make(map[string]string)
 	for envName, env := range i.Envs {
 		if !ValidEnv(envName) {
 			return fmt.Errorf("%w: invalid environment name %q", ErrCorrupt, envName)
 		}
-		if len(env.Description) > 256 {
+		if !ValidDescription(env.Description) {
 			return fmt.Errorf("%w: environment %q description is too long", ErrCorrupt, envName)
+		}
+		if !ValidDisplayName(env.DisplayName) || !ValidOwner(env.Owner) || !ValidTags(env.Tags) || !ValidOwner(env.CreatedBy) || !ValidOwner(env.UpdatedBy) {
+			return fmt.Errorf("%w: environment %q metadata is invalid", ErrCorrupt, envName)
 		}
 		for name, meta := range env.Secrets {
 			if !ValidSecret(name) {
@@ -230,6 +350,9 @@ func (i Index) Validate(project string, revision uint64) error {
 			}
 			if !ValidSecretID(meta.ID) {
 				return fmt.Errorf("%w: invalid secret id %q for %q", ErrCorrupt, meta.ID, name)
+			}
+			if !ValidDisplayName(meta.DisplayName) || !ValidDescription(meta.Description) || !ValidOwner(meta.Owner) || !ValidTags(meta.Tags) || !ValidOwner(meta.CreatedBy) || !ValidOwner(meta.UpdatedBy) {
+				return fmt.Errorf("%w: secret %q metadata is invalid", ErrCorrupt, name)
 			}
 			if other, ok := ids[meta.ID]; ok {
 				return fmt.Errorf("%w: secret id %q is shared by %q and %q", ErrCorrupt, meta.ID, other, name)

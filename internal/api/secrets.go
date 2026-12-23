@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"sort"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,14 +14,21 @@ import (
 )
 
 type createSecretRequest struct {
-	Name   string            `json:"name"`
-	Fields map[string]string `json:"fields,omitempty"`
+	Name        string            `json:"name"`
+	Slug        string            `json:"slug"`
+	DisplayName string            `json:"display_name"`
+	Description string            `json:"description,omitempty"`
+	Owner       string            `json:"owner,omitempty"`
+	Tags        []string          `json:"tags,omitempty"`
+	Fields      map[string]string `json:"fields,omitempty"`
 }
 
 type createSecretResponse struct {
 	Project         string `json:"project"`
 	Env             string `json:"env"`
 	Secret          string `json:"secret"`
+	Slug            string `json:"slug"`
+	DisplayName     string `json:"display_name"`
 	Revision        uint64 `json:"revision"`
 	ProjectRevision uint64 `json:"project_revision"`
 }
@@ -31,6 +37,15 @@ type secretResponse struct {
 	Project         string            `json:"project"`
 	Env             string            `json:"env"`
 	Secret          string            `json:"secret"`
+	Slug            string            `json:"slug"`
+	DisplayName     string            `json:"display_name"`
+	Description     string            `json:"description,omitempty"`
+	Owner           string            `json:"owner,omitempty"`
+	Tags            []string          `json:"tags,omitempty"`
+	CreatedAt       *time.Time        `json:"created_at,omitempty"`
+	CreatedBy       string            `json:"created_by,omitempty"`
+	UpdatedAt       *time.Time        `json:"updated_at,omitempty"`
+	UpdatedBy       string            `json:"updated_by,omitempty"`
 	Revision        uint64            `json:"revision"`
 	ProjectRevision uint64            `json:"project_revision"`
 	Fields          map[string]string `json:"fields"`
@@ -58,11 +73,17 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if !model.ValidSecret(req.Name) {
+	slug, displayName := resolveCreateIdentity(req.Slug, req.Name, req.DisplayName)
+	if !model.ValidSecret(slug) {
 		writeError(w, http.StatusBadRequest, codeInvalidArgument, "invalid secret name", nil)
 		return
 	}
-	if !s.requireEditSecret(w, r, "secret_create", project, env, req.Name) {
+	displayName, description, owner, tags, err := normalizeMetadata(displayName, req.Description, req.Owner, req.Tags)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, err.Error(), nil)
+		return
+	}
+	if !s.requireEditSecret(w, r, "secret_create", project, env, slug) {
 		return
 	}
 	if req.Fields == nil {
@@ -96,8 +117,11 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "environment not found", nil)
 		return
 	}
-	if _, ok := envMeta.Secrets[req.Name]; ok {
-		writeError(w, http.StatusConflict, codeConflict, "secret already exists", nil)
+	if _, ok := envMeta.Secrets[slug]; ok {
+		writeError(w, http.StatusConflict, codeConflict, "secret already exists", map[string]any{
+			"slug":           slug,
+			"suggested_slug": suggestAvailableSlug(slug, takenSet(envMeta.Secrets), 128),
+		})
 		return
 	}
 	id, err := model.NewSecretID()
@@ -106,11 +130,12 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now().UTC()
+	principal := principalFrom(r.Context())
 	doc := model.NewSecretDocument(project, env, id, now)
 	for name, value := range req.Fields {
 		doc.Fields[name] = model.FieldEntry{Value: value, UpdatedAt: now}
 	}
-	envMeta.Secrets[req.Name] = secretMeta(doc)
+	envMeta.Secrets[slug] = newSecretMeta(doc, displayName, description, owner, tags, principal.Name, principal.Name, now)
 	index.Envs[env] = envMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{doc}, nil, func(model.Record) audit.Event {
@@ -118,7 +143,7 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 			Op:         "secret_create",
 			Project:    project,
 			Env:        env,
-			Secret:     req.Name,
+			Secret:     slug,
 			Fields:     secretFieldNames(doc.Fields),
 			Decision:   "allow",
 			Revision:   doc.Revision,
@@ -129,11 +154,13 @@ func (s *Server) createSecret(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Env: env, Secret: req.Name})
+	s.notifyChange(ctx, refresh.Change{Kind: refresh.KindSecretChange, Project: project, Env: env, Secret: slug})
 	writeJSON(w, http.StatusCreated, createSecretResponse{
 		Project:         project,
 		Env:             env,
-		Secret:          req.Name,
+		Secret:          slug,
+		Slug:            slug,
+		DisplayName:     displayName,
 		Revision:        doc.Revision,
 		ProjectRevision: rec.Revision,
 	})
@@ -185,10 +212,20 @@ func (s *Server) getSecret(w http.ResponseWriter, r *http.Request) {
 		s.auditUnavailable(w)
 		return
 	}
+	meta := index.Envs[env].Secrets[secretName]
 	writeJSON(w, http.StatusOK, secretResponse{
 		Project:         project,
 		Env:             env,
 		Secret:          secretName,
+		Slug:            secretName,
+		DisplayName:     model.DisplayNameOrSlug(meta.DisplayName, secretName),
+		Description:     meta.Description,
+		Owner:           meta.Owner,
+		Tags:            meta.Tags,
+		CreatedAt:       timeOrNil(meta.CreatedAt),
+		CreatedBy:       meta.CreatedBy,
+		UpdatedAt:       timeOrNil(meta.UpdatedAt),
+		UpdatedBy:       meta.UpdatedBy,
 		Revision:        doc.Revision,
 		ProjectRevision: index.Revision,
 		Fields:          fields,
@@ -269,7 +306,13 @@ func (s *Server) putSecret(w http.ResponseWriter, r *http.Request) {
 		doc.Fields[name] = model.FieldEntry{Value: value, UpdatedAt: now}
 	}
 	envMeta := index.Envs[env]
-	envMeta.Secrets[secretName] = secretMeta(*doc)
+	oldMeta, existed := envMeta.Secrets[secretName]
+	actor := principalFrom(ctx).Name
+	if existed {
+		envMeta.Secrets[secretName] = updateSecretMeta(oldMeta, *doc, actor, now)
+	} else {
+		envMeta.Secrets[secretName] = newSecretMeta(*doc, secretName, "", "", nil, actor, actor, now)
+	}
 	index.Envs[env] = envMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
@@ -430,7 +473,8 @@ func (s *Server) copySecret(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, codeNotFound, "target environment not found", nil)
 		return
 	}
-	_, overwriting := targetEnvMeta.Secrets[targetSecret]
+	sourceMeta := index.Envs[env].Secrets[secretName]
+	targetMeta, overwriting := targetEnvMeta.Secrets[targetSecret]
 	if overwriting && !req.Overwrite {
 		writeError(w, http.StatusConflict, "secret_exists", "target secret already exists", map[string]any{
 			"env":    targetEnv,
@@ -470,7 +514,12 @@ func (s *Server) copySecret(w http.ResponseWriter, r *http.Request) {
 	for name, entry := range sourceDoc.Fields {
 		targetDoc.Fields[name] = model.FieldEntry{Value: entry.Value, UpdatedAt: now}
 	}
-	targetEnvMeta.Secrets[targetSecret] = secretMeta(targetDoc)
+	actor := principalFrom(ctx).Name
+	if overwriting {
+		targetEnvMeta.Secrets[targetSecret] = updateSecretMeta(targetMeta, targetDoc, actor, now)
+	} else {
+		targetEnvMeta.Secrets[targetSecret] = copiedSecretMeta(sourceMeta, targetDoc, targetSecret, actor, now)
+	}
 	index.Envs[targetEnv] = targetEnvMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{targetDoc}, nil, func(committed model.Record) audit.Event {
@@ -507,13 +556,36 @@ func (s *Server) copySecret(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func secretMeta(doc model.SecretDocument) model.SecretMeta {
-	fields := secretFieldNames(doc.Fields)
-	sort.Strings(fields)
+func newSecretMeta(doc model.SecretDocument, displayName, description, owner string, tags []string, createdBy, updatedBy string, now time.Time) model.SecretMeta {
 	return model.SecretMeta{
-		ID:        doc.ID,
-		Revision:  doc.Revision,
-		UpdatedAt: doc.UpdatedAt,
-		Fields:    fields,
+		ID:          doc.ID,
+		Revision:    doc.Revision,
+		UpdatedAt:   doc.UpdatedAt,
+		Fields:      secretFieldNames(doc.Fields),
+		DisplayName: displayName,
+		Description: description,
+		Owner:       owner,
+		Tags:        tags,
+		CreatedAt:   now,
+		CreatedBy:   createdBy,
+		UpdatedBy:   updatedBy,
 	}
+}
+
+func updateSecretMeta(existing model.SecretMeta, doc model.SecretDocument, updatedBy string, now time.Time) model.SecretMeta {
+	existing.ID = doc.ID
+	existing.Revision = doc.Revision
+	existing.UpdatedAt = doc.UpdatedAt
+	existing.Fields = secretFieldNames(doc.Fields)
+	existing.UpdatedBy = updatedBy
+	_ = now
+	return existing
+}
+
+func copiedSecretMeta(source model.SecretMeta, doc model.SecretDocument, targetSlug, actor string, now time.Time) model.SecretMeta {
+	displayName := source.DisplayName
+	if displayName == "" {
+		displayName = targetSlug
+	}
+	return newSecretMeta(doc, displayName, source.Description, source.Owner, source.Tags, actor, actor, now)
 }

@@ -4,11 +4,13 @@ import { ApiError, api, describeError, type SecretSummary } from '../api'
 import { SecretDetail } from '../components/SecretDetail'
 import SecretFieldsEditor from '../components/SecretFieldsEditor'
 import { ErrorState } from '../components/States'
+import SlugFields from '../components/SlugFields'
 import { ArrowRightIcon, DatabaseIcon, LockIcon, PlusIcon, SearchIcon } from '../components/icons'
 import { Pager } from '../components/Pager'
-import { Badge, Button, Dialog, Field, Input, Panel, PanelHeader, RoleBadge, Select, cx, type RoleName } from '../components/ui'
+import { Badge, Button, Dialog, Panel, PanelHeader, RoleBadge, Select, cx, type RoleName } from '../components/ui'
 import { plural, relativeTime } from '../format'
 import { useApi } from '../hooks/useApi'
+import { useSlugDraft } from '../hooks/useSlugDraft'
 import { paginate } from '../pagination'
 import {
   canCreateSecret,
@@ -19,6 +21,7 @@ import {
   type MeOutlet,
 } from '../permissions'
 import { invalidate } from '../refresh'
+import { isValidSlug } from '../slug'
 
 const PAGE_SIZE = 20
 
@@ -52,8 +55,10 @@ function SecretRow({
         <LockIcon className="h-4 w-4" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono text-sm font-medium text-ink">{secret}</span>
+        <span className="block truncate text-sm font-medium text-ink">{summary.display_name ?? secret}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-2xs text-muted">
+          <span className="font-mono">{summary.slug ?? secret}</span>
+          <span className="h-0.5 w-0.5 rounded-full bg-line-strong" />
           <span>{plural(summary.fields.length, 'field', 'fields')}</span>
           <span className="h-0.5 w-0.5 rounded-full bg-line-strong" />
           <span>{relativeTime(summary.updated_at)}</span>
@@ -106,7 +111,8 @@ export default function Environment() {
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
+  const secretDraft = useSlugDraft('secret')
+  const [serverSuggestion, setServerSuggestion] = useState<string | null>(null)
   const [createFields, setCreateFields] = useState<Record<string, string> | null>({})
   const [busy, setBusy] = useState(false)
   const [createError, setCreateError] = useState<{ code: string; message: string } | null>(null)
@@ -115,7 +121,8 @@ export default function Environment() {
     setFilter('')
     setPage(1)
     setCreating(false)
-    setName('')
+    secretDraft.reset()
+    setServerSuggestion(null)
     setCreateFields({})
     setCreateError(null)
   }, [project, env])
@@ -138,8 +145,11 @@ export default function Environment() {
     navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(next)}`)
   }
 
+  const takenSecretSlugs = envMeta === undefined ? [] : Object.keys(envMeta.secrets)
+
   function openCreate() {
-    setName('')
+    secretDraft.reset()
+    setServerSuggestion(null)
     setCreateFields({})
     setCreateError(null)
     setCreating(true)
@@ -150,16 +160,26 @@ export default function Environment() {
       return
     }
     setCreating(false)
-    setName('')
+    secretDraft.reset()
+    setServerSuggestion(null)
     setCreateFields({})
     setCreateError(null)
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const secret = name.trim()
-    if (secret === '') {
+    const displayName = secretDraft.displayName.trim()
+    const slug = secretDraft.slug.trim()
+    if (displayName === '') {
       setCreateError({ code: 'invalid_argument', message: 'Enter a secret name.' })
+      return
+    }
+    if (!isValidSlug(slug, 'secret')) {
+      setCreateError({ code: 'invalid_argument', message: 'Enter a valid secret slug.' })
+      return
+    }
+    if (takenSecretSlugs.includes(slug) && serverSuggestion === null) {
+      setCreateError({ code: 'conflict', message: `Slug ${slug} is already taken.` })
       return
     }
     if (createFields === null) {
@@ -169,15 +189,18 @@ export default function Environment() {
     setBusy(true)
     setCreateError(null)
     try {
-      await api.createSecret(project, env, secret, createFields)
+      const created = await api.createSecret(project, env, { slug, displayName, fields: createFields })
       invalidate()
       setCreating(false)
-      navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`)
+      navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(created.secret)}`)
     } catch (reason) {
       const described = describeError(reason)
+      if (reason instanceof ApiError && typeof reason.details?.suggested_slug === 'string') {
+        setServerSuggestion(reason.details.suggested_slug)
+      }
       setCreateError({
         code: reason instanceof ApiError ? reason.code : 'network',
-        message: described.message,
+        message: `${described.message} ${described.action}`.trim(),
       })
     } finally {
       setBusy(false)
@@ -219,7 +242,7 @@ export default function Environment() {
         <div className="min-w-0">
           <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Environment</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="truncate font-mono text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{env}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{envMeta?.display_name ?? env}</h1>
             {headerRole !== null ? (
               <RoleBadge role={headerRole} />
             ) : envMeta !== undefined && Object.keys(envMeta.secrets).length > 0 ? (
@@ -237,6 +260,7 @@ export default function Environment() {
           </p>
           {envMeta !== undefined && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <Badge tone="neutral">slug {envMeta.slug ?? env}</Badge>
               <Badge tone="neutral">{plural(secrets.length, 'secret', 'secrets')}</Badge>
               <Badge tone="neutral">created {relativeTime(envMeta.created_at)}</Badge>
             </div>
@@ -254,7 +278,7 @@ export default function Environment() {
               >
                 {envNames.map((name) => (
                   <option key={name} value={name}>
-                    {name}
+                    {data?.envs[name]?.display_name ?? name}
                   </option>
                 ))}
               </Select>
@@ -436,18 +460,23 @@ export default function Environment() {
         }
       >
         <form id="create-secret" onSubmit={create} className="space-y-3">
-          <Field label="Secret name" htmlFor="new-secret" hint="Use lowercase names with dots, dashes or underscores.">
-            <Input
-              id="new-secret"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="database"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              className="font-mono"
-            />
-          </Field>
+          <SlugFields
+            kind="secret"
+            idPrefix="new-secret"
+            displayName={secretDraft.displayName}
+            slug={secretDraft.slug}
+            onDisplayNameChange={secretDraft.setDisplayName}
+            onSlugChange={secretDraft.setSlug}
+            onApplySuggestion={(value) => {
+              secretDraft.applySlug(value)
+              setServerSuggestion(null)
+              setCreateError(null)
+            }}
+            taken={takenSecretSlugs}
+            serverSuggestion={serverSuggestion}
+            disabled={busy}
+            namePlaceholder="Database (production)"
+          />
           <div className="pt-1">
             <SecretFieldsEditor initialFields={{}} onChange={setCreateFields} hint="new secret" disabled={busy} />
           </div>

@@ -66,7 +66,9 @@ function ProjectTree({ projects }: { projects: ProjectSummary[] }) {
     <div className="mt-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto">
       {projects.map((project) => {
         const envs = project.envs ?? []
-        const isActiveProject = project.name === activeProject
+        const projectSlug = project.slug ?? project.name
+        const projectName = project.display_name ?? projectSlug
+        const isActiveProject = projectSlug === activeProject
         const isExpanded = expanded[project.name] === true
         return (
           <div key={project.name}>
@@ -86,7 +88,7 @@ function ProjectTree({ projects }: { projects: ProjectSummary[] }) {
               )}
               <NavLink
                 end
-                to={`/projects/${encodeURIComponent(project.name)}`}
+                to={`/projects/${encodeURIComponent(projectSlug)}`}
                 className={({ isActive }) =>
                   cx(
                     'flex min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1.5 text-xs transition-colors',
@@ -97,17 +99,21 @@ function ProjectTree({ projects }: { projects: ProjectSummary[] }) {
                 {({ isActive }) => (
                   <>
                     <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', isActive || isActiveProject ? 'bg-accent-soft' : 'bg-slate-600')} />
-                    <span className="truncate font-mono">{project.name}</span>
+                    <span className="min-w-0 flex-1 truncate" title={projectSlug}>{projectName}</span>
                     <span className="ml-auto text-[10px] text-slate-500">{project.secret_count}</span>
                   </>
                 )}
               </NavLink>
             </div>
             {isExpanded &&
-              envs.map((env) => (
+              envs.map((env) => {
+                const envSlug = env.slug ?? env.name
+                const envName = env.display_name ?? envSlug
+                return (
                 <NavLink
                   key={env.name}
-                  to={`/projects/${encodeURIComponent(project.name)}/envs/${encodeURIComponent(env.name)}`}
+                  to={`/projects/${encodeURIComponent(projectSlug)}/envs/${encodeURIComponent(envSlug)}`}
+                  title={envSlug}
                   className={({ isActive }) =>
                     cx(
                       'ml-[18px] flex items-center gap-2 border-l border-white/10 py-1 pl-3 pr-2 text-xs transition-colors',
@@ -115,10 +121,11 @@ function ProjectTree({ projects }: { projects: ProjectSummary[] }) {
                     )
                   }
                 >
-                  <span className="truncate font-mono">{env.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{envName}</span>
                   <span className="ml-auto text-[10px] text-slate-500">{env.secret_count}</span>
                 </NavLink>
-              ))}
+                )
+              })}
           </div>
         )
       })}

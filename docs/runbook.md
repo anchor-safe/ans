@@ -499,6 +499,12 @@ Identity and role management are documented in `docs/auth.md`.
 - Upgrade order: this release changes the schema and grammar; back up, recreate the store, update manifests, then create identities.
 - Lockout check: if every scoped admin is revoked, the root token still works.
 
+### Entity slugs and metadata
+
+- Project, environment and secret keys are immutable slugs; URLs, CLI and `<ans:project/env/secret#field>` references keep using them. Display names (`display_name`), descriptions, owners, tags and actor/timestamp metadata are additive fields in the encrypted project index; old records fall back to `display_name=slug` without migration.
+- Create requests still accept legacy `{"name":"<slug>"}`; new requests use `{"slug":"<slug>","display_name":"<name>",...}`. Duplicate slugs return 409 `conflict` with `error.details.suggested_slug`.
+- Metadata updates use `PATCH /v1/projects/{p}`, `PATCH /v1/projects/{p}/envs/{e}` or `PATCH /v1/projects/{p}/envs/{e}/secrets/{s}` with any subset of `display_name`, `description`, `owner`, `tags`; audit ops are `project_metadata`, `env_metadata` and `secret_metadata`. Secret field writes and copy preserve metadata.
+
 ### Usage references, checks and server-side copy
 
 - `POST /v1/usages` and `ans usage register --kind <argocd|ansible|gitlab|other> --name <name> [--namespace ns --project p --repo repo --path path --revision rev --owner team] <ref>...` record where and by whom a secret is used; `--clear` removes the record. The token needs the registration capability (`ans token create --can-register-apps`) and view access to every referenced secret; `registered_by` is filled from the token. Legacy `POST /v1/applications/refs` remains compatible and appears as kind `argocd`.

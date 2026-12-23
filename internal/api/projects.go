@@ -16,15 +16,26 @@ import (
 
 type projectEnvSummary struct {
 	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	DisplayName string `json:"display_name"`
 	SecretCount int    `json:"secret_count"`
 }
 
 type projectSummary struct {
 	Name        string              `json:"name"`
+	Slug        string              `json:"slug"`
+	DisplayName string              `json:"display_name"`
 	Revision    uint64              `json:"revision"`
 	EnvCount    int                 `json:"env_count"`
 	SecretCount int                 `json:"secret_count"`
 	Envs        []projectEnvSummary `json:"envs"`
+	Description string              `json:"description,omitempty"`
+	Owner       string              `json:"owner,omitempty"`
+	Tags        []string            `json:"tags,omitempty"`
+	CreatedAt   *time.Time          `json:"created_at,omitempty"`
+	CreatedBy   string              `json:"created_by,omitempty"`
+	UpdatedAt   *time.Time          `json:"updated_at,omitempty"`
+	UpdatedBy   string              `json:"updated_by,omitempty"`
 }
 
 type listProjectsResponse struct {
@@ -32,41 +43,86 @@ type listProjectsResponse struct {
 }
 
 type projectSecretView struct {
-	Revision  uint64    `json:"revision"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Fields    []string  `json:"fields"`
+	Revision    uint64     `json:"revision"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Fields      []string   `json:"fields"`
+	Slug        string     `json:"slug"`
+	DisplayName string     `json:"display_name"`
+	Description string     `json:"description,omitempty"`
+	Owner       string     `json:"owner,omitempty"`
+	Tags        []string   `json:"tags,omitempty"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	CreatedBy   string     `json:"created_by,omitempty"`
+	UpdatedBy   string     `json:"updated_by,omitempty"`
 }
 
 type projectEnvView struct {
 	Description string                       `json:"description,omitempty"`
 	CreatedAt   time.Time                    `json:"created_at"`
 	Secrets     map[string]projectSecretView `json:"secrets"`
+	Slug        string                       `json:"slug"`
+	DisplayName string                       `json:"display_name"`
+	Owner       string                       `json:"owner,omitempty"`
+	Tags        []string                     `json:"tags,omitempty"`
+	CreatedBy   string                       `json:"created_by,omitempty"`
+	UpdatedAt   *time.Time                   `json:"updated_at,omitempty"`
+	UpdatedBy   string                       `json:"updated_by,omitempty"`
 }
 
 type projectResponse struct {
-	Project  string                    `json:"project"`
-	Revision uint64                    `json:"revision"`
-	Envs     map[string]projectEnvView `json:"envs"`
+	Project     string                    `json:"project"`
+	Slug        string                    `json:"slug"`
+	DisplayName string                    `json:"display_name"`
+	Description string                    `json:"description,omitempty"`
+	Owner       string                    `json:"owner,omitempty"`
+	Tags        []string                  `json:"tags,omitempty"`
+	CreatedAt   *time.Time                `json:"created_at,omitempty"`
+	CreatedBy   string                    `json:"created_by,omitempty"`
+	UpdatedAt   *time.Time                `json:"updated_at,omitempty"`
+	UpdatedBy   string                    `json:"updated_by,omitempty"`
+	Revision    uint64                    `json:"revision"`
+	Envs        map[string]projectEnvView `json:"envs"`
 }
 
 type createProjectRequest struct {
-	Name string `json:"name"`
+	Name        string   `json:"name"`
+	Slug        string   `json:"slug"`
+	DisplayName string   `json:"display_name"`
+	Description string   `json:"description,omitempty"`
+	Owner       string   `json:"owner,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
 }
 
 type createProjectResponse struct {
-	Name     string `json:"name"`
-	Revision uint64 `json:"revision"`
+	Name        string `json:"name"`
+	Slug        string `json:"slug"`
+	DisplayName string `json:"display_name"`
+	Revision    uint64 `json:"revision"`
 }
 
 type createEnvRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
+	Name        string   `json:"name"`
+	Slug        string   `json:"slug"`
+	DisplayName string   `json:"display_name"`
+	Description string   `json:"description,omitempty"`
+	Owner       string   `json:"owner,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
 }
 
 type createEnvResponse struct {
-	Project  string `json:"project"`
-	Env      string `json:"env"`
-	Revision uint64 `json:"revision"`
+	Project     string `json:"project"`
+	Env         string `json:"env"`
+	Slug        string `json:"slug"`
+	DisplayName string `json:"display_name"`
+	Revision    uint64 `json:"revision"`
+}
+
+func timeOrNil(value time.Time) *time.Time {
+	if value.IsZero() {
+		return nil
+	}
+	copied := value
+	return &copied
 }
 
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
@@ -79,19 +135,52 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if !requireProject(w, req.Name) {
+	slug, displayName := resolveCreateIdentity(req.Slug, req.Name, req.DisplayName)
+	if !requireProject(w, slug) {
+		return
+	}
+	displayName, description, owner, tags, err := normalizeMetadata(displayName, req.Description, req.Owner, req.Tags)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, err.Error(), nil)
 		return
 	}
 
 	ctx := r.Context()
-	unlock := s.projectLocks.lock(req.Name)
+	unlock := s.projectLocks.lock(slug)
 	defer unlock()
 
-	index := model.NewIndex(req.Name)
-	rec, err := s.putProject(ctx, req.Name, index, 0, nil, nil, func(committed model.Record) audit.Event {
+	existing, err := s.store.ListProjects(ctx)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	taken := make(map[string]struct{}, len(existing))
+	for _, item := range existing {
+		taken[item.Name] = struct{}{}
+	}
+	if _, exists := taken[slug]; exists {
+		writeError(w, http.StatusConflict, codeConflict, "project already exists", map[string]any{
+			"slug":           slug,
+			"suggested_slug": suggestAvailableSlug(slug, taken, 63),
+		})
+		return
+	}
+
+	now := s.now().UTC()
+	principal := principalFrom(r.Context())
+	index := model.NewIndex(slug)
+	index.DisplayName = displayName
+	index.Description = description
+	index.Owner = owner
+	index.Tags = tags
+	index.CreatedAt = now
+	index.CreatedBy = principal.Name
+	index.UpdatedAt = now
+	index.UpdatedBy = principal.Name
+	rec, err := s.putProject(ctx, slug, index, 0, nil, nil, func(committed model.Record) audit.Event {
 		return audit.Event{
 			Op:         "project_create",
-			Project:    req.Name,
+			Project:    slug,
 			Decision:   "allow",
 			Revision:   committed.Revision,
 			DurationMS: time.Since(start).Milliseconds(),
@@ -101,7 +190,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, createProjectResponse{Name: req.Name, Revision: rec.Revision})
+	writeJSON(w, http.StatusCreated, createProjectResponse{Name: slug, Slug: slug, DisplayName: displayName, Revision: rec.Revision})
 }
 
 func (s *Server) createEnv(w http.ResponseWriter, r *http.Request) {
@@ -118,11 +207,13 @@ func (s *Server) createEnv(w http.ResponseWriter, r *http.Request) {
 		writeDecodeError(w, err)
 		return
 	}
-	if !requireEnv(w, req.Name) {
+	slug, displayName := resolveCreateIdentity(req.Slug, req.Name, req.DisplayName)
+	if !requireEnv(w, slug) {
 		return
 	}
-	if len(req.Description) > 256 {
-		writeError(w, http.StatusBadRequest, codeInvalidArgument, "environment description is too long", nil)
+	displayName, description, owner, tags, err := normalizeMetadata(displayName, req.Description, req.Owner, req.Tags)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeInvalidArgument, err.Error(), nil)
 		return
 	}
 
@@ -139,18 +230,29 @@ func (s *Server) createEnv(w http.ResponseWriter, r *http.Request) {
 		s.failDecrypt(w, err)
 		return
 	}
-	if _, ok := index.Envs[req.Name]; ok {
-		writeError(w, http.StatusConflict, codeConflict, "environment already exists", nil)
+	if _, ok := index.Envs[slug]; ok {
+		writeError(w, http.StatusConflict, codeConflict, "environment already exists", map[string]any{
+			"slug":           slug,
+			"suggested_slug": suggestAvailableSlug(slug, takenSet(index.Envs), 63),
+		})
 		return
 	}
 	now := s.now().UTC()
-	index.Envs[req.Name] = model.NewEnvMeta(req.Description, now)
+	principal := principalFrom(r.Context())
+	envMeta := model.NewEnvMeta(description, now)
+	envMeta.DisplayName = displayName
+	envMeta.Owner = owner
+	envMeta.Tags = tags
+	envMeta.CreatedBy = principal.Name
+	envMeta.UpdatedAt = now
+	envMeta.UpdatedBy = principal.Name
+	index.Envs[slug] = envMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, nil, nil, func(committed model.Record) audit.Event {
 		return audit.Event{
 			Op:         "env_create",
 			Project:    project,
-			Env:        req.Name,
+			Env:        slug,
 			Decision:   "allow",
 			Revision:   committed.Revision,
 			DurationMS: time.Since(start).Milliseconds(),
@@ -160,7 +262,7 @@ func (s *Server) createEnv(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, createEnvResponse{Project: project, Env: req.Name, Revision: rec.Revision})
+	writeJSON(w, http.StatusCreated, createEnvResponse{Project: project, Env: slug, Slug: slug, DisplayName: displayName, Revision: rec.Revision})
 }
 
 func (s *Server) deleteEnv(w http.ResponseWriter, r *http.Request) {
@@ -246,17 +348,31 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if visible > 0 || envWide {
-				envs = append(envs, projectEnvSummary{Name: env, SecretCount: visible})
+				envs = append(envs, projectEnvSummary{
+					Name:        env,
+					Slug:        env,
+					DisplayName: model.DisplayNameOrSlug(envMeta.DisplayName, env),
+					SecretCount: visible,
+				})
 				secretCount += visible
 			}
 		}
 		sort.Slice(envs, func(i, j int) bool { return envs[i].Name < envs[j].Name })
 		out = append(out, projectSummary{
 			Name:        item.Name,
+			Slug:        item.Name,
+			DisplayName: model.DisplayNameOrSlug(index.DisplayName, item.Name),
 			Revision:    index.Revision,
 			EnvCount:    len(envs),
 			SecretCount: secretCount,
 			Envs:        envs,
+			Description: index.Description,
+			Owner:       index.Owner,
+			Tags:        index.Tags,
+			CreatedAt:   timeOrNil(index.CreatedAt),
+			CreatedBy:   index.CreatedBy,
+			UpdatedAt:   timeOrNil(index.UpdatedAt),
+			UpdatedBy:   index.UpdatedBy,
 		})
 	}
 	if err := s.emitCritical(r.Context(), audit.Event{Op: "list_projects", Decision: "allow", DurationMS: time.Since(start).Milliseconds()}); err != nil {
@@ -302,11 +418,34 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 			}
 			fields := append([]string{}, meta.Fields...)
 			sort.Strings(fields)
-			secrets[name] = projectSecretView{Revision: meta.Revision, UpdatedAt: meta.UpdatedAt, Fields: fields}
+			secrets[name] = projectSecretView{
+				Revision:    meta.Revision,
+				UpdatedAt:   meta.UpdatedAt,
+				Fields:      fields,
+				Slug:        name,
+				DisplayName: model.DisplayNameOrSlug(meta.DisplayName, name),
+				Description: meta.Description,
+				Owner:       meta.Owner,
+				Tags:        meta.Tags,
+				CreatedAt:   timeOrNil(meta.CreatedAt),
+				CreatedBy:   meta.CreatedBy,
+				UpdatedBy:   meta.UpdatedBy,
+			}
 			names = append(names, env+"/"+name)
 		}
 		if envWide || len(secrets) > 0 {
-			envs[env] = projectEnvView{Description: envMeta.Description, CreatedAt: envMeta.CreatedAt, Secrets: secrets}
+			envs[env] = projectEnvView{
+				Description: envMeta.Description,
+				CreatedAt:   envMeta.CreatedAt,
+				Secrets:     secrets,
+				Slug:        env,
+				DisplayName: model.DisplayNameOrSlug(envMeta.DisplayName, env),
+				Owner:       envMeta.Owner,
+				Tags:        envMeta.Tags,
+				CreatedBy:   envMeta.CreatedBy,
+				UpdatedAt:   timeOrNil(envMeta.UpdatedAt),
+				UpdatedBy:   envMeta.UpdatedBy,
+			}
 		}
 	}
 	if !projectWide && len(envs) == 0 {
@@ -327,7 +466,20 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		s.auditUnavailable(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, projectResponse{Project: project, Revision: index.Revision, Envs: envs})
+	writeJSON(w, http.StatusOK, projectResponse{
+		Project:     project,
+		Slug:        project,
+		DisplayName: model.DisplayNameOrSlug(index.DisplayName, project),
+		Description: index.Description,
+		Owner:       index.Owner,
+		Tags:        index.Tags,
+		CreatedAt:   timeOrNil(index.CreatedAt),
+		CreatedBy:   index.CreatedBy,
+		UpdatedAt:   timeOrNil(index.UpdatedAt),
+		UpdatedBy:   index.UpdatedBy,
+		Revision:    index.Revision,
+		Envs:        envs,
+	})
 }
 
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {

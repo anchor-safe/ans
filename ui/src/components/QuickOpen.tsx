@@ -10,6 +10,8 @@ export interface QuickEntry {
   id: string
   kind: QuickEntryKind
   label: string
+  subtitle?: string
+  search?: string
   path: string
   reference?: string
 }
@@ -20,31 +22,54 @@ export function buildQuickEntries(projects: ProjectSummary[], details: Project[]
   const byName = new Map(details.map((project) => [project.project, project]))
   const entries: QuickEntry[] = []
   for (const summary of [...projects].sort((a, b) => a.name.localeCompare(b.name))) {
-    const projectPath = `/projects/${encodeURIComponent(summary.name)}`
-    entries.push({ id: `project:${summary.name}`, kind: 'project', label: summary.name, path: projectPath })
+    const projectSlug = summary.slug ?? summary.name
+    const projectName = summary.display_name ?? projectSlug
+    const projectPath = `/projects/${encodeURIComponent(projectSlug)}`
+    entries.push({
+      id: `project:${projectSlug}`,
+      kind: 'project',
+      label: projectName,
+      subtitle: projectName === projectSlug ? undefined : projectSlug,
+      search: [projectName, projectSlug, summary.description, ...(summary.tags ?? [])].filter(Boolean).join(' '),
+      path: projectPath,
+    })
     const detail = byName.get(summary.name)
     if (detail === undefined) {
       continue
     }
-    for (const envName of Object.keys(detail.envs).sort()) {
-      const env = detail.envs[envName]
-      const envPath = `${projectPath}/envs/${encodeURIComponent(envName)}`
-      entries.push({ id: `env:${summary.name}/${envName}`, kind: 'env', label: `${summary.name}/${envName}`, path: envPath })
-      for (const secretName of Object.keys(env.secrets).sort()) {
-        const secret = env.secrets[secretName]
-        const secretPath = `${envPath}/secrets/${encodeURIComponent(secretName)}`
+    for (const envSlug of Object.keys(detail.envs).sort()) {
+      const env = detail.envs[envSlug]
+      const envSlugValue = env.slug ?? envSlug
+      const envName = env.display_name ?? envSlugValue
+      const envPath = `${projectPath}/envs/${encodeURIComponent(envSlugValue)}`
+      entries.push({
+        id: `env:${projectSlug}/${envSlugValue}`,
+        kind: 'env',
+        label: envName,
+        subtitle: `${projectSlug}/${envSlugValue}`,
+        search: [envName, envSlugValue, projectSlug, env.description].filter(Boolean).join(' '),
+        path: envPath,
+      })
+      for (const secretSlug of Object.keys(env.secrets).sort()) {
+        const secret = env.secrets[secretSlug]
+        const secretSlugValue = secret.slug ?? secretSlug
+        const secretName = secret.display_name ?? secretSlugValue
+        const secretPath = `${envPath}/secrets/${encodeURIComponent(secretSlugValue)}`
         entries.push({
-          id: `secret:${summary.name}/${envName}/${secretName}`,
+          id: `secret:${projectSlug}/${envSlugValue}/${secretSlugValue}`,
           kind: 'secret',
-          label: `${summary.name}/${envName}/${secretName}`,
+          label: secretName,
+          subtitle: `${projectSlug}/${envSlugValue}/${secretSlugValue}`,
+          search: [secretName, secretSlugValue, secret.description, secret.owner, ...(secret.tags ?? [])].filter(Boolean).join(' '),
           path: secretPath,
         })
         for (const field of [...secret.fields].sort()) {
-          const scope = `${summary.name}/${envName}/${secretName}#${field}`
+          const scope = `${projectSlug}/${envSlugValue}/${secretSlugValue}#${field}`
           entries.push({
             id: `field:${scope}`,
             kind: 'field',
             label: scope,
+            search: [scope, secretName, ...(secret.tags ?? [])].filter(Boolean).join(' '),
             path: secretPath,
             reference: `<ans:${scope}>`,
           })
@@ -60,7 +85,14 @@ export function buildQuickEntries(projects: ProjectSummary[], details: Project[]
 
 export function filterQuickEntries(entries: QuickEntry[], query: string): QuickEntry[] {
   const needle = query.trim().toLowerCase()
-  const matched = needle === '' ? entries : entries.filter((entry) => entry.label.toLowerCase().includes(needle))
+  const matched =
+    needle === ''
+      ? entries
+      : entries.filter((entry) =>
+          [entry.label, entry.subtitle, entry.search]
+            .filter((value): value is string => value !== undefined)
+            .some((value) => value.toLowerCase().includes(needle)),
+        )
   return matched.slice(0, 50)
 }
 
@@ -240,7 +272,10 @@ export default function QuickOpen({ projects }: { projects: ProjectSummary[] }) 
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
                 >
                   <Badge tone={entry.kind === 'field' ? 'accent' : 'neutral'}>{entry.kind}</Badge>
-                  <span className="truncate font-mono text-xs text-ink">{entry.label}</span>
+                  <span className="min-w-0 flex flex-col">
+                    <span className={entry.kind === 'field' ? 'truncate font-mono text-xs text-ink' : 'truncate text-xs text-ink'}>{entry.label}</span>
+                    {entry.subtitle !== undefined && <span className="truncate font-mono text-[10px] text-muted">{entry.subtitle}</span>}
+                  </span>
                 </button>
                 {entry.reference !== undefined && (
                   <IconButton

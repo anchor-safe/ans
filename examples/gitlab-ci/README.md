@@ -12,12 +12,12 @@ optional tiny image from [`Dockerfile`](Dockerfile) and push it to your
 registry:
 
 ```bash
-docker build -t registry.example.com/devops/ans-deploy:0.8.0 examples/gitlab-ci
-docker push registry.example.com/devops/ans-deploy:0.8.0
+docker build -t registry.example.com/devops/ans-deploy:0.9.0 examples/gitlab-ci
+docker push registry.example.com/devops/ans-deploy:0.9.0
 ```
 
 It copies `/usr/local/bin/ans` from the released
-`ghcr.io/anchor-safe/ans-backend:0.8.0` image into `alpine/k8s:1.31.0`.
+`ghcr.io/anchor-safe/ans-backend:0.9.0` image into `alpine/k8s:1.31.0`.
 Alternatively, copy the same binary into your existing deploy image.
 
 ## 2. Configure GitLab CI/CD Variables
@@ -36,7 +36,7 @@ project's CI/CD settings):
 | Variable | Example | Purpose |
 |---|---|---|
 | `ANS_BACKEND` | `https://ans.example.com` | Anchor Safe API URL |
-| `ANS_DEPLOY_IMAGE` | `registry.example.com/devops/ans-deploy:0.8.0` | Job image |
+| `ANS_DEPLOY_IMAGE` | `registry.example.com/devops/ans-deploy:0.9.0` | Job image |
 | `KUBE_NAMESPACE` | `payments` | Target namespace |
 
 Existing non-secret environment variables can stay in GitLab CI/CD Variables.

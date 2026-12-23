@@ -80,13 +80,14 @@ describe('QuickOpen', () => {
 
   it('builds and filters metadata-only entries including field references', () => {
     const entries = buildQuickEntries([summary], [detail])
-    expect(entries.map((entry) => [entry.kind, entry.label])).toEqual([
-      ['project', 'payments'],
-      ['env', 'payments/prod'],
-      ['secret', 'payments/prod/database'],
-      ['field', 'payments/prod/database#password'],
-      ['field', 'payments/prod/database#user'],
+    expect(entries.map((entry) => [entry.kind, entry.label, entry.subtitle])).toEqual([
+      ['project', 'payments', undefined],
+      ['env', 'prod', 'payments/prod'],
+      ['secret', 'database', 'payments/prod/database'],
+      ['field', 'payments/prod/database#password', undefined],
+      ['field', 'payments/prod/database#user', undefined],
     ])
+    expect(filterQuickEntries(entries, 'payments/prod/database')).toHaveLength(3)
     const password = filterQuickEntries(entries, 'password')
     expect(password).toHaveLength(1)
     expect(password[0].reference).toBe('<ans:payments/prod/database#password>')

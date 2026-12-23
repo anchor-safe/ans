@@ -98,6 +98,16 @@ export function describeError(error: unknown): ErrorDescription {
         if (error.code === 'secret_exists') {
           return { code: error.code, message: 'The target secret already exists.', action: 'Choose another name or enable overwrite.' }
         }
+        {
+          const suggested = typeof error.details?.suggested_slug === 'string' ? error.details.suggested_slug : ''
+          if (suggested !== '') {
+            return {
+              code: error.code,
+              message: `Slug ${typeof error.details?.slug === 'string' ? error.details.slug : ''} is already taken.`,
+              action: `Use ${suggested} or choose another slug.`,
+            }
+          }
+        }
         return { code: error.code, message: 'The secret changed since you loaded it.', action: 'Reload the secret and try again.' }
       case 413:
         return { code: error.code, message: 'The value or document is too large.', action: 'Use a smaller value.' }
@@ -123,44 +133,102 @@ export interface Me {
   must_change_password?: boolean
 }
 
-export interface ProjectEnvSummary {
+export interface EntityMetadata {
+  slug?: string
+  display_name?: string
+  description?: string
+  owner?: string
+  tags?: string[]
+  created_at?: string
+  created_by?: string
+  updated_at?: string
+  updated_by?: string
+}
+
+export interface ProjectEnvSummary extends EntityMetadata {
   name: string
+  slug?: string
+  display_name?: string
   secret_count: number
 }
 
-export interface ProjectSummary {
+export interface ProjectSummary extends EntityMetadata {
   name: string
+  slug?: string
+  display_name?: string
   revision: number
   env_count: number
   secret_count: number
   envs: ProjectEnvSummary[]
 }
 
-export interface SecretSummary {
+export interface SecretSummary extends EntityMetadata {
   revision: number
   updated_at: string
   fields: string[]
+  slug?: string
+  display_name?: string
 }
 
-export interface Env {
+export interface Env extends EntityMetadata {
   description?: string
   created_at: string
   secrets: Record<string, SecretSummary>
+  slug?: string
+  display_name?: string
 }
 
-export interface Project {
+export interface Project extends EntityMetadata {
   project: string
+  slug?: string
+  display_name?: string
   revision: number
   envs: Record<string, Env>
 }
 
-export interface Secret {
+export interface Secret extends EntityMetadata {
   project: string
   env: string
   secret: string
+  slug?: string
+  display_name?: string
   revision: number
   project_revision: number
   fields: Record<string, string>
+}
+
+export interface EntityCreateInput {
+  slug?: string
+  displayName?: string
+  description?: string
+  owner?: string
+  tags?: string[]
+}
+
+export interface SecretCreateInput extends EntityCreateInput {
+  fields?: Record<string, string>
+}
+
+export interface MetadataPatch {
+  display_name?: string
+  description?: string
+  owner?: string
+  tags?: string[]
+}
+
+export interface MetadataView {
+  project?: string
+  env?: string
+  secret?: string
+  slug: string
+  display_name: string
+  description?: string
+  owner?: string
+  tags?: string[]
+  created_at?: string
+  created_by?: string
+  updated_at?: string
+  updated_by?: string
 }
 
 export interface SecretField {
@@ -459,13 +527,39 @@ export const api = {
 
   project: (project: string) => request<Project>(`/v1/projects/${encodeURIComponent(project)}`),
 
-  createProject: (name: string) =>
-    request<{ name: string; revision: number }>('/v1/projects', { method: 'POST', body: { name } }),
+  createProject: (input: string | EntityCreateInput) =>
+    request<{ name: string; slug: string; display_name: string; revision: number }>('/v1/projects', {
+      method: 'POST',
+      body:
+        typeof input === 'string'
+          ? { name: input }
+          : {
+              slug: input.slug,
+              display_name: input.displayName,
+              description: input.description,
+              owner: input.owner,
+              tags: input.tags,
+            },
+    }),
 
-  createEnv: (project: string, name: string, description = '') =>
-    request<{ project: string; env: string; revision: number }>(
+  createEnv: (project: string, input: string | EntityCreateInput, description = '') =>
+    request<{ project: string; env: string; slug: string; display_name: string; revision: number }>(
       `/v1/projects/${encodeURIComponent(project)}/envs`,
-      { method: 'POST', body: description === '' ? { name } : { name, description } },
+      {
+        method: 'POST',
+        body:
+          typeof input === 'string'
+            ? description === ''
+              ? { name: input }
+              : { name: input, description }
+            : {
+                slug: input.slug,
+                display_name: input.displayName,
+                description: input.description ?? description,
+                owner: input.owner,
+                tags: input.tags,
+              },
+      },
     ),
 
   deleteEnv: (project: string, env: string) =>
@@ -473,10 +567,39 @@ export const api = {
       method: 'DELETE',
     }),
 
-  createSecret: (project: string, env: string, name: string, fields: Record<string, string> = {}) =>
-    request<{ project: string; env: string; secret: string; revision: number; project_revision: number }>(
+  createSecret: (project: string, env: string, input: string | SecretCreateInput, fields: Record<string, string> = {}) => {
+    const body =
+      typeof input === 'string'
+        ? Object.keys(fields).length === 0
+          ? { name: input }
+          : { name: input, fields }
+        : {
+            slug: input.slug,
+            display_name: input.displayName,
+            description: input.description,
+            owner: input.owner,
+            tags: input.tags,
+            fields: input.fields ?? fields,
+          }
+    return request<{ project: string; env: string; secret: string; slug: string; display_name: string; revision: number; project_revision: number }>(
       `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets`,
-      { method: 'POST', body: Object.keys(fields).length === 0 ? { name } : { name, fields } },
+      { method: 'POST', body },
+    )
+  },
+
+  updateProjectMetadata: (project: string, patch: MetadataPatch) =>
+    request<MetadataView>(`/v1/projects/${encodeURIComponent(project)}`, { method: 'PATCH', body: patch }),
+
+  updateEnvMetadata: (project: string, env: string, patch: MetadataPatch) =>
+    request<MetadataView>(`/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}`, {
+      method: 'PATCH',
+      body: patch,
+    }),
+
+  updateSecretMetadata: (project: string, env: string, secret: string, patch: MetadataPatch) =>
+    request<MetadataView>(
+      `/v1/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}/secrets/${encodeURIComponent(secret)}`,
+      { method: 'PATCH', body: patch },
     ),
 
   secret: (project: string, env: string, secret: string) =>

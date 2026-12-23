@@ -316,3 +316,63 @@ func TestSecretDocumentPreservesArbitraryText(t *testing.T) {
 		t.Fatalf("round-trip mismatch: got %q, want %q", got, value)
 	}
 }
+
+func TestMetadataValidationAndFallback(t *testing.T) {
+	if got := DisplayNameOrSlug("", "database"); got != "database" {
+		t.Fatalf("fallback = %q", got)
+	}
+	if got := DisplayNameOrSlug("База данных", "database"); got != "База данных" {
+		t.Fatalf("display name = %q", got)
+	}
+	if !ValidDisplayName("") || !ValidDisplayName("База данных 🚀") {
+		t.Fatal("valid display names rejected")
+	}
+	if ValidDisplayName("line\nbreak") || ValidDisplayName(strings.Repeat("я", MaxDisplayNameRunes+1)) {
+		t.Fatal("invalid display names accepted")
+	}
+	if !ValidDescription(strings.Repeat("x", MaxDescriptionBytes)) || ValidDescription(strings.Repeat("x", MaxDescriptionBytes+1)) {
+		t.Fatal("description limit mismatch")
+	}
+	tags, err := NormalizeTags([]string{" prod ", "db", "prod"})
+	if err != nil || len(tags) != 2 || tags[0] != "db" || tags[1] != "prod" {
+		t.Fatalf("tags = %v, %v", tags, err)
+	}
+	if _, err := NormalizeTags([]string{"bad\ntag"}); err == nil {
+		t.Fatal("control character tag accepted")
+	}
+	if !ValidTags([]string{"a"}) || ValidTags([]string{"a", "a"}) || ValidTags(make([]string, MaxTags+1)) {
+		t.Fatal("tag validation mismatch")
+	}
+}
+
+func TestLegacyIndexWithoutMetadataAndNewFieldsRoundTrip(t *testing.T) {
+	legacy := `{"schema":4,"project":"payments","revision":1,"envs":{"dev":{"created_at":"2026-01-01T00:00:00Z","secrets":{"database":{"id":"0123456789abcdef0123456789abcdef","revision":1,"updated_at":"2026-01-01T00:00:00Z","fields":["a"]}}}}}`
+	parsed, err := ParseIndex([]byte(legacy))
+	if err != nil {
+		t.Fatalf("parse legacy: %v", err)
+	}
+	if err := parsed.Validate("payments", 1); err != nil {
+		t.Fatalf("legacy index invalid: %v", err)
+	}
+	meta := parsed.Envs["dev"].Secrets["database"]
+	if DisplayNameOrSlug(meta.DisplayName, "database") != "database" || meta.Description != "" || meta.Tags != nil {
+		t.Fatalf("legacy metadata = %+v", meta)
+	}
+	parsed.DisplayName = "Payments"
+	parsed.Tags = []string{"prod"}
+	env := parsed.Envs["dev"]
+	env.DisplayName = "Development"
+	env.Owner = "ops"
+	parsed.Envs["dev"] = env
+	meta.DisplayName = "Database"
+	meta.Owner = "dba"
+	parsed.Envs["dev"].Secrets["database"] = meta
+	raw, err := parsed.Marshal()
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	again, err := ParseIndex(raw)
+	if err != nil || again.DisplayName != "Payments" || again.Envs["dev"].DisplayName != "Development" || again.Envs["dev"].Secrets["database"].Owner != "dba" {
+		t.Fatalf("round trip = %+v, %v", again, err)
+	}
+}

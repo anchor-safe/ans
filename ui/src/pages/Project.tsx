@@ -3,12 +3,15 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { api, describeError, type Env } from '../api'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { ErrorState } from '../components/States'
+import SlugFields from '../components/SlugFields'
 import { ArrowRightIcon, DatabaseIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { Badge, Button, Dialog, Field, IconButton, Input, Panel, RoleBadge, cx, type RoleName } from '../components/ui'
 import { plural, relativeTime } from '../format'
 import { useApi } from '../hooks/useApi'
+import { useSlugDraft } from '../hooks/useSlugDraft'
 import { canEdit, envRole, isAdmin, isDefaultViewer, projectRole, type MeOutlet } from '../permissions'
 import { invalidate } from '../refresh'
+import { isValidSlug } from '../slug'
 
 function EnvironmentCard({
   project,
@@ -27,6 +30,8 @@ function EnvironmentCard({
   canDelete: boolean
   onDelete: () => void
 }) {
+  const displayName = env.display_name ?? env.slug ?? name
+  const envSlug = env.slug ?? name
   const secrets = Object.values(env.secrets)
   const secretCount = secrets.length
   const updatedAt = secrets.reduce(
@@ -51,9 +56,10 @@ function EnvironmentCard({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate font-mono text-sm font-semibold text-ink">{name}</span>
+              <span className="truncate text-sm font-semibold text-ink">{displayName}</span>
               {role !== null ? <RoleBadge role={role} /> : scoped ? <Badge tone="neutral">scoped</Badge> : null}
             </span>
+            <span className="mt-0.5 block truncate font-mono text-2xs text-muted">{envSlug}</span>
             <span className="mt-1 block truncate text-2xs text-muted">
               {env.description !== undefined && env.description !== '' ? env.description : 'No description'}
             </span>
@@ -113,7 +119,8 @@ export default function Project() {
   const { data, error, loading, reload } = useApi(() => api.project(project), [project])
 
   const [envCreating, setEnvCreating] = useState(false)
-  const [envName, setEnvName] = useState('')
+  const envDraft = useSlugDraft('env')
+  const [serverSuggestion, setServerSuggestion] = useState<string | null>(null)
   const [envDescription, setEnvDescription] = useState('')
   const [envBusy, setEnvBusy] = useState(false)
   const [envError, setEnvError] = useState<string | null>(null)
@@ -138,29 +145,59 @@ export default function Project() {
     return Object.keys(me.bindings).some((scope) => scope.startsWith(prefix))
   }
 
+  const takenEnvSlugs = data === null ? [] : Object.keys(data.envs)
+
   function openEnvCreate() {
-    setEnvName('')
+    envDraft.reset()
+    setServerSuggestion(null)
     setEnvDescription('')
     setEnvError(null)
     setEnvCreating(true)
   }
 
+  function closeEnvCreate() {
+    if (envBusy) {
+      return
+    }
+    setEnvCreating(false)
+    envDraft.reset()
+    setServerSuggestion(null)
+    setEnvDescription('')
+    setEnvError(null)
+  }
+
   async function createEnv(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const name = envName.trim()
-    if (name === '') {
+    const displayName = envDraft.displayName.trim()
+    const slug = envDraft.slug.trim()
+    if (displayName === '') {
       setEnvError('Enter an environment name.')
+      return
+    }
+    if (!isValidSlug(slug, 'env')) {
+      setEnvError('Enter a valid environment slug.')
+      return
+    }
+    if (takenEnvSlugs.includes(slug) && serverSuggestion === null) {
+      setEnvError(`Slug ${slug} is already taken.`)
       return
     }
     setEnvBusy(true)
     setEnvError(null)
     try {
-      await api.createEnv(project, name, envDescription.trim())
+      const created = await api.createEnv(project, { slug, displayName, description: envDescription.trim() })
       invalidate()
       setEnvCreating(false)
-      navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(name)}`)
+      navigate(`/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(created.env)}`)
     } catch (reason) {
-      setEnvError(describeError(reason).message)
+      const described = describeError(reason)
+      if (reason instanceof Error && 'details' in reason) {
+        const details = (reason as { details?: Record<string, unknown> }).details
+        if (typeof details?.suggested_slug === 'string') {
+          setServerSuggestion(details.suggested_slug)
+        }
+      }
+      setEnvError(`${described.message} ${described.action}`.trim())
     } finally {
       setEnvBusy(false)
     }
@@ -189,7 +226,7 @@ export default function Project() {
         <div className="min-w-0">
           <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted">Project</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="truncate font-mono text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{project}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{data?.display_name ?? project}</h1>
             {headerRole !== null ? <RoleBadge role={headerRole} /> : envs.length > 0 ? <Badge tone="neutral">scoped</Badge> : null}
           </div>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
@@ -201,6 +238,7 @@ export default function Project() {
           </p>
           {data !== null && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <Badge tone="neutral">slug {data.slug ?? project}</Badge>
               <Badge tone="neutral">{plural(envs.length, 'env', 'envs')}</Badge>
               <Badge tone="neutral">{plural(totalSecrets, 'secret', 'secrets')}</Badge>
               <Badge tone="neutral">revision {data.revision}</Badge>
@@ -270,15 +308,11 @@ export default function Project() {
         open={envCreating}
         title="New environment"
         description="Environments group secrets inside this project."
-        onClose={() => {
-          if (!envBusy) {
-            setEnvCreating(false)
-          }
-        }}
+        onClose={closeEnvCreate}
         busy={envBusy}
         footer={
           <>
-            <Button onClick={() => setEnvCreating(false)} disabled={envBusy}>
+            <Button onClick={closeEnvCreate} disabled={envBusy}>
               Cancel
             </Button>
             <Button variant="primary" type="submit" form="env-form" disabled={envBusy}>
@@ -288,18 +322,23 @@ export default function Project() {
         }
       >
         <form id="env-form" onSubmit={createEnv} className="space-y-3">
-          <Field label="Name" htmlFor="env-name" hint="Use lowercase names with dots, dashes or underscores.">
-            <Input
-              id="env-name"
-              value={envName}
-              onChange={(event) => setEnvName(event.target.value)}
-              placeholder="dev"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={envBusy}
-              className="font-mono"
-            />
-          </Field>
+          <SlugFields
+            kind="env"
+            idPrefix="env"
+            displayName={envDraft.displayName}
+            slug={envDraft.slug}
+            onDisplayNameChange={envDraft.setDisplayName}
+            onSlugChange={envDraft.setSlug}
+            onApplySuggestion={(value) => {
+              envDraft.applySlug(value)
+              setServerSuggestion(null)
+              setEnvError(null)
+            }}
+            taken={takenEnvSlugs}
+            serverSuggestion={serverSuggestion}
+            disabled={envBusy}
+            namePlaceholder="Production"
+          />
           <Field label="Description" htmlFor="env-description">
             <Input
               id="env-description"

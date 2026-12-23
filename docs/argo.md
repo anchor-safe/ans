@@ -17,15 +17,15 @@ ans generate --path ./manifests   # detects Helm, Kustomize or plain YAML
    defaults to those images. For a local build:
 
 ```bash
-docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.8.0 .
-docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.8.0  .
+docker build -f deploy/backend/Dockerfile -t ghcr.io/anchor-safe/ans-backend:0.9.0 .
+docker build -f deploy/plugin/Dockerfile  -t ghcr.io/anchor-safe/ans-plugin:0.9.0  .
 ```
 
 2. Install the chart. The simplest layout puts it in the Argo CD namespace:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.8.0 \
+  --version 0.9.0 \
   -n argocd \
   --set argocd.enabled=true
 ```
@@ -36,7 +36,7 @@ Keep the backend in its own namespace and the plugin in Argo CD:
 
 ```bash
 helm upgrade --install ans oci://ghcr.io/anchor-safe/charts/anchor-safe \
-  --version 0.8.0 \
+  --version 0.9.0 \
   -n ans --create-namespace \
   --set argocd.enabled=true \
   --set argocd.namespace=argocd \

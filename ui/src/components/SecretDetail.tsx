@@ -4,6 +4,7 @@ import { ApiError, api, describeError, type SecretSummary } from '../api'
 import { fieldsToEnv, fieldsToYAML } from '../secretFormats'
 import ConfirmDialog from './ConfirmDialog'
 import SecretCopyDialog from './SecretCopyDialog'
+import SecretMetadataDialog from './SecretMetadataDialog'
 import {
   CheckIcon,
   ClockIcon,
@@ -48,6 +49,7 @@ export function SecretDetail({ project, env, secret, summary, role, envNames = [
   const [copyingSecret, setCopyingSecret] = useState(false)
   const [copyMenuOpen, setCopyMenuOpen] = useState(false)
   const [copyingTargetOpen, setCopyingTargetOpen] = useState(false)
+  const [editingMetadata, setEditingMetadata] = useState(false)
 
   const [editing, setEditing] = useState(false)
   const [editorFields, setEditorFields] = useState<Record<string, string>>({})
@@ -80,6 +82,7 @@ export function SecretDetail({ project, env, secret, summary, role, envNames = [
     setCopyingSecret(false)
     setCopyMenuOpen(false)
     setCopyingTargetOpen(false)
+    setEditingMetadata(false)
     setEditing(false)
     setDeleting(false)
     setDeleteBusy(false)
@@ -423,8 +426,10 @@ export function SecretDetail({ project, env, secret, summary, role, envNames = [
             <LockIcon className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-mono text-lg font-semibold tracking-tight text-ink">{secret}</h2>
-            <p className="mt-0.5 text-xs text-muted">{plural(summary.fields.length, 'field', 'fields')} in {project}</p>
+            <h2 className="truncate text-lg font-semibold tracking-tight text-ink">{summary.display_name ?? secret}</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              <span className="font-mono">{summary.slug ?? secret}</span> · {plural(summary.fields.length, 'field', 'fields')} in {project}
+            </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             <IconButton label="Copy secret path" size="sm" onClick={copyPath}>
@@ -513,6 +518,28 @@ export function SecretDetail({ project, env, secret, summary, role, envNames = [
       </div>
 
       <div className="px-4 py-3">
+        {(summary.description || summary.owner || (summary.tags ?? []).length > 0 || canEdit) && (
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+            <div className="min-w-0 space-y-1.5">
+              {summary.description !== undefined && summary.description !== '' && (
+                <p className="whitespace-pre-wrap text-xs text-muted">{summary.description}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {summary.owner !== undefined && summary.owner !== '' && <Badge tone="neutral">owner {summary.owner}</Badge>}
+                {(summary.tags ?? []).map((tag) => (
+                  <Badge key={tag} tone="accent">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            {canEdit && (
+              <Button size="sm" variant="ghost" onClick={() => setEditingMetadata(true)}>
+                Edit metadata
+              </Button>
+            )}
+          </div>
+        )}
         {message !== null && (
           <p role="status" className="mb-2 rounded-control border border-accent/25 bg-accent-soft px-2.5 py-2 text-xs text-accent-deep">
             {message}
@@ -596,6 +623,19 @@ export function SecretDetail({ project, env, secret, summary, role, envNames = [
       </div>
 
       <SecretUsage project={project} env={env} secret={secret} />
+
+      <SecretMetadataDialog
+        open={editingMetadata}
+        project={project}
+        env={env}
+        secret={secret}
+        summary={summary}
+        onClose={() => setEditingMetadata(false)}
+        onSaved={() => {
+          setMessage('Metadata saved.')
+          onChanged()
+        }}
+      />
 
       <SecretCopyDialog
         open={copyingTargetOpen}
