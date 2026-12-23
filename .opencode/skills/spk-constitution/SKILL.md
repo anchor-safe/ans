@@ -55,6 +55,9 @@ If the constitution already exists, do not re-interview: ask up to 3 questions a
 
 ---
 
-Follow AGENTS.md; gate: speckeep check <slug> → fix findings or report a blocker. End with the canonical end block and keep the prompt's exact final line. Source: .speckeep/templates/prompts/constitution.md.
+Follow AGENTS.md; gate: speckeep check <slug> --brief → fix findings or report a blocker. End with the canonical end block and keep the prompt's exact final line.
 
 - readiness: ./.speckeep/scripts/check-ready.sh constitution [<slug>] (run it, trust the exit code).
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/constitution.md

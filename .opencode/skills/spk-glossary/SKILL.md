@@ -44,5 +44,8 @@ Stop if: the requested term is already unambiguous in context and an entry would
 
 ---
 
-Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format. Source: .speckeep/templates/prompts/glossary.md.
+Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format.
 
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/glossary.md

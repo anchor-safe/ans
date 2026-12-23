@@ -20,9 +20,9 @@ Default: `evidence` + `diff` for a completed card/package; `intent` for a draft.
 
 ## Evidence rules
 
-- Start with the deterministic gate: `./.speckeep/scripts/run-speckeep.sh check <slug>`. Fix findings before deeper reading.
+- Start with the deterministic gate: `./.speckeep/scripts/run-speckeep.sh check <slug> --brief`; fix findings before reading code.
 - Read only the touched surfaces; each file once.
-- A task is proven only when `[x]` has a valid `Proof:` line pointing at an existing file/anchor; `speckeep checks <slug>` is the canonical list of commands to re-run. A command that needs external infrastructure is not a command proof — expect a saved log referenced as `manual <path>`.
+- A task is proven only when `[x]` has a valid `Proof:` line pointing at an existing file/anchor; `speckeep checks <slug>` is the canonical list of commands to re-run (`--run --quiet` when executing). A command that needs external infrastructure is not a command proof — expect a saved log referenced as `manual <path>`.
 - A `pass` row requires observed evidence; partial evidence is `concerns`, missing critical evidence is `blocked`.
 - For a deep persisted report, write `verify.md`/`inspect.md` only when the user asks; otherwise keep the audit in chat.
 - When there are more than 3 ACs, include a compact matrix: `| AC | Tasks | Evidence | Verdict |`. For 1–3 ACs, keep evidence inline.
@@ -46,5 +46,8 @@ Default: `evidence` + `diff` for a completed card/package; `intent` for a draft.
 
 ---
 
-Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format. Source: .speckeep/templates/prompts/audit.md.
+Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format.
 
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/audit.md

@@ -34,5 +34,8 @@ Stop if: there is no substantive change.
 
 ---
 
-Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format. Source: .speckeep/templates/prompts/module-changes.md.
+Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format.
 
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/module-changes.md

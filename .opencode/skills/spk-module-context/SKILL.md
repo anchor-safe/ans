@@ -50,5 +50,8 @@ Stop if: the path is outside the repository, or documenting would require specul
 
 ---
 
-Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format. Source: .speckeep/templates/prompts/module-context.md.
+Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format.
 
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/module-context.md

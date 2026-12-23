@@ -59,5 +59,8 @@ Run `/spk-repo-map` only when at least one is true:
 
 ---
 
-Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format. Source: .speckeep/templates/prompts/repo-map.md.
+Follow AGENTS.md. No readiness gate. Keep the prompt's exact final line and output format.
 
+
+
+Canonical prompt (inlined above; do not re-read): .speckeep/templates/prompts/repo-map.md
