@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "slug": "slugs-and-metadata",
+  "base_sha": "8f39dd319ffa6cccf7f57f70a666a7d18ac603d1",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "created_at": "2026-12-23T08:05:21Z",
+  "head_sha": "8f39dd319ffa6cccf7f57f70a666a7d18ac603d1",
+  "branch": "feature/slugs-and-metadata"
+}

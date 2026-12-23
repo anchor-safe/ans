@@ -69,3 +69,8 @@ Owns everything except process wiring and CLI UX: the encrypted record format, t
 - Key escrow uses a separate bucket/credentials; a changed keyset re-escrows over the stable `<store-id>/master.key.age` path (rotation is not implemented). Private age identity is restore-only.
 - `internal/anchorage` is a separate process mode for keyset custody: Argon2id/AES-GCM envelope, `moored`/`underway`, peer tow and the age lifeboat. It never opens the value store; the Kubernetes Secret store and `--key-source=anchorage` land in the integration package.
 - `insecure_skip_verify` disables S3 TLS checks, off by default; prefer a custom CA. SSE `none` is only for local MinIO. Backup retention is opt-in: after a successful upload the backend may delete complete snapshot/manifest pairs under the current cluster prefix, keeping `min_snapshots`.
+
+## Entity metadata (0.9.0)
+
+- `model.Index`, `EnvMeta` and `SecretMeta` carry optional `display_name`/`description`/`owner`/`tags` and actor/timestamp metadata; schema stays 4 and old records default display name to slug.
+- `SecretMeta` metadata is preserved across field writes; `model.NormalizeTags`/validation helpers bound metadata safely.

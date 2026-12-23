@@ -1,0 +1,501 @@
+{
+  "version": 1,
+  "slug": "slugs-and-metadata",
+  "base_sha": "8f39dd319ffa6cccf7f57f70a666a7d18ac603d1",
+  "head_sha": "8f39dd319ffa6cccf7f57f70a666a7d18ac603d1",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-23T08:05:21Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".speckeep/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?",
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": ".specs/archived/2026-12-23/slugs-and-metadata/plan/contracts/api.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-23/slugs-and-metadata/plan/plan.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-23/slugs-and-metadata/plan/tasks.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-23/slugs-and-metadata/specs/slugs-and-metadata/spec.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-23/slugs-and-metadata/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/Chart.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "deploy/helm/values-production.example.yaml",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/helm/values.yaml",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "deploy/plugin/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "deploy/plugin/versions.env",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/argo.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/raft.md",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/release.md",
+      "status": "M",
+      "additions": 8,
+      "deletions": 8,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/runbook.md",
+      "status": "M",
+      "additions": 6,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "docs/ui.md",
+      "status": "M",
+      "additions": 5,
+      "deletions": 3,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/Dockerfile",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "examples/gitlab-ci/README.md",
+      "status": "M",
+      "additions": 4,
+      "deletions": 4,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "internal/api/handlers.go",
+      "status": "M",
+      "additions": 14,
+      "deletions": 2,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/api/metadata.go",
+      "status": "?",
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/api/metadata_test.go",
+      "status": "?",
+      "tasks": [
+        "T1.2",
+        "T1.3",
+        "T1.4"
+      ],
+      "anchors": [
+        "TestEntityMetadataAndSlugViews",
+        "TestLegacyCreatesAndSlugConflicts",
+        "TestMetadataAuthorization"
+      ]
+    },
+    {
+      "path": "internal/api/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/api/module-context/context.md",
+      "status": "M",
+      "additions": 1
+    },
+    {
+      "path": "internal/api/projects.go",
+      "status": "M",
+      "additions": 184,
+      "deletions": 32,
+      "tasks": [
+        "T1.2",
+        "T1.4"
+      ]
+    },
+    {
+      "path": "internal/api/router.go",
+      "status": "M",
+      "additions": 3,
+      "tasks": [
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/api/secrets.go",
+      "status": "M",
+      "additions": 93,
+      "deletions": 21,
+      "tasks": [
+        "T1.2",
+        "T1.3"
+      ]
+    },
+    {
+      "path": "internal/api/slugs.go",
+      "status": "?",
+      "tasks": [
+        "T1.2"
+      ]
+    },
+    {
+      "path": "internal/model/model.go",
+      "status": "M",
+      "additions": 132,
+      "deletions": 9,
+      "tasks": [
+        "T1.1"
+      ]
+    },
+    {
+      "path": "internal/model/model_test.go",
+      "status": "M",
+      "additions": 60,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestMetadataValidationAndFallback"
+      ]
+    },
+    {
+      "path": "internal/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "internal/module-context/context.md",
+      "status": "M",
+      "additions": 5
+    },
+    {
+      "path": "test/compose-slugs-metadata-smoke.sh",
+      "status": "?",
+      "tasks": [
+        "T3.2"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/raft.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "test/e2e-kind/run.sh",
+      "status": "M",
+      "additions": 2,
+      "deletions": 2,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "test/helm/plugin-token-bootstrap.sh",
+      "status": "M",
+      "additions": 1,
+      "deletions": 1,
+      "tasks": [
+        "T3.1"
+      ]
+    },
+    {
+      "path": "test/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "ui/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+      "status": "?"
+    },
+    {
+      "path": "ui/module-context/context.md",
+      "status": "M",
+      "additions": 1
+    },
+    {
+      "path": "ui/src/api.test.ts",
+      "status": "M",
+      "additions": 54,
+      "tasks": [
+        "T2.2"
+      ],
+      "anchors": [
+        "sends"
+      ]
+    },
+    {
+      "path": "ui/src/api.ts",
+      "status": "M",
+      "additions": 137,
+      "deletions": 14,
+      "tasks": [
+        "T2.2"
+      ]
+    },
+    {
+      "path": "ui/src/components/Layout.tsx",
+      "status": "M",
+      "additions": 14,
+      "deletions": 7,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/QuickOpen.test.ts",
+      "status": "M",
+      "additions": 7,
+      "deletions": 6,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/QuickOpen.tsx",
+      "status": "M",
+      "additions": 49,
+      "deletions": 14,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretDetail.tsx",
+      "status": "M",
+      "additions": 42,
+      "deletions": 2,
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretMetadataDialog.test.ts",
+      "status": "?",
+      "tasks": [
+        "T2.4"
+      ],
+      "anchors": [
+        "saves"
+      ]
+    },
+    {
+      "path": "ui/src/components/SecretMetadataDialog.tsx",
+      "status": "?",
+      "tasks": [
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/components/SlugFields.test.ts",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/components/SlugFields.tsx",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/hooks/useSlugDraft.ts",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Environment.tsx",
+      "status": "M",
+      "additions": 54,
+      "deletions": 25,
+      "tasks": [
+        "T2.3",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Project.tsx",
+      "status": "M",
+      "additions": 66,
+      "deletions": 27,
+      "tasks": [
+        "T2.3",
+        "T2.4"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.test.ts",
+      "status": "?",
+      "tasks": [
+        "T2.3"
+      ],
+      "anchors": [
+        "auto-generates"
+      ]
+    },
+    {
+      "path": "ui/src/pages/Projects.tsx",
+      "status": "M",
+      "additions": 55,
+      "deletions": 23,
+      "tasks": [
+        "T2.3"
+      ]
+    },
+    {
+      "path": "ui/src/slug.test.ts",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ],
+      "anchors": [
+        "generates"
+      ]
+    },
+    {
+      "path": "ui/src/slug.ts",
+      "status": "?",
+      "tasks": [
+        "T2.1"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-23/slugs-and-metadata/plan/contracts/api.md",
+    ".specs/archived/2026-12-23/slugs-and-metadata/plan/plan.md",
+    ".specs/archived/2026-12-23/slugs-and-metadata/plan/tasks.md",
+    ".specs/archived/2026-12-23/slugs-and-metadata/specs/slugs-and-metadata/spec.md",
+    ".specs/archived/2026-12-23/slugs-and-metadata/trace-meta.json",
+    "deploy/helm/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "deploy/plugin/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "internal/api/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "internal/api/module-context/context.md",
+    "internal/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "internal/module-context/context.md",
+    "test/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "ui/module-context/changelog/2026-12-23-012016-slugs-and-metadata.md",
+    "ui/module-context/context.md"
+  ],
+  "declared_not_changed": [
+    ".specs/active/slugs-and-metadata/proof-checks.log",
+    ".specs/active/slugs-and-metadata/proof-compose.log",
+    "internal/api/api_test.go",
+    "internal/api/projects_test.go if present",
+    "internal/api/secret_copy_test.go",
+    "internal/api/secret_create_test.go",
+    "module context/changelogs",
+    "ui/src/components/Layout.test.ts",
+    "ui/src/components/SecretDetail.test.ts",
+    "ui/src/format.ts if needed",
+    "ui/src/pages/Project.test.ts if present"
+  ],
+  "artifacts": [
+    ".specs/active/slugs-and-metadata/contracts/api.md",
+    ".specs/active/slugs-and-metadata/plan.md",
+    ".specs/active/slugs-and-metadata/proof-checks.log",
+    ".specs/active/slugs-and-metadata/proof-compose.log",
+    ".specs/active/slugs-and-metadata/spec.md",
+    ".specs/active/slugs-and-metadata/tasks.md"
+  ]
+}

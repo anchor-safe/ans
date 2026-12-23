@@ -308,7 +308,13 @@ func (s *Server) putField(w http.ResponseWriter, r *http.Request) {
 	doc.UpdatedAt = now
 	doc.Fields[field] = model.FieldEntry{Value: req.Value, UpdatedAt: now}
 	envMeta := index.Envs[env]
-	envMeta.Secrets[secretName] = secretMeta(*doc)
+	oldMeta, existed := envMeta.Secrets[secretName]
+	actor := principalFrom(ctx).Name
+	if existed {
+		envMeta.Secrets[secretName] = updateSecretMeta(oldMeta, *doc, actor, doc.UpdatedAt)
+	} else {
+		envMeta.Secrets[secretName] = newSecretMeta(*doc, secretName, "", "", nil, actor, actor, doc.UpdatedAt)
+	}
 	index.Envs[env] = envMeta
 	index.Revision++
 	rec, err := s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {
@@ -444,7 +450,13 @@ func (s *Server) deleteField(w http.ResponseWriter, r *http.Request) {
 	doc.Revision++
 	doc.UpdatedAt = s.now().UTC()
 	envMeta := index.Envs[env]
-	envMeta.Secrets[secretName] = secretMeta(*doc)
+	oldMeta, existed := envMeta.Secrets[secretName]
+	actor := principalFrom(ctx).Name
+	if existed {
+		envMeta.Secrets[secretName] = updateSecretMeta(oldMeta, *doc, actor, doc.UpdatedAt)
+	} else {
+		envMeta.Secrets[secretName] = newSecretMeta(*doc, secretName, "", "", nil, actor, actor, doc.UpdatedAt)
+	}
 	index.Envs[env] = envMeta
 	index.Revision++
 	_, err = s.putProject(ctx, project, index, indexRevision, []model.SecretDocument{*doc}, nil, func(committed model.Record) audit.Event {

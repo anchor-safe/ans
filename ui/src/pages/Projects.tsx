@@ -2,12 +2,15 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { ApiError, api, describeError, type ProjectSummary } from '../api'
 import { ErrorState } from '../components/States'
+import SlugFields from '../components/SlugFields'
 import { ArrowRightIcon, GridIcon, PlusIcon, SearchIcon } from '../components/icons'
-import { Badge, Button, Dialog, Field, Input, Panel } from '../components/ui'
+import { Badge, Button, Dialog, Panel } from '../components/ui'
 import { Pager } from '../components/Pager'
 import { plural } from '../format'
 import { useApi } from '../hooks/useApi'
+import { useSlugDraft } from '../hooks/useSlugDraft'
 import { paginate } from '../pagination'
+import { isValidSlug } from '../slug'
 import { canCreateProject, type MeOutlet } from '../permissions'
 import { invalidate } from '../refresh'
 
@@ -24,7 +27,8 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
           <GridIcon className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-sm font-semibold text-ink">{project.name}</span>
+          <span className="block truncate text-sm font-semibold text-ink">{project.display_name ?? project.name}</span>
+          <span className="mt-0.5 block truncate font-mono text-2xs text-muted">{project.slug ?? project.name}</span>
           <span className="mt-1 block text-2xs text-muted">{plural(project.env_count, 'env', 'envs')} · {plural(project.secret_count, 'secret', 'secrets')}</span>
         </span>
         <ArrowRightIcon className="h-4 w-4 text-muted-2 transition-colors group-hover:text-accent" />
@@ -65,7 +69,8 @@ export default function Projects() {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
+  const draft = useSlugDraft('project')
+  const [serverSuggestion, setServerSuggestion] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [createError, setCreateError] = useState<{ code: string; message: string } | null>(null)
 
@@ -74,15 +79,24 @@ export default function Projects() {
     if (data === null) {
       return []
     }
-    return needle === '' ? data : data.filter((project) => project.name.toLowerCase().includes(needle))
+    return needle === ''
+      ? data
+      : data.filter((project) =>
+          [project.name, project.slug, project.display_name, project.description, ...(project.tags ?? [])]
+            .filter((value): value is string => value !== undefined)
+            .some((value) => value.toLowerCase().includes(needle)),
+        )
   }, [data, needle])
   const paged = paginate(filtered, page, PAGE_SIZE)
 
   const totalEnvs = data === null ? 0 : data.reduce((sum, project) => sum + project.env_count, 0)
   const totalSecrets = data === null ? 0 : data.reduce((sum, project) => sum + project.secret_count, 0)
 
+  const takenSlugs = data === null ? [] : data.map((project) => project.slug ?? project.name)
+
   function openCreate() {
-    setName('')
+    draft.reset()
+    setServerSuggestion(null)
     setCreateError(null)
     setCreating(true)
   }
@@ -92,29 +106,42 @@ export default function Projects() {
       return
     }
     setCreating(false)
-    setName('')
+    draft.reset()
+    setServerSuggestion(null)
     setCreateError(null)
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const project = name.trim()
-    if (project === '') {
+    const displayName = draft.displayName.trim()
+    const slug = draft.slug.trim()
+    if (displayName === '') {
       setCreateError({ code: 'invalid_argument', message: 'Enter a project name.' })
+      return
+    }
+    if (!isValidSlug(slug, 'project')) {
+      setCreateError({ code: 'invalid_argument', message: 'Enter a valid project slug.' })
+      return
+    }
+    if (takenSlugs.includes(slug) && serverSuggestion === null) {
+      setCreateError({ code: 'conflict', message: `Slug ${slug} is already taken.` })
       return
     }
     setBusy(true)
     setCreateError(null)
     try {
-      await api.createProject(project)
+      const created = await api.createProject({ slug, displayName })
       invalidate()
       setCreating(false)
-      navigate(`/projects/${encodeURIComponent(project)}`)
+      navigate(`/projects/${encodeURIComponent(created.name)}`)
     } catch (reason) {
       const described = describeError(reason)
+      if (reason instanceof ApiError && reason.status === 409 && typeof reason.details?.suggested_slug === 'string') {
+        setServerSuggestion(reason.details.suggested_slug)
+      }
       setCreateError({
         code: reason instanceof ApiError ? reason.code : 'network',
-        message: described.message,
+        message: `${described.message} ${described.action}`.trim(),
       })
     } finally {
       setBusy(false)
@@ -244,18 +271,23 @@ export default function Projects() {
         }
       >
         <form id="create-project" onSubmit={create} className="space-y-3">
-          <Field label="Project name" htmlFor="new-project" hint="Use lowercase names with dots, dashes or underscores.">
-            <Input
-              id="new-project"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="payments"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              className="font-mono"
-            />
-          </Field>
+          <SlugFields
+            kind="project"
+            idPrefix="new-project"
+            displayName={draft.displayName}
+            slug={draft.slug}
+            onDisplayNameChange={draft.setDisplayName}
+            onSlugChange={draft.setSlug}
+            onApplySuggestion={(value) => {
+              draft.applySlug(value)
+              setServerSuggestion(null)
+              setCreateError(null)
+            }}
+            taken={takenSlugs}
+            serverSuggestion={serverSuggestion}
+            disabled={busy}
+            namePlaceholder="Payments"
+          />
           {createError !== null && (
             <p role="alert" className="rounded-control border border-danger/30 bg-danger-soft px-2.5 py-2 text-xs text-danger">
               <span className="font-mono">{createError.code}</span> {createError.message}

@@ -248,6 +248,10 @@ describe('api client', () => {
       message: 'The target secret already exists.',
       action: 'Choose another name or enable overwrite.',
     })
+    expect(describeError(new ApiError(409, 'conflict', 'already exists', { slug: 'db', suggested_slug: 'db-2' }))).toMatchObject({
+      message: 'Slug db is already taken.',
+      action: 'Use db-2 or choose another slug.',
+    })
     expect(describeError(new ApiError(413, 'too_large')).action).toContain('smaller')
     expect(describeError(new ApiError(422, 'schema_unsupported')).action).toContain('fresh store')
     expect(describeError(new ApiError(503, 'not_ready')).action).toContain('Retry')
@@ -279,6 +283,56 @@ describe('audit api', () => {
     respond(200, { events: [], next_cursor: null, retention: { max_events: 10, max_age: '1h' } })
     await api.audit('')
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/audit')
+  })
+})
+
+describe('entity metadata api', () => {
+  it('sends slug, display name and metadata on create', async () => {
+    respond(201, { name: 'payments', slug: 'payments', display_name: 'Payments', revision: 1 })
+    await api.createProject({ slug: 'payments', displayName: 'Payments', description: 'Money', owner: 'team', tags: ['prod'] })
+    let call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      slug: 'payments', display_name: 'Payments', description: 'Money', owner: 'team', tags: ['prod'],
+    })
+
+    respond(201, { project: 'payments', env: 'prod', slug: 'prod', display_name: 'Production', revision: 2 })
+    await api.createEnv('payments', { slug: 'prod', displayName: 'Production', description: 'Live', owner: 'ops', tags: ['live'] })
+    call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/envs')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      slug: 'prod', display_name: 'Production', description: 'Live', owner: 'ops', tags: ['live'],
+    })
+
+    respond(201, { project: 'payments', env: 'prod', secret: 'db', slug: 'db', display_name: 'Database', revision: 1, project_revision: 3 })
+    await api.createSecret('payments', 'prod', { slug: 'db', displayName: 'Database', owner: 'dba', tags: ['pg'], fields: { a: '1' } })
+    call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/envs/prod/secrets')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({
+      slug: 'db', display_name: 'Database', description: undefined, owner: 'dba', tags: ['pg'], fields: { a: '1' },
+    })
+  })
+
+  it('patches metadata on project, env and secret', async () => {
+    respond(200, { project: 'payments', slug: 'payments', display_name: 'Payments' })
+    await api.updateProjectMetadata('payments', { display_name: 'Payments' })
+    let call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments')
+    expect(call[1]?.method).toBe('PATCH')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ display_name: 'Payments' })
+
+    respond(200, { project: 'payments', env: 'dev', slug: 'dev', display_name: 'Development' })
+    await api.updateEnvMetadata('payments', 'dev', { owner: 'ops' })
+    call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/envs/dev')
+    expect(call[1]?.method).toBe('PATCH')
+
+    respond(200, { project: 'payments', env: 'dev', secret: 'db', slug: 'db', display_name: 'Database' })
+    await api.updateSecretMetadata('payments', 'dev', 'db', { description: 'Primary', tags: ['pg'] })
+    call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe('/v1/projects/payments/envs/dev/secrets/db')
+    expect(call[1]?.method).toBe('PATCH')
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ description: 'Primary', tags: ['pg'] })
   })
 })
 
