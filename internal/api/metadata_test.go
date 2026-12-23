@@ -90,6 +90,9 @@ func TestEntityMetadataAndSlugViews(t *testing.T) {
 		t.Fatalf("put field = %d %s", resp.StatusCode, raw)
 	}
 	resp, raw = e.request(t, http.MethodGet, "/v1/projects/payments/envs/prod/secrets/database", "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get patched secret = %d %s", resp.StatusCode, raw)
+	}
 	var after struct {
 		DisplayName string `json:"display_name"`
 		Description string `json:"description"`
@@ -119,6 +122,9 @@ func TestEntityMetadataAndSlugViews(t *testing.T) {
 		t.Fatalf("copy = %d %s", resp.StatusCode, raw)
 	}
 	resp, raw = e.request(t, http.MethodGet, "/v1/projects/payments/envs/prod/secrets/database-copy", "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get copied secret = %d %s", resp.StatusCode, raw)
+	}
 	var copied struct {
 		DisplayName string `json:"display_name"`
 		Description string `json:"description"`
@@ -138,6 +144,9 @@ func TestEntityMetadataAndSlugViews(t *testing.T) {
 		t.Fatalf("overwrite copy = %d %s", resp.StatusCode, raw)
 	}
 	resp, raw = e.request(t, http.MethodGet, "/v1/projects/payments/envs/prod/secrets/database-copy", "", testToken)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get overwritten secret = %d %s", resp.StatusCode, raw)
+	}
 	_ = json.Unmarshal(raw, &copied)
 	if copied.Owner != "target-owner" || copied.Description != "target" {
 		t.Fatalf("overwrite changed target metadata: %+v", copied)

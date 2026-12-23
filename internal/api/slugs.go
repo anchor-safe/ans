@@ -74,11 +74,3 @@ func takenSet[T any](names map[string]T) map[string]struct{} {
 	}
 	return out
 }
-
-func takenStrings(values ...string) map[string]struct{} {
-	out := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		out[value] = struct{}{}
-	}
-	return out
-}

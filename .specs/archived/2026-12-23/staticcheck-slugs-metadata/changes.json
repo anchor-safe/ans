@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "slug": "staticcheck-slugs-metadata",
+  "base_sha": "c23d8aef78e02723f77783998c2d182aa906aebf",
+  "head_sha": "c23d8aef78e02723f77783998c2d182aa906aebf",
+  "base_branch": "master",
+  "base_source": "inferred",
+  "source": "git",
+  "generated_at": "2026-12-23T09:48:59Z",
+  "worktree": true,
+  "files": [
+    {
+      "path": ".specs/archived/2026-12-23/staticcheck-slugs-metadata/specs/staticcheck-slugs-metadata/do.md",
+      "status": "?"
+    },
+    {
+      "path": ".specs/archived/2026-12-23/staticcheck-slugs-metadata/trace-meta.json",
+      "status": "?"
+    },
+    {
+      "path": "internal/api/metadata_test.go",
+      "status": "M",
+      "additions": 9,
+      "tasks": [
+        "T1.1"
+      ],
+      "anchors": [
+        "TestEntityMetadataAndSlugViews"
+      ]
+    },
+    {
+      "path": "internal/api/slugs.go",
+      "status": "M",
+      "deletions": 8,
+      "tasks": [
+        "T1.2"
+      ]
+    }
+  ],
+  "unmapped": [
+    ".specs/archived/2026-12-23/staticcheck-slugs-metadata/specs/staticcheck-slugs-metadata/do.md",
+    ".specs/archived/2026-12-23/staticcheck-slugs-metadata/trace-meta.json"
+  ],
+  "declared_not_changed": [
+    ".specs/active/staticcheck-slugs-metadata/proof-checks.log"
+  ],
+  "artifacts": [
+    ".specs/active/staticcheck-slugs-metadata/do.md",
+    ".specs/active/staticcheck-slugs-metadata/proof-checks.log"
+  ]
+}
